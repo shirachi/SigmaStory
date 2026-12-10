@@ -935,13 +935,15 @@ try {
       assert.equal(skillData.getActiveClassSkills(cls, p.jobTier)[slot].tier, 3);
       assert.equal(animation.currentHeroPose(p, 0, false), 20 + (p.grounded ? 0 : 20) + slot * 5);
       const phases = new Set();
-      for (let i = 0; i < 30; i++) {
+      // Most clips last under 0.5 s; Twin Wing Scissor holds its wind-up through the 1.4 s charge.
+      for (let i = 0; i < 120 && (i < 30 || p.attackAnimTimer > 0); i++) {
         if (p.attackAnimTimer > 0) phases.add(animation.currentHeroPose(p, 0, false) % 5);
         w.update(1/60, idle);
       }
       assert.equal(phases.size, 5, cls + ' tier 3 slot ' + slot + ' phases');
     }
-    for (let i = 0; i < 150; i++) w.update(1/60, idle);
+    // Skyfall rains for 2 s after its peak and glides down; give it time to land.
+    for (let i = 0; i < 240; i++) w.update(1/60, idle);
     assert(p.grounded && !p.skyVolley, cls + ' lands after tier 3 skills');
   }
   // 3rd job damage: a whole tier-3 cast (all hit lines and shots on one target) deals 2x the tier-2 cast in the same
@@ -970,6 +972,15 @@ try {
           const roundingSlack = 0.5 * n3 + n2;
           assert(Math.abs(cast3 - 2 * cast2) <= roundingSlack,
             `${cls} slot ${slot} ${key} (${label}): tier 3 cast ${cast3} vs tier 2 cast ${cast2}`);
+        }
+        if (cls === 'Mage' && slot === 0) {
+          // Aether Beam: an intentional exception to the 2x rule. Each beam pulse still deals 2x an Astral Lance cast
+          // (checked above), but the held beam pulses AETHER_BEAM_PULSE_SPEEDUP times per Lance cooldown, so its
+          // sustained DPS is 4x tier 2. The user asked for the faster tick knowing it raises the beam's damage.
+          assert.equal(skillData.AETHER_BEAM_PULSE_SPEEDUP, 2, 'beam pulses twice per Astral Lance cast');
+          const lanceCd = player.getEffectiveSkillCooldown(t2, p.skillLevels[0], p.stats.cdr);
+          const beamPulse = player.getEffectiveSkillCooldown(t3, p.skillLevels[0], p.stats.cdr) / skillData.AETHER_BEAM_PULSE_SPEEDUP;
+          assert(Math.abs(lanceCd / beamPulse - 2) < 1e-9, `beam pulse ${beamPulse}s vs lance ${lanceCd}s`);
         }
       }
     }

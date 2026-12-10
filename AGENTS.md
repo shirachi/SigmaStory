@@ -56,7 +56,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
-| `tests/third-job.mjs` | 3rd job skill mechanics: unlocks, real hit counts, venom caps, knockback, ice spirit, ricochets, beam fallback |
+| `tests/third-job.mjs` | 3rd job skill mechanics: unlocks, real hit counts, venom caps, knockback, the Tidal Surge wave vs its hit area (`src/sim/tidalWave.ts`, shared with `src/render/skillVfx.ts`), ice centurion, homing ricochets, instant-contact beam and fallback, Inferno centring, wing charge, Skyfall flight |
 
 ---
 

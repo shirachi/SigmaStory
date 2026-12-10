@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { createServer } from 'vite';
 
 // 3rd job (tier 3) mechanics: unlock plumbing, real hit counts, venom, knockback, the ice spirit, ricochets,
@@ -9,8 +10,9 @@ const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery
 const idle = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressedThisTick: false, skillSlotPressed: null,
   skillFromMouse: false, interactPressed: false, useHpPotionPressed: false, useMpPotionPressed: false };
 try {
-  const [{ GameWorld }, player, mobs, items, map] = await Promise.all(
-    ['sim/world', 'sim/player', 'sim/mobs', 'data/items', 'sim/map'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const [{ GameWorld }, player, mobs, items, map, tidal, { SkillVfx }] = await Promise.all(
+    ['sim/world', 'sim/player', 'sim/mobs', 'data/items', 'sim/map', 'sim/tidalWave', 'render/skillVfx']
+      .map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
   const w = new GameWorld();
   const tick = (input = idle) => w.update(1 / 60, input).events;
   const run = (seconds, input = idle) => {
@@ -38,6 +40,17 @@ try {
   }
   const press = (slot, aim) => tick({ ...idle, skillSlotPressed: slot, aimWorld: aim ? { x: aim.x, z: aim.z } : null });
   const hitsOn = (events, mob) => events.filter(e => e.type === 'mob_hit' && e.mobId === mob.id);
+  const regularMob = m => !m.isBoss && !m.ownerId && !m.summonerId && m.kind !== 'healing_pillar';
+  /** Revives `count` spare regular monsters as calm, sturdy extras at the given positions. */
+  function extras(target, positions) {
+    const spare = w.mobs.filter(m => m !== target && regularMob(m)).slice(0, positions.length);
+    assert.equal(spare.length, positions.length);
+    spare.forEach((m, i) => Object.assign(m, {
+      alive: true, hp: 1e7, maxHp: 1e7, x: positions[i].x, z: positions[i].z, y: target.y, freezeTimer: 1e9, state: 'idle',
+      roamBounds: { minX: positions[i].x - 30, maxX: positions[i].x + 30, minZ: positions[i].z - 30, maxZ: positions[i].z + 30 },
+    }));
+    return spare;
+  }
 
   // ---- Unlock plumbing
   {
@@ -64,7 +77,8 @@ try {
       w.applySavePayload({ ...save, level });
       assert.equal(w.player.jobTier, tier, 'loaded Lv.' + level);
     }
-    assert(items.INFERNO_PULSE_RADIUS > 9 && items.INFERNO_PULSE_RADIUS < 9.5, String(items.INFERNO_PULSE_RADIUS));
+    // 25% wider than the old 70%-of-screen circle (9.24 m).
+    assert(Math.abs(items.INFERNO_PULSE_RADIUS - 9.24 * 1.25) < 0.02, String(items.INFERNO_PULSE_RADIUS));
   }
 
   // ---- Real hit counts: the 2x rule reaches the mob, not just the formula. Fixed RNG, no crits.
@@ -79,7 +93,8 @@ try {
       return { hits: hits.length, total: hits.reduce((sum, e) => sum + e.damage, 0) };
     };
     for (const [cls, slot, t2Hits, t3Hits] of [['Warrior', 0, 2, 3], ['Warrior', 1, 3, 3], ['Warrior', 3, 4, 7], ['Mage', 3, 4, 4]]) {
-      const t2 = castDamage(cls, 2, slot, 0.8), t3 = castDamage(cls, 3, slot, 0.9);
+      // Twin Wing Scissor charges for WING_CHARGE_TIME before it strikes.
+      const t2 = castDamage(cls, 2, slot, 0.8), t3 = castDamage(cls, 3, slot, 0.9 + (cls === 'Warrior' && slot === 3 ? items.WING_CHARGE_TIME : 0));
       assert.equal(t2.hits, t2Hits, `${cls} tier 2 slot ${slot} hits`);
       assert.equal(t3.hits, t3Hits, `${cls} tier 3 slot ${slot} hits`);
       assert(Math.abs(t3.total - 2 * t2.total) <= t3Hits + 2 * t2Hits, `${cls} slot ${slot}: ${t3.total} vs 2 x ${t2.total}`);
@@ -154,7 +169,72 @@ try {
     assert(target.x <= target.roamBounds.maxX, 'knockback stops at the roam bounds');
   }
 
-  // ---- Rime Spirit: one spirit, frost bolts, kill credit, 12 s lifetime
+  // ---- Tidal Surge shape: the hit test and the drawn wave are the same wedge (src/sim/tidalWave.ts)
+  {
+    // The VFX: every vertex of the wall and its foam crest, every frame, lies inside the hit area, and at the end of
+    // its travel the wall's front edge sits exactly on the hit area's far edge.
+    const scene = new THREE.Scene();
+    const vfx = new SkillVfx(scene, () => {}, () => {});
+    const ev = { type: 'tidal_wave', x: 120, y: 4, z: 60, angle: 0.7, reach: items.TIDAL_REACH };
+    const viewer = { className: 'Archer', jobTier: 1, beamTimer: 0, dead: false, pendingStrike: null, lastSkillSlot: 0, attackAnimTimer: 0 };
+    vfx.handle(ev);
+    const c = Math.cos(ev.angle), s = Math.sin(ev.angle);
+    const v = new THREE.Vector3();
+    let frames = 0, minAlong = Infinity, finalFront = 0, finalSide = 0;
+    // Frame 0 is the wave as spawned; each later frame follows one 60 Hz update.
+    for (let f = 0; f < 60; f++) {
+      if (f > 0) vfx.update(viewer, [], [], 1 / 60, f / 60);
+      const meshes = scene.children.filter(o => o.name === 'tidal_wave');
+      if (!meshes.length) break;
+      frames++;
+      let front = -Infinity, side = 0;
+      for (const mesh of meshes) {
+        mesh.updateMatrixWorld(true);
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+          const dx = v.x - ev.x, dz = v.z - ev.z;
+          assert(tidal.inTidalWave(dx, dz, ev.angle, 1e-6), `wave vertex outside the hit area at frame ${f}: ${dx.toFixed(3)}, ${dz.toFixed(3)}`);
+          const along = dx * c + dz * s;
+          const lateral = Math.abs(dz * c - dx * s);
+          minAlong = Math.min(minAlong, along);
+          if (along > front + 1e-9) {
+            front = along;
+            side = lateral;
+          } else if (along > front - 1e-9) side = Math.max(side, lateral);
+        }
+      }
+      finalFront = front;
+      finalSide = side;
+      if (f / 60 >= items.TIDAL_WAVE_TIME) break;
+    }
+    assert(frames > 10, 'the wave is drawn for ' + frames + ' frames');
+    assert(Math.abs(minAlong) < 1e-6, 'the wave starts at the caster: ' + minAlong);
+    assert(Math.abs(finalFront - items.TIDAL_REACH) < 1e-6, 'the wave front ends at the reach: ' + finalFront);
+    assert(Math.abs(finalSide - tidal.tidalHalfWidth(items.TIDAL_REACH)) < 1e-6, 'front corners sit on the hit edge: ' + finalSide);
+    assert(tidal.tidalHalfWidth(items.TIDAL_REACH) >= 5 && items.TIDAL_REACH >= 9, 'bigger than the old 7 m, 42° cone');
+
+    // The sim: monsters just inside the wave's far corners are hit; just outside (and behind the hero), untouched.
+    const { p, target } = arena('Mage');
+    const angle = 0;
+    const along = items.TIDAL_REACH - 0.4;
+    const hw = tidal.tidalHalfWidth(along);
+    const pad = target.radius * 0.6;
+    const at = (a, sd) => ({ x: p.x + a * Math.cos(angle) - sd * Math.sin(angle), z: p.z + a * Math.sin(angle) + sd * Math.cos(angle) });
+    const placed = extras(target, [at(along, hw - 0.05), at(along, -(hw - 0.05)), at(along, hw + pad + 0.15),
+      at(along, -(hw + pad + 0.15)), at(-pad - 0.25, 0)]);
+    for (const m of placed) m.radius = target.radius;
+    target.alive = false;
+    target.respawnTimer = 1e9;
+    const [inL, inR, outL, outR, behind] = placed;
+    const events = [...press(1, at(5, 0)), ...run(0.3)];
+    for (const m of [inL, inR]) assert.equal(hitsOn(events, m).length, 1, 'inside the far corner is hit');
+    for (const m of [outL, outR, behind]) assert.equal(hitsOn(events, m).length, 0, 'outside the wave is not hit');
+    const wave = events.find(e => e.type === 'tidal_wave');
+    assert(wave && wave.reach === items.TIDAL_REACH, 'the wave event carries the reach');
+  }
+
+  // ---- Rime Spirit: one ice centurion, javelins, kill credit, 12 s lifetime
   {
     const { p, target } = arena('Mage');
     press(2, target);
@@ -163,8 +243,19 @@ try {
     press(2, target);
     assert.equal(w.summons.length, 1, 'one spirit at a time');
     const before = target.hp;
-    run(2);
+    let sawJavelin = false, faced = false;
+    for (let i = 0; i < 120; i++) {
+      tick();
+      const s = w.summons[0];
+      sawJavelin ||= w.projectiles.some(pr => pr.style === 'ice_javelin' && pr.fromPlayer);
+      if (s.sinceThrow === 0) {
+        const d = s.aimAngle - Math.atan2(target.z - s.z, target.x - s.x);
+        faced = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.2;
+      }
+    }
     assert(target.hp < before, 'the spirit attacks nearby monsters');
+    assert(sawJavelin, 'it throws ice javelins');
+    assert(faced, 'it faces its target when it thrusts');
     const kills = p.totalKills;
     target.hp = 1;
     run(3);
@@ -173,18 +264,89 @@ try {
     assert.equal(w.summons.length, 0, 'the spirit expires');
   }
 
-  // ---- Ricochet Comet Arrow: bounces to fresh enemies
+  // ---- Ricochet Comet Arrow: homes in, strikes 1 + RICOCHET_BOUNCES fresh enemies once each at the full cast value
   {
-    const { p, target } = arena('Archer');
-    const others = w.mobs.filter(m => m !== target && !m.isBoss && !m.ownerId && !m.summonerId && m.kind !== 'healing_pillar').slice(0, 3);
-    others.forEach((m, i) => Object.assign(m, { alive: true, hp: 1e7, maxHp: 1e7, x: target.x + 1.6 * (i + 1), z: target.z + (i % 2 ? 1 : -1), y: target.y }));
-    const events = [...press(3, target), ...run(1.5)];
-    const struck = new Set(events.filter(e => e.type === 'mob_hit').map(e => e.mobId));
-    assert(struck.size >= 4, 'ricochets reached ' + struck.size + ' enemies');
-    assert.equal(w.projectiles.filter(pr => pr.style === 'comet_arrow').length, 0);
+    assert.equal(items.RICOCHET_BOUNCES, 5);
+    const realRandom = Math.random;
+    Math.random = () => 0.5;
+    try {
+      const { p, target } = arena('Archer');
+      p.critChance = 0;
+      extras(target, Array.from({ length: 6 }, (_, i) => ({ x: target.x + 1.6 * (i + 1), z: target.z + (i % 2 ? 1 : -1) })));
+      const events = [...press(3, target)];
+      let maxTurn = 0, prevHeading = null, prevBounces = null, flights = 0;
+      for (let i = 0; i < 300; i++) {
+        events.push(...tick());
+        const arrow = w.projectiles.find(pr => pr.style === 'comet_arrow');
+        if (!arrow) {
+          if (flights) break; // spent
+          continue; // still drawing the bow
+        }
+        flights++;
+        const heading = Math.atan2(arrow.vz, arrow.vx);
+        if (prevHeading !== null && arrow.bounces === prevBounces) {
+          maxTurn = Math.max(maxTurn, Math.abs(Math.atan2(Math.sin(heading - prevHeading), Math.cos(heading - prevHeading))));
+        }
+        prevHeading = heading;
+        prevBounces = arrow.bounces;
+      }
+      assert(flights > 10, 'the arrow flies for ' + flights + ' ticks');
+      assert.equal(w.projectiles.filter(pr => pr.style === 'comet_arrow').length, 0, 'the arrow is spent');
+      const hits = events.filter(e => e.type === 'mob_hit');
+      const struck = new Set(hits.map(e => e.mobId));
+      assert.equal(struck.size, 1 + items.RICOCHET_BOUNCES, 'ricochets reached ' + struck.size + ' of 7 enemies');
+      assert.equal(hits.length, struck.size, 'each enemy is struck once');
+      assert(hits.every(e => e.damage === hits[0].damage), 'every ricochet carries the full cast value');
+      // Per target, one comet hit = 2x a tier-2 Celestial Barrage cast (4 hit lines) for the same hero.
+      const t2 = player.getScaledSkillDamage(items.CLASS_SKILLS_TIER2.Archer[3], p);
+      const t3 = player.getScaledSkillDamage(items.CLASS_SKILLS_TIER3.Archer[3], p);
+      assert(Math.abs(t3.min - 2 * 4 * t2.min) <= 4 && Math.abs(t3.max - 2 * 4 * t2.max) <= 4, 'comet hit = 2x barrage cast');
+      // Steering, not snapping: between bounces the heading turns at most (rate + accel x leg) per tick.
+      const turnCap = (items.RICOCHET_TURN_RATE + items.RICOCHET_TURN_ACCEL * items.RICOCHET_LEG_TIME) / 60;
+      assert(maxTurn > 0.01 && maxTurn <= turnCap + 1e-9, 'max turn per tick ' + maxTurn.toFixed(3));
+    } finally {
+      Math.random = realRandom;
+    }
+
+    // An enemy behind the arrow after its first hit: it turns around and still strikes it.
+    {
+      const { target } = arena('Archer');
+      const [back] = extras(target, [{ x: target.x - 1.4, z: target.z + 1.8 }]);
+      const events = [...press(3, target), ...run(2.5)];
+      assert.equal(hitsOn(events, target).length, 1);
+      assert.equal(hitsOn(events, back).length, 1, 'the arrow turns back to an enemy behind it');
+    }
+    // A lone enemy takes exactly one hit.
+    {
+      const { target } = arena('Archer');
+      const events = [...press(3, target), ...run(2)];
+      assert.equal(hitsOn(events, target).length, 1, 'a lone target is struck once');
+      assert.equal(w.projectiles.filter(pr => pr.style === 'comet_arrow').length, 0);
+    }
   }
 
-  // ---- Aether Beam: held beam drains MP; at 0 MP the Mage fires Astral Lance instead
+  // ---- Aether Beam: damage the moment it touches, pulses at twice the cast rate; drains MP; Astral Lance fallback
+  {
+    // Lit but aimed away, then swung onto the monster: it is hit on that very tick.
+    const { p, target } = arena('Mage');
+    const away = { ...idle, skillSlotPressed: 0, aimWorld: { x: p.x, z: p.z - 6 } };
+    const awayEvents = run(0.5, away);
+    assert(p.beamTimer > 0, 'beam lit');
+    assert.equal(hitsOn(awayEvents, target).length, 0, 'nothing in the beam yet');
+    const onto = { ...idle, skillSlotPressed: 0, aimWorld: { x: target.x, z: target.z } };
+    const touch = tick(onto);
+    assert.equal(hitsOn(touch, target).length, 2, 'both hit lines land the tick the beam touches');
+    // Pulse cadence: once per half of the slot's effective cast cooldown (twice the old one pulse per cast).
+    const pulseTicks = [0];
+    for (let i = 1; i <= 150; i++) if (hitsOn(tick(onto), target).length) pulseTicks.push(i);
+    const beam = items.CLASS_SKILLS_TIER3.Mage[0];
+    const castTicks = Math.ceil(player.getEffectiveSkillCooldown(beam, p.skillLevels[0], p.stats.cdr) * 60 - 1e-9);
+    const gaps = pulseTicks.slice(1).map((t, i) => t - pulseTicks[i]);
+    assert(gaps.length >= 5 && gaps.every(g => g === gaps[0]), 'steady pulses: ' + gaps.join(','));
+    assert(Math.abs(castTicks / gaps[0] - items.AETHER_BEAM_PULSE_SPEEDUP) <= 0.05,
+      `pulse every ${gaps[0]} ticks vs one cast every ${castTicks} ticks`);
+    run(0.3);
+  }
   {
     const { p, target } = arena('Mage');
     p.maxMp = 400;
@@ -194,9 +356,10 @@ try {
     assert(p.beamTimer > 0, 'beam lit while held');
     // 6 MP/s for 2 s, less 1 MP/s passive regen.
     assert(p.mp <= 100 - 8 && p.mp >= 100 - 13, 'beam drained ' + (100 - p.mp) + ' MP in 2 s');
-    assert(hitsOn(events, target).length >= 4, 'beam pulses hit');
+    assert(hitsOn(events, target).length >= 10, 'beam pulses hit');
     run(0.3);
     assert.equal(p.beamTimer, 0, 'beam goes dark on release');
+    assert.equal(hitsOn(run(1), target).length, 0, 'a dark beam deals no damage');
     p.mp = 0;
     // Clear the monster so the bolts are still in flight when we look.
     target.alive = false;
@@ -209,6 +372,47 @@ try {
       sawLance ||= w.projectiles.some(pr => pr.fromPlayer && pr.style === 'arcane_bolt');
     }
     assert(sawLance, 'dry Mage fires Astral Lance');
+  }
+
+  // ---- Inferno Pulse: centred on the hero at cast time, radius 25% bigger, hits inside and not outside
+  {
+    const { p, target } = arena('Mage');
+    target.alive = false;
+    target.respawnTimer = 1e9;
+    // Cast while walking: the pulse is centred where the hero stood on the cast tick.
+    const walk = { ...idle, moveX: 1, moveZ: 0 };
+    run(0.3, walk);
+    const r = items.INFERNO_PULSE_RADIUS;
+    const pad = target.radius * 0.35;
+    const spots = [];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      spots.push({ x: p.x + dx * (r - 0.3), z: p.z + dz * (r - 0.3) }, { x: p.x + dx * (r + pad + 0.35), z: p.z + dz * (r + pad + 0.35) });
+    }
+    const ms = extras(target, spots);
+    for (const m of ms) m.radius = target.radius;
+    const castEvents = tick({ ...walk, skillSlotPressed: 3, aimWorld: { x: p.x + 3, z: p.z } });
+    const castX = p.x, castZ = p.z;
+    const events = [...castEvents, ...run(0.2, walk)];
+    const pulse = events.find(e => e.type === 'inferno_pulse');
+    assert(pulse, 'inferno pulse fired');
+    assert(Math.abs(pulse.x - castX) < 1e-9 && Math.abs(pulse.z - castZ) < 1e-9, 'pulse centred on the cast point');
+    assert.equal(pulse.radius, r);
+    ms.forEach((m, i) => assert.equal(hitsOn(events, m).length, i % 2 ? 0 : 4, (i % 2 ? 'outside' : 'inside') + ' the pulse #' + i));
+  }
+
+  // ---- Twin Wing Scissor: charges 1.4 s, then one symmetric shear over a 25% bigger cone
+  {
+    assert.equal(items.WING_CHARGE_TIME, 1.4);
+    assert(Math.abs(items.WING_SCISSOR_REACH - 5.95 * 1.15 * 1.2 * 1.25) < 1e-3);
+    assert(Math.abs(items.WING_SCISSOR_HALF_ARC_DEG - 68 * 1.15 * 1.2 * 1.25) < 0.01);
+    const { p, target } = arena('Warrior');
+    const early = [...press(3, target), ...run(items.WING_CHARGE_TIME - 0.1)];
+    assert.equal(hitsOn(early, target).length, 0, 'no hits while charging');
+    const strike = run(0.3);
+    assert.equal(hitsOn(strike, target).length, 7, 'seven hits once the charge completes');
+    const ev = strike.find(e => e.type === 'scissor_slash');
+    assert(ev && ev.reach === items.WING_SCISSOR_REACH && Math.abs(ev.x - p.x) < 1e-9);
+    assert.equal(strike.filter(e => e.type === 'flaming_slash').length, 0, 'no lopsided extra slash arcs');
   }
 
   // ---- Iron Bastion: full heal, +50% DEF and max HP inside recalc, reverts and clamps
@@ -231,25 +435,51 @@ try {
     assert(p.hp <= p.maxHp, 'hp clamps when the buff ends');
   }
 
-  // ---- Skyfall Arrow Ring: hovers, then rains on the cursor point
+  // ---- Skyfall Arrow Ring: leaps 3x higher, hovers, rains SKYFALL_WAVES waves over 2.4 s, glides down safely
   {
-    const { p, target } = arena('Archer');
-    const aim = { x: target.x + 1, z: target.z };
-    const events = [...press(2, aim)];
-    let maxAir = 0;
-    for (let i = 0; i < 90; i++) {
-      events.push(...tick());
-      if (!p.grounded) maxAir += 1 / 60;
-    }
-    assert(maxAir > 0.9, 'airborne ' + maxAir.toFixed(2) + ' s');
-    const ring = events.find(e => e.type === 'arrow_ring');
-    assert(ring && Math.hypot(ring.x - aim.x, ring.z - aim.z) < 0.01, 'ring lands on the cursor');
-    assert.equal(hitsOn(events, target).length, 3);
-    run(1);
+    const flight = (jumpHeld) => {
+      const { p, target } = arena('Archer');
+      run(0.3);
+      const y0 = p.y;
+      const aim = { x: target.x + 1, z: target.z };
+      const events = [...press(2, aim)];
+      const hold = { ...idle, jumpHeld };
+      let peak = 0, air = 0;
+      const waveTicks = [];
+      for (let i = 0; i < 300; i++) {
+        const ev = tick(hold);
+        events.push(...ev);
+        if (ev.some(e => e.type === 'arrow_ring')) waveTicks.push(i);
+        peak = Math.max(peak, p.y - y0);
+        if (!p.grounded) air += 1 / 60;
+      }
+      return { p, target, aim, events, peak, air, waveTicks };
+    };
+    const held = flight(true);
+    const { p, target, aim, events, peak, air, waveTicks } = flight(false);
+    // The old leap peaked ~0.71 m above the ground.
+    assert(peak > 0.71 * 2.8 && peak < 0.71 * 3.3, 'peak ' + peak.toFixed(2) + ' m');
+    assert(Math.abs(held.peak - peak) < 0.05, 'the peak does not depend on holding jump');
+    assert(air > 1.5 && air < 2.6, 'airborne ' + air.toFixed(2) + ' s');
+    assert.equal(waveTicks.length, items.SKYFALL_WAVES);
+    const span = (waveTicks.at(-1) - waveTicks[0]) / 60;
+    assert(Math.abs(span - (items.SKYFALL_WAVES - 1) * items.SKYFALL_WAVE_INTERVAL) < 0.05, 'waves span ' + span.toFixed(2) + ' s');
+    const rings = events.filter(e => e.type === 'arrow_ring');
+    assert(rings.every(ring => Math.hypot(ring.x - aim.x, ring.z - aim.z) < 0.01), 'every wave lands on the cursor');
+    assert.equal(hitsOn(events, target).length, items.SKYFALL_WAVES, 'one hit per wave');
+    assert.equal(items.CLASS_SKILLS_TIER3.Archer[2].hitLines, items.SKYFALL_WAVES);
+    const landing = events.filter(e => e.type === 'landed');
+    assert(landing.length >= 1 && landing.every(e => e.impactSpeed <= items.SKYFALL_GLIDE_SPEED + 0.01), 'gentle landing');
+    assert(p.grounded && !p.skyVolley, 'landed and done');
+    // Not stuck: a normal jump works right after.
+    tick({ ...idle, jumpPressedThisTick: true, jumpHeld: true });
+    run(0.1, { ...idle, jumpHeld: true });
+    assert(!p.grounded, 'can jump again after landing');
+    run(1.5);
     assert(p.grounded);
   }
 
-  console.log('Verified 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the ice spirit, ricochets, the beam and its fallback, Iron Bastion and Skyfall.');
+  console.log('Verified 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
 } finally {
   await vite.close();
 }

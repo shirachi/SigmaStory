@@ -185,6 +185,7 @@ const PROJECTILE_COLORS: Record<ProjectileState['style'], number> = {
   confetti_blast: 0xffe066,
   venom_arrow: 0x8ce99a,
   comet_arrow: 0xffd43b,
+  ice_javelin: 0xd0f4ff,
 };
 
 export class GameRenderer {
@@ -558,7 +559,7 @@ export class GameRenderer {
     this.updateMobs(snapshot.mobs, player.x, player.z);
     this.updateDrops(snapshot.drops);
     this.updateProjectiles(snapshot.projectiles);
-    this.skillVfx.update(player, snapshot.summons, dt, this.elapsedTime);
+    this.skillVfx.update(player, snapshot.summons, snapshot.projectiles, dt, this.elapsedTime);
     this.updateHazards(snapshot.hazards);
     this.updateAmbientAtmosphere(snapshot, dt);
 
@@ -694,6 +695,11 @@ export class GameRenderer {
         break;
       case 'tidal_wave':
         this.triggerShake(0.2, 0.14);
+        this.skillVfx.handle(ev);
+        break;
+      case 'inferno_pulse':
+        this.flameFlashTimer = 0.28;
+        this.triggerShake(0.36, 0.24);
         this.skillVfx.handle(ev);
         break;
       case 'thrust':
@@ -1472,6 +1478,7 @@ export class GameRenderer {
   private updateProjectiles(projs: readonly Readonly<ProjectileState>[]): void {
     const activeIds = new Set<string>();
     for (const p of projs) {
+      if (SkillVfx.drawsProjectile(p.style)) continue; // the homing comet arrow and ice javelins have their own models
       activeIds.add(p.id);
       let mesh = this.projVisuals.get(p.id);
       if (!mesh) {
@@ -1482,8 +1489,7 @@ export class GameRenderer {
           p.style === 'frost_shard' ||
           p.style === 'shadow_fang' ||
           p.style === 'star_antler' ||
-          p.style === 'venom_arrow' ||
-          p.style === 'comet_arrow';
+          p.style === 'venom_arrow';
         const color = PROJECTILE_COLORS[p.style];
         mesh = new THREE.Mesh(isArrow ? this.projArrowGeo : this.projOrbGeo, new THREE.MeshBasicMaterial({ color }));
         if (
@@ -1495,8 +1501,6 @@ export class GameRenderer {
           p.style === 'confetti_blast'
         ) {
           mesh.scale.setScalar(1.65);
-        } else if (p.style === 'comet_arrow') {
-          mesh.scale.set(1.6, 1.8, 1.8);
         }
         addBlackOutline(mesh, 1.22, 1.22, 1.22);
         this.scene.add(mesh);

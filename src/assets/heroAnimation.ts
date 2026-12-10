@@ -1,4 +1,5 @@
 import { Direction8, PlayerClass, PlayerState } from '../sim/types';
+import { WING_CHARGE_TIME } from '../data/items';
 
 export const FRAME_WIDTH = 88;
 export const FRAME_HEIGHT = 72;
@@ -22,7 +23,12 @@ export function currentHeroPose(player: Readonly<PlayerState>, landing: number, 
     const triple = warrior && player.jobTier >= 2 && player.lastSkillSlot === 1;
     const thrust = warrior && player.jobTier === 3 && player.lastSkillSlot === 0;
     const period = triple ? .115 : thrust ? .08 : 0;
-    const progress = period && elapsed < period * 3 ? (elapsed % period) / period : period ? .9 : elapsed / player.attackAnimDuration;
+    // Twin Wing Scissor holds the wind-up (phases 0-1) through the whole charge, then swings 2-4 as the swords shear.
+    const wing = warrior && player.jobTier === 3 && player.lastSkillSlot === 3 && player.attackAnimDuration > WING_CHARGE_TIME;
+    const swing = player.attackAnimDuration - WING_CHARGE_TIME;
+    const progress = wing
+      ? (elapsed < WING_CHARGE_TIME ? (elapsed / WING_CHARGE_TIME) * .3 : .32 + ((elapsed - WING_CHARGE_TIME) / swing) * .68)
+      : period && elapsed < period * 3 ? (elapsed % period) / period : period ? .9 : elapsed / player.attackAnimDuration;
     const phase = progress < 0.13 ? 0 : progress < 0.32 ? 1 : progress < 0.56 ? 2 : progress < 0.81 ? 3 : 4;
     return attackStart + (player.grounded ? 0 : 20) + player.lastSkillSlot * attackFrames + phase;
   }
