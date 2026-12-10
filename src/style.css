@@ -2552,3 +2552,21 @@ body {
   font-size: 12px;
   box-shadow: 0 0 24px rgba(255, 61, 242, 0.65);
 }
+
+/* Procedural pixel-art item icons (src/assets/itemIcons.ts): keep pixels square at any size. */
+.item-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.slot-icon .item-icon { width: 32px; height: 32px; }
+.inv-tt-icon .item-icon { width: 40px; height: 40px; }
+.item-card-top .item-icon,
+.quest-reward .item-icon,
+.admin-inv-row .item-icon { width: 16px; height: 16px; margin: -2px 2px 0 0; }
+.pickup-feed-row .item-icon { width: 16px; height: 16px; margin-right: 5px; }
+.slot-icon:has(.item-icon) { filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.6)); }

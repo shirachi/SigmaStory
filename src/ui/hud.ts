@@ -1,10 +1,10 @@
 import { AdminPlayerRecord, AuthUser, PlayerSavePayload } from '../api/client';
 import {
   HAIR_COLORS,
-  isWearingRags,
   renderCharacterPreviewDataUrl,
   SKIN_SWATCHES,
 } from '../assets/classSprites';
+import { itemIconHtml, itemIconUrl } from '../assets/itemIcons';
 import { AudioSettings } from '../audio/audioEngine';
 import {
   CLASS_SKILLS,
@@ -40,6 +40,7 @@ import {
   isSkillUnlocked,
   recalcPlayerDerivedStats,
   respawnSecondsRemaining,
+  starterEquipment,
 } from '../sim/player';
 import {
   BodyBuild,
@@ -90,7 +91,7 @@ function setDetails(item: ItemDef, player: Readonly<PlayerState>): string {
 
 function questRewardText(quest: typeof QUESTS[number], player: Readonly<PlayerState>): string {
   const items = getQuestRewards(quest, player.className).map(({ itemId, qty }) =>
-    (qty > 1 ? qty + ' × ' : '') + ITEM_BY_ID[itemId].name);
+    itemIconHtml(ITEM_BY_ID[itemId], 16) + ' ' + (qty > 1 ? qty + ' × ' : '') + ITEM_BY_ID[itemId].name);
   return [quest.rewardXp + ' XP', quest.rewardGold + 'G', ...items].join(' · ');
 }
 import { FieldGuide, GuideActions } from './fieldGuide';
@@ -1350,7 +1351,7 @@ export class HudController {
   }
 
   private renderCharacterDesigner(): void {
-    const previewUrl = renderCharacterPreviewDataUrl(this.selectedClass, this.draftAppearance, true);
+    const previewUrl = renderCharacterPreviewDataUrl(this.selectedClass, this.draftAppearance, starterEquipment(this.selectedClass));
     const hairStyles: Array<{ id: HairStyle; label: string }> = [
       { id: 'spiky', label: 'Spiky' },
       { id: 'short', label: 'Short' },
@@ -1615,7 +1616,7 @@ export class HudController {
         : this.adminDraftInv
             .map((entry, idx) => {
               const def = ITEM_BY_ID[entry.itemId];
-              const label = def ? `${def.icon} ${def.name}` : entry.itemId;
+              const label = def ? `${itemIconHtml(def, 16)} ${def.name}` : entry.itemId;
               const clsTag = def?.classReq ? ` <span style="color:var(--teal-ink);font-size:9px;">[${def.classReq}]</span>` : '';
               return `
                 <div class="admin-inv-row">
@@ -1922,10 +1923,19 @@ export class HudController {
     this.renderNpcModal(player);
   }
 
-  pushPickupFeed(text: string, tone: 'xp' | 'gold' | 'item' = 'item'): void {
+  pushPickupFeed(text: string, tone: 'xp' | 'gold' | 'item' = 'item', itemId?: string): void {
     const row = document.createElement('div');
     row.className = `pickup-feed-row tone-${tone}`;
     row.textContent = text;
+    const iconUrl = itemId ? itemIconUrl(itemId) : null;
+    if (iconUrl) {
+      const icon = document.createElement('img');
+      icon.className = 'item-icon';
+      icon.src = iconUrl;
+      icon.width = icon.height = 16;
+      icon.alt = '';
+      row.prepend(icon);
+    }
     this.pickupFeed.appendChild(row);
     while (this.pickupFeed.children.length > 8) {
       this.pickupFeed.firstElementChild?.remove();
@@ -2170,7 +2180,7 @@ export class HudController {
 
     return `
       <div class="inv-tt-top">
-        <div class="inv-tt-icon rarity-${item.rarity}">${item.icon}</div>
+        <div class="inv-tt-icon rarity-${item.rarity}">${itemIconHtml(item, 40)}</div>
         <div class="inv-tt-head">
           <div class="inv-tt-name rarity-text-${item.rarity}">${item.name}${stars}</div>
           <div class="inv-tt-badges">${badges.join(' · ')}</div>
@@ -2260,7 +2270,7 @@ export class HudController {
             ${item ? `data-hover-item="${item.id}"` : ''}
             aria-label="${label}: ${item ? item.name : 'Empty'}"
           >
-            ${item ? `<span class="slot-icon">${item.icon}</span>${stars}` : `<span class="slot-placeholder">${placeholder}</span>`}
+            ${item ? `<span class="slot-icon">${itemIconHtml(item, 32)}</span>${stars}` : `<span class="slot-placeholder">${placeholder}</span>`}
           </button>
           <span class="paperdoll-slot-label">${label}</span>
         </div>
@@ -2270,7 +2280,6 @@ export class HudController {
     const fullBodyUrl = renderCharacterPreviewDataUrl(
       player.className,
       player.appearance,
-      isWearingRags(player.equipped.armor),
       player.equipped,
       false,
     );
@@ -2307,7 +2316,7 @@ export class HudController {
         >
           ${equipped ? '<span class="slot-eq-star" aria-label="Equipped">★</span>' : ''}
           ${stars}
-          <span class="slot-icon">${item.icon}</span>
+          <span class="slot-icon">${itemIconHtml(item, 32)}</span>
           ${entry.qty > 1 ? `<span class="slot-qty">${entry.qty}</span>` : ''}
         </button>
       `);
@@ -2789,7 +2798,7 @@ export class HudController {
           const diffHtml = this.buildStatDiffHtml(item, player);
           return `
             <div class="item-card rarity-${item.rarity}">
-              <div class="item-card-top"><span>${item.icon} ${item.name}</span><span style="color:var(--gold);">${item.price}G</span></div>
+              <div class="item-card-top"><span>${itemIconHtml(item, 16)} ${item.name}</span><span style="color:var(--gold);">${item.price}G</span></div>
               <div class="item-card-desc">${classBadge}${item.description}</div>
               ${setDetails(item, player)}
               ${diffHtml}
@@ -2806,7 +2815,7 @@ export class HudController {
           const eqMark = isItemEquipped(player, item.id) ? ' <span style="color:var(--gold);">★Equipped</span>' : '';
           return `
             <div class="item-card rarity-${item.rarity}">
-              <div class="item-card-top"><span>${item.icon} ${item.name} x${e.qty}${eqMark}</span><span style="color:var(--gold);">+${item.sellValue}G</span></div>
+              <div class="item-card-top"><span>${itemIconHtml(item, 16)} ${item.name} x${e.qty}${eqMark}</span><span style="color:var(--gold);">+${item.sellValue}G</span></div>
               <div class="item-card-desc">${item.description}</div>
               <div class="item-card-actions">
                 <button type="button" class="pixel-btn primary" data-sell="${item.id}">Sell 1 (+${item.sellValue}G)</button>

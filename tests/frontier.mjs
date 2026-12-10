@@ -379,6 +379,27 @@ try {
   assert.equal(rasters.size, allItems.length, 'every item icon is distinct');
   assert.equal(icons.itemIconUrl(allItems[0].id), null);
   console.log(`Verified ${allItems.length} item looks and distinct icons, level-monotonic gear tiers, and hot-dog themed parsing.`);
+  // Equipped gear is drawn on the hero in every pose and facing without leaving the 88×72 frame.
+  const [heroArt, { DEFAULT_APPEARANCE }] = await Promise.all(['assets/heroArt', 'sim/types'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const FW = animation.FRAME_WIDTH, FH = animation.FRAME_HEIGHT;
+  const heroPixels = new Uint8ClampedArray(FW * FH * 4);
+  const heroFrame = new heroArt.PixelFrame({ data: heroPixels, width: FW });
+  for (const cls of ['Warrior', 'Mage', 'Archer']) {
+    const kits = [{}, ...allItems.filter(i => (i.slot === 'weapon' || i.slot === 'helmet') && (!i.classReq || i.classReq === cls))
+      .map(i => ({ [i.slot]: looks.itemLook(i) }))];
+    for (const kit of kits) {
+      const artist = heroArt.makeHeroArtist(cls, { ...DEFAULT_APPEARANCE, hairStyle: 'mohawk' }, kit);
+      for (let pose = 0; pose < animation.POSE_COUNT; pose++) for (let facing = 0; facing < 5; facing++) {
+        heroPixels.fill(0);
+        artist(heroFrame, facing, animation.heroPose(cls, pose));
+        let edge = 0;
+        for (let x = 0; x < FW; x++) edge += heroPixels[x * 4 + 3] + heroPixels[((FH - 1) * FW + x) * 4 + 3];
+        for (let y = 0; y < FH; y++) edge += heroPixels[y * FW * 4 + 3] + heroPixels[(y * FW + FW - 1) * 4 + 3];
+        assert.equal(edge, 0, `${cls} ${Object.values(kit)[0]?.id ?? 'default'} clips the frame in pose ${pose} facing ${facing}`);
+      }
+    }
+  }
+  console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings.');
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
 } finally {
   await vite.close();
