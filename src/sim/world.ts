@@ -69,6 +69,8 @@ import {
 } from './types';
 
 export const FIXED_DT = 1 / 60;
+/** Per-tick hero displacement (tiles) above which render interpolation snaps instead of sliding. */
+const INTERP_MAX_STEP = 2.5;
 const SAVE_KEY = 'become_sigma_save_v3';
 
 export class GameWorld {
@@ -83,6 +85,12 @@ export class GameWorld {
 
   private tickCount = 0;
   private accumulator = 0;
+  // Render interpolation: hero position before / after the latest fixed tick.
+  private prevX = 0; private prevY = 0; private prevZ = 0;
+  private tickX = 0; private tickY = 0; private tickZ = 0;
+  private interpRoom: GameMap | null = null;
+  private interpReady = false;
+  private readonly renderPos = { x: 0, y: 0, z: 0 };
   private pendingJumpPress = false;
   private pendingMountPress = false;
   private pendingSkillSlot: number | null = null;
@@ -748,6 +756,10 @@ export class GameWorld {
     const frameEvents = this.pendingEvents;
     this.pendingEvents = [];
 
+    // Anything that moved the hero outside a fixed tick (respawn, fast travel, load, room swap) snaps.
+    if (!this.interpReady || this.interpRoom !== this.room || this.player.x !== this.tickX ||
+        this.player.y !== this.tickY || this.player.z !== this.tickZ) this.snapInterp();
+
     if (input.jumpPressedThisTick) this.pendingJumpPress = true;
     if (input.mountPressed) this.pendingMountPress = true;
     if (input.skillSlotPressed !== null) {
@@ -780,10 +792,14 @@ export class GameWorld {
       this.pendingMpPot = false;
 
       if (this.player.dead) {
+        this.snapInterp();
         this.tickCount++;
         this.accumulator -= FIXED_DT;
         continue;
       }
+
+      const tickStartRoom = this.room;
+      this.prevX = this.player.x; this.prevY = this.player.y; this.prevZ = this.player.z;
 
       const wasDead = this.player.dead;
 
@@ -847,9 +863,22 @@ export class GameWorld {
         this.saveToStorage();
       }
 
+      // Teleports, room changes and deaths must not slide across the map.
+      if (this.room !== tickStartRoom || this.player.dead ||
+          Math.hypot(this.player.x - this.prevX, this.player.z - this.prevZ) > INTERP_MAX_STEP ||
+          Math.abs(this.player.y - this.prevY) > INTERP_MAX_STEP) {
+        this.snapInterp();
+      } else {
+        this.tickX = this.player.x; this.tickY = this.player.y; this.tickZ = this.player.z;
+      }
       this.tickCount++;
       this.accumulator -= FIXED_DT;
     }
+
+    const alpha = Math.min(1, Math.max(0, this.accumulator / FIXED_DT));
+    this.renderPos.x = this.prevX + (this.tickX - this.prevX) * alpha;
+    this.renderPos.y = this.prevY + (this.tickY - this.prevY) * alpha;
+    this.renderPos.z = this.prevZ + (this.tickZ - this.prevZ) * alpha;
 
     const house = this.house;
     const exterior=house ? outsideDoor(house) : this.player;
@@ -930,6 +959,8 @@ export class GameWorld {
       doorway,
       doorAnchor,
       tick: this.tickCount,
+      alpha,
+      renderPos: this.renderPos,
       player: this.player,
       mobs: this.room?[]:this.mobs,
       drops: this.room?[]:this.drops,
@@ -944,6 +975,13 @@ export class GameWorld {
       guardAlert,
       events: frameEvents,
     };
+  }
+
+  private snapInterp(): void {
+    const p = this.player;
+    this.prevX = this.tickX = p.x; this.prevY = this.tickY = p.y; this.prevZ = this.tickZ = p.z;
+    this.interpRoom = this.room;
+    this.interpReady = true;
   }
 
   private stepAlienBorderGuards(dt: number, events: SimEvent[]): void {

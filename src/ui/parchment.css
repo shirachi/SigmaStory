@@ -288,7 +288,7 @@ body { font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace; }
 .menu-subtitle { margin-top: -7px; }
 .menu-step-box, .auth-panel, .menu-ready-summary, .designer-layout, .designer-group,
 .settings-row, .stats-box, .npc-dialogue-box, .quest-card, .item-card, .guide-card, .admin-editor,
-.admin-inv-row, .admin-travel-bar, .paperdoll-stage, .paperdoll-stats-box, .stat-diff-row, .inv-tt-note {
+.admin-inv-row, .admin-travel-bar, .paperdoll-stage, .paperdoll-stats-box, .stat-diff-row, .inv-tt-note, .inv-tt-cmp-row {
   background: linear-gradient(150deg, #fff4dc, #f2d9b5);
   border-color: var(--hud-border);
   box-shadow: inset 0 0 0 1px #fff3d8;
@@ -303,6 +303,10 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal-ink); }
 .auth-status.ok, .stat-diff-pos { color: #32682d; }
 .inv-hover-tooltip, .npc-shop-header { background: var(--paper-face); color: var(--ink); border-color: var(--gold-line); }
 .inv-tt-desc, .inv-tt-before { color: var(--hud-muted); }
+.inv-tt-cmp-row { border-color: var(--hud-border); font-family: inherit; }
+.inv-tt-cmp-label { color: var(--ink); }
+.inv-tt-cmp-vals, .inv-tt-cmp-vals .stat-diff-pos, .inv-tt-cmp-vals .stat-diff-neg { font-family: inherit; font-size: 10px; font-weight: 800; }
+.inv-tt-arrow { color: var(--hud-muted); }
 .inv-tt-action-hint, .quest-reward { color: var(--teal-ink); }
 .rarity-text-uncommon { color: #346b16; }
 .rarity-text-rare { color: #06547d; }

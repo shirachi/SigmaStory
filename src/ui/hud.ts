@@ -117,6 +117,8 @@ function questRewardText(quest: typeof QUESTS[number], player: Readonly<PlayerSt
 }
 import { FieldGuide, GuideActions } from './fieldGuide';
 import { HUNTS } from '../sim/fieldJournal';
+import { FRAME_CAPS, FrameCap, normalizeFrameCap } from '../render/framePacing';
+import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, clampBrightness, loadDisplaySettings } from '../displaySettings';
 
 export interface HudCallbacks {
   guide: GuideActions;
@@ -162,6 +164,8 @@ export interface HudCallbacks {
     shadows?: boolean;
     screenShake?: boolean;
     resolution?: { width: number | null; height: number | null };
+    frameCap?: FrameCap;
+    brightness?: number;
   }) => void;
   onUpdateKeybinds: (next: KeybindMap) => void;
   onUiClick: () => void;
@@ -265,7 +269,7 @@ export class HudController {
   private readonly npcPrompt: HTMLElement;
   private readonly guardBubble: HTMLElement;
   private readonly playerPinArrow: HTMLElement;
-  private readonly playerPinChevron: HTMLElement;
+  private readonly playerPinChevron: SVGElement;
   private readonly playerPinDist: HTMLElement;
   private readonly debugPanel: HTMLElement;
   private readonly debugBody: HTMLElement;
@@ -334,6 +338,13 @@ export class HudController {
   private draftPixelScale = 2;
   private draftShadows = true;
   private draftShake = true;
+  private draftFrameCap: FrameCap = loadDisplaySettings().frameCap;
+  private draftBrightness = loadDisplaySettings().brightness;
+  private frameCapShown: FrameCap = loadDisplaySettings().frameCap;
+  private pinArrowActive = false;
+  private pinTextTimer = 0;
+  private pinArrowPos = '';
+  private pinArrowDeg = NaN;
   private settingsDirty = false;
 
   private setTxt(el: HTMLElement, val: string): void {
@@ -371,8 +382,11 @@ export class HudController {
       <div class="pickup-feed" data-role="pickup-feed" aria-live="polite"></div>
       <div class="guard-speech-bubble hidden" data-role="guard-bubble"></div>
       <div class="player-pin-arrow hidden" data-role="player-pin-arrow" aria-hidden="true">
-        <span class="player-pin-chevron" data-role="player-pin-chevron">➤</span>
-        <span class="player-pin-dist" data-role="player-pin-dist">0m</span>
+        <span class="player-pin-dist" data-role="player-pin-dist">Navigating...</span>
+        <svg class="player-pin-chevron" data-role="player-pin-chevron" viewBox="0 0 14 14" width="70" height="70" shape-rendering="crispEdges">
+          <path d="M1 5h6V1l6 6-6 6V9H1z" fill="#56f0ff" stroke="#090c14" stroke-width="1.2" stroke-linejoin="miter"/>
+          <path d="M2 6h6V3.4L11 7l-3 3.6V8H2z" fill="#b6faff"/>
+        </svg>
       </div>
 
       <!-- TOP-CENTER AUTO-FADING ZONE ARRIVAL BANNER -->
@@ -656,6 +670,17 @@ export class HudController {
                 <option value="3">3x Chunky Retro</option>
               </select>
             </label>
+            <label class="settings-row">
+              <span>Frame Rate</span>
+              <select data-setting="frameCap" class="pixel-input">
+                ${FRAME_CAPS.map(c => `<option value="${c}"${c === loadDisplaySettings().frameCap ? ' selected' : ''}>${c === 0 ? 'Unlimited' : `${c} FPS`}</option>`).join('')}
+              </select>
+            </label>
+            <div class="settings-hint">Unlimited runs at your display's refresh rate.</div>
+            <label class="settings-row">
+              <span>Brightness <strong data-role="brightness-value">${loadDisplaySettings().brightness}%</strong></span>
+              <input type="range" min="${BRIGHTNESS_MIN}" max="${BRIGHTNESS_MAX}" step="5" value="${loadDisplaySettings().brightness}" data-setting="brightness" />
+            </label>
             <div class="settings-row">
               <span>Dynamic Soft Shadows</span>
               <button type="button" class="pixel-btn" data-setting-toggle="shadows">ON</button>
@@ -778,7 +803,7 @@ export class HudController {
     this.npcPrompt = container.querySelector('[data-role="npc-prompt"]')!;
     this.guardBubble = container.querySelector('[data-role="guard-bubble"]')!;
     this.playerPinArrow = container.querySelector('[data-role="player-pin-arrow"]')!;
-    this.playerPinChevron = container.querySelector('[data-role="player-pin-chevron"]')!;
+    this.playerPinChevron = container.querySelector<SVGElement>('[data-role="player-pin-chevron"]')!;
     this.playerPinDist = container.querySelector('[data-role="player-pin-dist"]')!;
     this.debugPanel = container.querySelector('[data-role="debug-panel"]')!;
     this.debugBody = container.querySelector('[data-role="debug-body"]')!;
@@ -1121,6 +1146,19 @@ export class HudController {
       markSettingsDirty();
     });
 
+    const capSel = container.querySelector('[data-setting="frameCap"]') as HTMLSelectElement | null;
+    capSel?.addEventListener('change', () => {
+      this.draftFrameCap = normalizeFrameCap(capSel.value);
+      markSettingsDirty();
+    });
+    const brightSlider = container.querySelector('[data-setting="brightness"]') as HTMLInputElement | null;
+    const brightValue = container.querySelector('[data-role="brightness-value"]') as HTMLElement | null;
+    brightSlider?.addEventListener('input', () => {
+      this.draftBrightness = clampBrightness(brightSlider.value);
+      if (brightValue) brightValue.textContent = `${this.draftBrightness}%`;
+      markSettingsDirty();
+    });
+
     const shadowBtn = container.querySelector('[data-setting-toggle="shadows"]') as HTMLButtonElement | null;
     shadowBtn?.addEventListener('click', () => {
       this.callbacks.onUiClick();
@@ -1155,7 +1193,10 @@ export class HudController {
         resolution: resPatch,
         shadows: this.shadowsEnabled,
         screenShake: this.screenShakeEnabled,
+        frameCap: this.draftFrameCap,
+        brightness: this.draftBrightness,
       });
+      this.frameCapShown = this.draftFrameCap;
       if (this.draftDisplayMode === 'fullscreen' && !document.fullscreenElement) {
         void document.documentElement.requestFullscreen().catch(() => {});
       } else if (this.draftDisplayMode === 'windowed' && document.fullscreenElement) {
@@ -3232,6 +3273,16 @@ export class HudController {
     this.minimap.render(player, mobs, drops, elapsedTime);
   }
 
+  /** Follows the interpolated hero position every rendered frame; DOM write only when the pixel changes. */
+  placePinArrow(at: { x: number; y: number; z: number }, project: (x: number, y: number, z: number) => { x: number; y: number }): void {
+    if (!this.pinArrowActive) return;
+    const head = project(at.x, at.y + 2.38, at.z);
+    const pos = `translate3d(${Math.round(head.x)}px, ${Math.round(head.y)}px, 0) translate(-50%, -100%)`;
+    if (pos === this.pinArrowPos) return;
+    this.pinArrowPos = pos;
+    this.playerPinArrow.style.transform = pos;
+  }
+
   sampleFrameTime(dt:number):void {
     if(dt>.0001 && dt<.5)this.fpsSmoothed=this.fpsSmoothed*.9+.1/dt;
   }
@@ -3275,12 +3326,26 @@ export class HudController {
       const sxDir = (dx - dz) * Math.SQRT1_2;
       const syDir = (dx + dz) * Math.SQRT1_2;
       const deg = (Math.atan2(syDir, sxDir) * 180) / Math.PI;
-      const headPt = project(player.x, player.y + 2.38, player.z);
-      this.playerPinArrow.classList.remove('hidden');
-      this.playerPinArrow.style.transform = `translate3d(${Math.round(headPt.x)}px, ${Math.round(headPt.y)}px, 0) translate(-50%, -100%)`;
-      this.playerPinChevron.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-      this.setTxt(this.playerPinDist, `${pinDist}m`);
-    } else {
+      if (!this.pinArrowActive) {
+        this.pinArrowActive = true;
+        this.pinTextTimer = 1;
+        this.playerPinArrow.classList.remove('hidden');
+      }
+      const snappedDeg = Math.round(deg / 2) * 2;
+      if (snappedDeg !== this.pinArrowDeg) {
+        this.pinArrowDeg = snappedDeg;
+        this.playerPinChevron.style.transform = `rotate(${snappedDeg}deg)`;
+      }
+      // Distance text refreshes ~4x/s; setTxt skips unchanged values.
+      this.pinTextTimer += dt;
+      if (this.pinTextTimer >= 0.25) {
+        this.pinTextTimer = 0;
+        this.setTxt(this.playerPinDist, `Navigating... ${pinDist}m`);
+      }
+      this.placePinArrow(player, project);
+    } else if (this.pinArrowActive) {
+      this.pinArrowActive = false;
+      this.pinArrowPos = '';
       this.playerPinArrow.classList.add('hidden');
     }
 
@@ -3597,7 +3662,7 @@ export class HudController {
         `Gear: ${eqSummary}`,
         `Nearby: ${nearbyCount} mobs in 34m | Closest: ${nearestMob ? `${nearestMob.kind}(LV.${nearestMob.level} ${nearestMob.hp}/${nearestMob.maxHp} ${nearestMob.state} ${nearestDist.toFixed(1)}m)` : 'none'}`,
         `Interact: NPC=${nearbyNpc?.id ?? 'none'} | Door/Sign=${doorway ?? 'none'} | Boss=${activeBoss?.kind ?? 'none'}`,
-        `View: Cam=${cameraMode} | Pixel=${this.currentPixelScale}x | Win=${window.innerWidth}x${window.innerHeight} | FPS=${Math.round(this.fpsSmoothed)} | Map=${this.map.width}x${this.map.depth}`,
+        `View: Cam=${cameraMode} | Pixel=${this.currentPixelScale}x | Win=${window.innerWidth}x${window.innerHeight} | FPS=${Math.round(this.fpsSmoothed)} (cap ${this.frameCapShown === 0 ? 'unlimited' : this.frameCapShown}) | Map=${this.map.width}x${this.map.depth}`,
       ];
       this.lastDebugPlainText = lines.join('\n');
       this.debugBody.innerHTML = lines.join('<br>');

@@ -21,9 +21,17 @@ import { PlayerClass } from './sim/types';
 import { GameWorld } from './sim/world';
 import { createInitialPlayer } from './sim/player';
 import { HudController } from './ui/hud';
+import { FramePacer, normalizeFrameCap } from './render/framePacing';
+import { loadDisplaySettings, saveDisplaySettings, clampBrightness } from './displaySettings';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hudLayer = document.getElementById('hud-layer') as HTMLElement;
+
+const display = loadDisplaySettings();
+const pacer = new FramePacer(display.frameCap);
+// CSS brightness filter on the game canvas only (HUD untouched); removed entirely at 100%.
+const applyBrightness = () => { canvas.style.filter = display.brightness === 100 ? '' : `brightness(${display.brightness / 100})`; };
+applyBrightness();
 
 const audio = new AudioEngine();
 const world = new GameWorld('Warrior');
@@ -230,6 +238,13 @@ const hud = new HudController(
       audio.updateSettings(patch);
     },
     onUpdateGraphics: (patch) => {
+      if (patch.frameCap !== undefined) display.frameCap = normalizeFrameCap(patch.frameCap);
+      if (patch.brightness !== undefined) display.brightness = clampBrightness(patch.brightness);
+      if (patch.frameCap !== undefined || patch.brightness !== undefined) {
+        pacer.setCap(display.frameCap);
+        applyBrightness();
+        saveDisplaySettings(display);
+      }
       if (patch.pixelScale !== undefined) renderer.setPixelScale(patch.pixelScale);
       if (patch.resolution !== undefined) renderer.setResolution(patch.resolution.width, patch.resolution.height);
       if (patch.shadows !== undefined) renderer.setShadowsEnabled(patch.shadows);
@@ -297,6 +312,10 @@ let lastMapFrame = -1;
 let lastHudFrame = -1;
 
 function frame(now: number): void {
+  requestAnimationFrame(frame);
+  // Frame cap: skip this display refresh. lastTime only advances on rendered frames, so the
+  // simulation still receives the full elapsed time and the game speed is unaffected.
+  if (!pacer.shouldRender(now)) return;
   const elapsedFrame = Math.max(0,(now - lastTime) / 1000);
   const dt = Math.min(elapsedFrame, 0.1);
   lastTime = now;
@@ -315,7 +334,7 @@ function frame(now: number): void {
 
   const snapshot = world.update(playing && !hud.isBlockingGameplay() && !document.hidden ? Math.min(elapsedFrame,2) : 0, currentInput);
   audio.setWorldMusic(snapshot.zone.id, snapshot.zone.bgmTheme, snapshot.time.night, Boolean(snapshot.room));
-  renderer.render(playing ? snapshot : { ...snapshot, player: previewHero }, dt);
+  renderer.render(playing ? snapshot : { ...snapshot, player: previewHero, renderPos: previewHero }, dt);
 
   for (const ev of snapshot.events) {
     switch (ev.type) {
@@ -399,6 +418,7 @@ function frame(now: number): void {
       (x, y, z) => renderer.worldToScreen(x, y, z), elapsed,snapshot.room);
   }
   hud.sampleFrameTime(elapsedFrame);
+  hud.placePinArrow(playing ? snapshot.renderPos : previewHero, (x, y, z) => renderer.worldToScreen(x, y, z));
   const hudDt=elapsed-lastHudFrame;
   if(hudDt>=1/30 || snapshot.events.length>0) {
   lastHudFrame=elapsed;
@@ -416,8 +436,6 @@ function frame(now: number): void {
     Math.min(hudDt,.1),
   );
   }
-
-  requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);

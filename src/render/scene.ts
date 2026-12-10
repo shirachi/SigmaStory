@@ -483,6 +483,7 @@ export class GameRenderer {
     }
     this.elapsedTime += dt;
     const { player, events } = snapshot;
+    const rp = snapshot.renderPos;
     if(this.alienGateSealMesh && this.lastGateState!==snapshot.xenonGateUnlocked){
       this.lastGateState=snapshot.xenonGateUnlocked;
       this.alienGateSealMesh.visible=!snapshot.xenonGateUnlocked;
@@ -517,8 +518,8 @@ export class GameRenderer {
     else if (player.attackAnimTimer > 0 && player.lastAttackStyle === 'flaming') playerMat.color.setHex(0xffe0a8);
     else playerMat.color.setHex(0xffffff);
 
-    this.playerGroup.position.set(player.x, player.y, player.z);
-    this.updateSnailMountVisual(player, snapshot.time.night && !snapshot.room);
+    this.playerGroup.position.set(rp.x, rp.y, rp.z);
+    this.updateSnailMountVisual(player, rp, snapshot.time.night && !snapshot.room);
 
     if (this.flameFlashTimer > 0) {
       this.flameFlashTimer = Math.max(0, this.flameFlashTimer - dt);
@@ -527,9 +528,9 @@ export class GameRenderer {
       this.flameFlashLight.intensity = 0;
     }
 
-    const airHeight = Math.max(0, player.y - player.groundY);
+    const airHeight = Math.max(0, rp.y - player.groundY);
     const shadowScale = Math.max(0.42, 1 - airHeight * 0.24);
-    this.playerShadow.position.set(player.x, player.groundY + 0.025, player.z);
+    this.playerShadow.position.set(rp.x, player.groundY + 0.025, rp.z);
     this.playerShadow.scale.set(shadowScale, 1, shadowScale * 0.78);
     (this.playerShadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.14, 0.42 - airHeight * 0.12);
 
@@ -585,8 +586,8 @@ export class GameRenderer {
       this.renderer.shadowMap.needsUpdate=true;
     }
 
-    let camX = player.x;
-    let camZ = player.z;
+    let camX = rp.x;
+    let camZ = rp.z;
     if (this.shakeTimer > 0 && this.screenShakeEnabled) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       camX += (Math.random() - 0.5) * this.shakeIntensity;
@@ -595,7 +596,7 @@ export class GameRenderer {
       if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
-    this.cameraController.update(camX, player.y, camZ, dt);
+    this.cameraController.update(camX, rp.y, camZ, dt);
     this.renderer.render(this.scene, this.cameraController.camera);
   }
 
@@ -2041,7 +2042,7 @@ export class GameRenderer {
     this.scene.add(this.snailMountGroup);
   }
 
-  private updateSnailMountVisual(player: Readonly<PlayerState>, night: boolean): void {
+  private updateSnailMountVisual(player: Readonly<PlayerState>, at: Readonly<{ x: number; y: number; z: number }>, night: boolean): void {
     const state = player.mountState;
     this.snailHeadlights.visible = night && state === 'riding';
     if (state === 'none') {
@@ -2062,15 +2063,15 @@ export class GameRenderer {
       const leap = THREE.MathUtils.clamp((t - 0.23) / 0.77, 0, 1);
       const offset = -edgeDistance * (1 - leap);
       this.snailMountGroup.position.set(
-        player.x + rightX * offset,
-        player.y + 2.35 * 4 * leap * (1 - leap),
-        player.z + rightZ * offset,
+        at.x + rightX * offset,
+        at.y + 2.35 * 4 * leap * (1 - leap),
+        at.z + rightZ * offset,
       );
       this.snailMountGroup.rotation.set(0.22 * Math.sin(leap * Math.PI * 2), Math.atan2(rightX, rightZ), 0, 'YXZ');
       this.playerBillboardPivot.position.y = 0.96 * THREE.MathUtils.smoothstep(leap, 0.78, 1);
     } else if (state === 'riding') {
       const bob = Math.sin(this.elapsedTime * 7.5) * 0.06;
-      this.snailMountGroup.position.set(player.x, player.y + bob, player.z);
+      this.snailMountGroup.position.set(at.x, at.y + bob, at.z);
       this.snailMountGroup.rotation.set(0, Math.atan2(Math.cos(player.facingAngle), Math.sin(player.facingAngle)), 0);
       this.playerBillboardPivot.position.y = 0.96 + bob;
     } else {
@@ -2078,9 +2079,9 @@ export class GameRenderer {
       const ease = t * t;
       const offset = edgeDistance * ease;
       this.snailMountGroup.position.set(
-        player.x + rightX * offset,
+        at.x + rightX * offset,
         player.groundY + Math.abs(Math.sin(t * Math.PI * 3)) * 0.16,
-        player.z + rightZ * offset,
+        at.z + rightZ * offset,
       );
       this.snailMountGroup.rotation.y = Math.atan2(rightX, rightZ);
       this.playerBillboardPivot.position.y = 0;
