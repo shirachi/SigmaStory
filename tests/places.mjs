@@ -68,6 +68,15 @@ try {
     w.player.journal.waystones.push('hot-dog-kingdom', 'frankfurt-city');
     assert(!w.travelToWaystone('hot-dog-kingdom'), 'waystone behind a shut gate');
     assert(!w.travelToWaystone('frankfurt-city'), 'capital waystone behind a shut gate');
+    // Every travel point on the kingdom side of the gate (the Pizza Outpost included) is refused.
+    const behind = w.map.fastTravelPoints.filter(p => p.x < G.x);
+    assert(behind.length >= 2, 'kingdom waystones found');
+    for (const point of behind) {
+      if (!w.player.journal.waystones.includes(point.id)) w.player.journal.waystones.push(point.id);
+      assert(!w.travelToWaystone(point.id) && w.player.x > G.x, point.id + ' travels past a shut gate');
+    }
+    w.teleportToTown(true);
+    assert(w.player.x > G.x, 'town recall lands outside the kingdom');
 
     // Real movement: run, jump, mount and fire every skill into the gate. Nobody crosses.
     const base = w.exportSavePayload();
@@ -191,7 +200,7 @@ try {
       const q = QUEST_BY_ID[id];
       assert(q.minLevel >= 80 && q.minLevel <= 90 && q.rewardXp > 0 && q.rewardGold > 0, id);
       assert(folk.some(n => n.id === q.giverNpcId), id + ' giver');
-      if (q.targetMob) assert(q.targetMob.startsWith('hotdog_'), id);
+      if (q.targetMob) assert(q.targetMob.startsWith('hotdog_') && w.mobs.some(m => m.kind === q.targetMob), id + ' target never spawns');
     }
     const source = readFileSync(new URL('../src/data/pizzaQuests.ts', import.meta.url), 'utf8');
     for (const gear of ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm']) assert(source.includes('// pizza gear reward: ' + gear), gear);

@@ -4,7 +4,8 @@ import type { MapProp } from '../sim/types';
 /**
  * Animated landmark props: the giant hot dog causeway guards (src/sim/hotDogGate.ts) and the
  * Dusk Orrery's golden bell (src/sim/goldenBell.ts). Materials and geometries are created once and
- * shared; the scene adds black outlines and keeps each model inside its prop chunk.
+ * shared; silhouette parts carry a shared back-face ink outline, and the scene keeps each model
+ * inside its prop chunk.
  */
 
 let shared: ReturnType<typeof createShared> | null = null;
@@ -19,6 +20,7 @@ function createShared() {
     mustard: lambert('#f2d02c'),
     eyeWhite: new THREE.MeshBasicMaterial({ color: '#fffbe8' }),
     ink: new THREE.MeshBasicMaterial({ color: '#11151d' }),
+    outline: new THREE.MeshBasicMaterial({ color: '#11151d', side: THREE.BackSide }),
     steel: lambert('#c9d2dc', '#2b3038'),
     steelDark: lambert('#6c7682'),
     plume: lambert('#d8332a'),
@@ -82,6 +84,14 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: numb
   return m;
 }
 
+/** A black outline shell: the same shared geometry, slightly larger, drawn back faces only. */
+function inked(m: THREE.Mesh, scale = 1.08): THREE.Mesh {
+  const shell = new THREE.Mesh(m.geometry, parts().outline);
+  shell.scale.setScalar(scale);
+  m.add(shell);
+  return m;
+}
+
 export interface GateGuardVisual {
   root: THREE.Group;
   arm: THREE.Group;
@@ -99,14 +109,14 @@ export function buildHotDogGuard(prop: MapProp): GateGuardVisual {
   const closedRotation = prop.rotationY ?? 0;
   root.rotation.y = closedRotation;
   for (const sx of [-0.36, 0.36]) {
-    mesh(p.leg, p.sausageDark, sx, 0.48, 0, root);
-    mesh(p.boot, p.leather, sx, 0.16, 0.08, root);
+    inked(mesh(p.leg, p.sausageDark, sx, 0.48, 0, root));
+    inked(mesh(p.boot, p.leather, sx, 0.16, 0.08, root));
   }
   // The bun cradles the frank from behind and at both sides.
-  for (const sx of [-0.78, 0.78]) mesh(p.bunSide, p.bun, sx, 2.25, -0.12, root);
-  mesh(p.bunBack, p.bunLight, 0, 2.25, -0.62, root);
-  mesh(p.body, p.sausage, 0, 2.45, 0, root);
-  mesh(p.cap, p.sausage, 0, 3.95, 0, root);
+  for (const sx of [-0.78, 0.78]) inked(mesh(p.bunSide, p.bun, sx, 2.25, -0.12, root), 1.06);
+  inked(mesh(p.bunBack, p.bunLight, 0, 2.25, -0.62, root), 1.06);
+  inked(mesh(p.body, p.sausage, 0, 2.45, 0, root), 1.05);
+  inked(mesh(p.cap, p.sausage, 0, 3.95, 0, root), 1.06);
   // A mustard zig-zag down the belly.
   for (let i = 0; i < 4; i++) {
     const zig = mesh(p.zig, p.mustard, 0, 1.4 + i * 0.36, 0.6, root);
@@ -121,11 +131,11 @@ export function buildHotDogGuard(prop: MapProp): GateGuardVisual {
   }
   mesh(p.mouth, p.ink, 0, 3.16, 0.6, root);
   // Steel helmet with a ketchup-red crest.
-  mesh(p.helm, p.steel, 0, 4.18, 0, root);
-  mesh(p.helmRim, p.steelDark, 0, 3.98, 0, root);
-  mesh(p.plumeGeo, p.plume, 0, 4.62, -0.05, root);
+  inked(mesh(p.helm, p.steel, 0, 4.18, 0, root));
+  inked(mesh(p.helmRim, p.steelDark, 0, 3.98, 0, root), 1.06);
+  inked(mesh(p.plumeGeo, p.plume, 0, 4.62, -0.05, root), 1.12);
   // Off hand rests on the bun.
-  const off = mesh(p.arm, p.sausageDark, 0, 2.5, 0.2, root);
+  const off = inked(mesh(p.arm, p.sausageDark, 0, 2.5, 0.2, root), 1.15);
   off.rotation.z = 0.5;
   // The sword arm swings from the shoulder on the side that faces east while the gate is shut.
   const side = Math.cos(closedRotation) >= 0 ? 1 : -1;
@@ -134,12 +144,12 @@ export function buildHotDogGuard(prop: MapProp): GateGuardVisual {
   const arm = new THREE.Group();
   arm.position.set(side * 0.98, 2.75, 0.1);
   root.add(arm);
-  const upper = mesh(p.arm, p.sausageDark, 0, -0.1, 0.32, arm);
+  const upper = inked(mesh(p.arm, p.sausageDark, 0, -0.1, 0.32, arm), 1.15);
   upper.rotation.x = Math.PI / 2;
   mesh(p.pommel, p.gold, 0, 0, 0.62, arm);
   mesh(p.hilt, p.leather, 0, 0, 0.98, arm);
-  mesh(p.guardBar, p.gold, 0, 0, 1.3, arm);
-  mesh(p.blade, p.steel, 0, 0, 3.05, arm);
+  inked(mesh(p.guardBar, p.gold, 0, 0, 1.3, arm), 1.14);
+  inked(mesh(p.blade, p.steel, 0, 0, 3.05, arm), 1.25);
   const tip = mesh(p.bladeTip, p.steel, 0, 0, 4.98, arm);
   tip.rotation.x = Math.PI / 2;
   const visual = { root, arm, baseZ: prop.z, closedRotation, outward: side > 0 ? -1 : 1 };
@@ -161,24 +171,25 @@ export function buildGoldenBell(prop: MapProp): { root: THREE.Group; pivot: THRE
   const root = new THREE.Group();
   root.position.set(prop.x, prop.baseY, prop.z);
   root.rotation.y = prop.rotationY ?? 0;
-  mesh(p.footing, p.stone, 0, 0.15, 0, root);
+  inked(mesh(p.footing, p.stone, 0, 0.15, 0, root), 1.04);
   for (const sx of [-2.1, 2.1]) {
-    mesh(p.post, p.frameWood, sx, 2.98, 0, root);
+    inked(mesh(p.post, p.frameWood, sx, 2.98, 0, root), 1.1);
     for (const dz of [-0.55, 0.55]) {
-      const brace = mesh(p.brace, p.frameWood, sx, 0.95, dz, root);
+      const brace = inked(mesh(p.brace, p.frameWood, sx, 0.95, dz, root), 1.15);
       brace.rotation.x = dz > 0 ? -0.5 : 0.5;
     }
     mesh(p.starGeo, p.star, sx, 6.25, 0, root);
   }
-  mesh(p.beam, p.frameWood, 0, 5.62, 0, root);
-  mesh(p.beamCap, p.frameTrim, 0, 5.94, 0, root);
+  inked(mesh(p.beam, p.frameWood, 0, 5.62, 0, root), 1.05);
+  inked(mesh(p.beamCap, p.frameTrim, 0, 5.94, 0, root), 1.05);
   mesh(p.starGeo, p.star, 0, 6.3, 0, root);
   const pivot = new THREE.Group();
   pivot.position.set(0, 5.4, 0);
   root.add(pivot);
   mesh(p.crown, p.bellDark, 0, 0.12, 0, pivot);
-  mesh(p.bell, p.bellGold, 0, -0.06, 0, pivot);
-  const lip = mesh(p.lip, p.bellDark, 0, -2.2, 0, pivot);
+  // The outline shell's back faces also darken the bell's open mouth from below.
+  inked(mesh(p.bell, p.bellGold, 0, -0.06, 0, pivot), 1.05);
+  const lip = inked(mesh(p.lip, p.bellDark, 0, -2.2, 0, pivot), 1.04);
   lip.rotation.x = Math.PI / 2;
   mesh(p.rope, p.leather, 0, -1.25, 0, pivot);
   mesh(p.clapper, p.bellDark, 0, -1.9, 0, pivot);
