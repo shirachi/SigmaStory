@@ -1,3 +1,4 @@
+import { createHotDogTiles } from './hotDogTiles';
 import { roadTiles } from './silkRoadArt';
 import * as THREE from 'three';
 import { SurfaceType } from '../sim/types';
@@ -994,6 +995,7 @@ export function createTileTextures(): TileTextureSet {
   return {
     surfaces: {
       ...roadTiles(),
+      ...createHotDogTiles(),
       saltstone: [14, 22, 75].map(seed => makeFrontierTile(seed, true, false)),
       brine_vent: [makeFrontierTile(39, true, true)],
       dusk_slate: [19, 53, 77].map(seed => makeFrontierTile(seed, false, false)),

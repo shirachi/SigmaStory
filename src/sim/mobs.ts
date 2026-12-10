@@ -6,6 +6,7 @@ import { districts } from './silkRoad';
 import { MOB_LOOT_TABLES } from '../data/items';
 import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './map';
 import { finishFrontierCast, isFrontierMob, startFrontierCast } from './frontierCombat';
+import { HOT_DOG_PACKS, HOT_DOG_THRONE } from './hotDogKingdom';
 import { AUTO_STEP_HEIGHT, applyHazardDamage, damagePlayer } from './player';
 import {
   GameMap,
@@ -22,6 +23,10 @@ import {
 const MOB_GRAVITY = 24.0;
 const SLIME_HOP_VY = 6.2;
 const AGGRO_RANGE = 7.2;
+const HOTDOG_DASH_SPEED = 13.5;
+const HOTDOG_DASH_TIME = 1.05;
+const HOTDOG_ZIG_STEP = 0.15;
+const HOTDOG_ZIG_ANGLE = 0.78;
 
 let dropCounter = 0;
 let hazardCounter = 0;
@@ -99,6 +104,11 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   // --- HOLLOWVALE CURSED CULT GOBLIN (Lv.8 Whispering Woods Cult Questline) ---
   hollow_goblin: { name: 'Hollow Cult Goblin', level: 8, maxHp: 340, minDmg: 12, maxDmg: 20, xpReward: 56, goldMin: 20, goldMax: 36, speed: 2.9, radius: 0.36, height: 1.12, respawnSeconds: 5.0, dashColor: 0x9d4edd, ranged: { style: 'shadow_fang', speed: 8.6, count: 2, spread: 0.22, radius: 0.26, maxLife: 1.5, dmgScale: 0.9, color: 0x9d4edd } },
   // --- XENON CASTLE ARENA BOSS: XENON OCTOPUS OVERLORD (Lv.85 Flying Boss!) ---
+  // Region 6: Hot Dog Kingdom (Lv.85–95, far west past the snow). King Frankfurt has 7× the dragon's HP.
+  hotdog_dog: { name: 'Hot Dog Dog', level: 86, maxHp: 60000, minDmg: 640, maxDmg: 820, xpReward: 30000, goldMin: 400, goldMax: 560, speed: 4.6, radius: 0.44, height: 1.0, respawnSeconds: 9.0, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 9.0, count: 1, spread: 0, radius: 0.3, maxLife: 1.4, dmgScale: 0.9, color: 0xffd23f } },
+  hotdog_knight: { name: 'Hot Dog Elite Knight', level: 90, maxHp: 72000, minDmg: 700, maxDmg: 900, xpReward: 36000, goldMin: 450, goldMax: 620, speed: 3.2, radius: 0.5, height: 1.7, respawnSeconds: 10.5, dashColor: 0xe63946, ranged: { style: 'bone_javelin', speed: 12.5, count: 1, spread: 0, radius: 0.34, maxLife: 1.6, dmgScale: 1.0, color: 0xe63946 } },
+  hotdog_dragon: { name: 'Hot Dog Dragon', level: 94, maxHp: 85000, minDmg: 760, maxDmg: 980, xpReward: 42000, goldMin: 520, goldMax: 700, speed: 3.6, radius: 0.62, height: 1.9, respawnSeconds: 12.0, dashColor: 0xff6b1a, ranged: { style: 'boss_fire', speed: 10.2, count: 3, spread: 0.22, radius: 0.38, maxLife: 1.8, dmgScale: 0.9, color: 0xff6b1a } },
+  frank_king: { name: 'KING FRANKFURT THE EVERLASTING', level: 95, isBoss: true, maxHp: 595000, minDmg: 820, maxDmg: 1100, xpReward: 60000, goldMin: 4000, goldMax: 6000, speed: 3.4, radius: 1.2, height: 3.0, respawnSeconds: 60, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 10.0, count: 5, spread: 0.3, radius: 0.42, maxLife: 2.0, dmgScale: 0.9, color: 0xffd23f } },
   xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 280000, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
 };
 
@@ -212,7 +222,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
     return seed / 4294967296;
   };
 
-  const spawnPack = (bounds: RoamBounds, specs: ReadonlyArray<{ kind: MobKind; count: number }>, multiplier = 6) => {
+  const spawnPack = (bounds: RoamBounds, specs: ReadonlyArray<{ kind: MobKind; count: number }>, multiplier = 6, raw = false) => {
     for (const { kind, count: baseCount } of specs) {
       // 2× spawn points across the entire world (paired with 50% slower respawn rate)!
       const count = baseCount * multiplier;
@@ -223,7 +233,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
         attempts++;
         const sourceX = bounds.minX + 1.5 + nextRand() * (bounds.maxX - bounds.minX - 3.0);
         const sourceZ = bounds.minZ + 1.5 + nextRand() * (bounds.maxZ - bounds.minZ - 3.0);
-        const x = worldX(sourceX,sourceZ), zPos = worldZ(sourceZ);
+        const x = raw ? sourceX : worldX(sourceX,sourceZ), zPos = raw ? sourceZ : worldZ(sourceZ);
         if (inSettlement(map,x,zPos)) continue;
         const ordinal=kindCounts.get(kind)??0;
         const size=spawnSize(ordinal);
@@ -241,7 +251,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
           }
         }
         if (tooClose && attempts < count * 14) continue;
-        mobs.push(createMob(`${kind}_${mobIdCounter++}`, kind, x, zPos, map, worldBounds(bounds), size));
+        mobs.push(createMob(`${kind}_${mobIdCounter++}`, kind, x, zPos, map, raw ? bounds : worldBounds(bounds), size));
         kindCounts.set(kind,ordinal+1);
         placed++;
       }
@@ -335,6 +345,9 @@ export function createInitialMobs(map: GameMap): MobState[] {
   // Xenon Castle Arena Boss — XENON OCTOPUS OVERLORD at (493, 542)!
   const octoArena: RoamBounds = { minX: 294 + WEST_PAD, maxX: 340 + WEST_PAD, minZ: 522, maxZ: 558 };
   mobs.push(createMob('boss_xenon_octopus', 'xenon_octopus', 317.0 + WEST_PAD, 542.0, map, octoArena, 'Medium'));
+  // Region 6: Hot Dog Kingdom (raw world coordinates in the western strip).
+  for (const pack of HOT_DOG_PACKS) spawnPack(pack.bounds, [{ kind: pack.kind, count: pack.count }], 6, true);
+  mobs.push(createMob('boss_frank_king', 'frank_king', HOT_DOG_THRONE.x, HOT_DOG_THRONE.z, map, HOT_DOG_THRONE.arena, 'Medium'));
   const supportCounts = {kilnmaster:2,bell_keeper:3,last_astronomer:4} as const;
   for (const owner of mobs.slice()) {
     const count=supportCounts[owner.kind as keyof typeof supportCounts];
@@ -843,6 +856,60 @@ function executeClassicMobSpecial(
       }
       break;
     }
+    case 'hotdog_dog': {
+      // Relish Frenzy: a mustard puddle under the player, then an instant zig-zag rush.
+      spawnMobHazard(hazards, mob, player.x, player.z, 1.6, 0.8, dmg, 0xffd23f);
+      triggerUnpredictableDash(mob, toX, toZ, Math.hypot(toX, toZ), events);
+      break;
+    }
+    case 'hotdog_knight': {
+      // Lance Charge: a telegraphed line along the lance, a lunge, then a thrown lance.
+      for (let k = 0; k < 6; k++) {
+        const d = 1.3 + k * 1.3;
+        spawnMobHazard(hazards, mob, mob.x + mob.attackDirX * d, mob.z + mob.attackDirZ * d, 0.85, 0.55 + k * 0.05, dmg, 0xe63946);
+      }
+      const lunge = Math.min(3.2, Math.max(0, Math.hypot(toX, toZ) - 1.6));
+      events.push({ type: 'dash_blink', fromX: mob.x, fromZ: mob.z, toX: mob.x + mob.attackDirX * lunge, toZ: mob.z + mob.attackDirZ * lunge, y: mob.y + 0.8, color: 0xffd23f });
+      mob.vx = mob.attackDirX * lunge * 2.6;
+      mob.vz = mob.attackDirZ * lunge * 2.6;
+      spawnMobProjectile(mob, projectiles, baseAngle, 'bone_javelin', 14, rollMobDamage(mob, 1.2), 0.4, 1.4);
+      break;
+    }
+    case 'hotdog_dragon': {
+      // Condiment Inferno: a fan of mustard and ketchup fire plus burning pools along the breath.
+      for (let k = -3; k <= 3; k++) {
+        spawnMobProjectile(mob, projectiles, baseAngle + k * 0.13, 'boss_fire', 10.5, rollMobDamage(mob, 0.9), 0.38, 1.6);
+      }
+      for (let k = 1; k <= 3; k++) {
+        spawnMobHazard(hazards, mob, mob.x + mob.attackDirX * k * 2.2, mob.z + mob.attackDirZ * k * 2.2, 1.5, 0.7 + k * 0.12, dmg, k % 2 ? 0xffd23f : 0xe63946);
+      }
+      events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 1.0, z: mob.z, radius: 2.2, color: 0xff6b1a });
+      break;
+    }
+    case 'frank_king': {
+      const mode = turn % 3;
+      if (mode === 0) {
+        // Mustard Rain around the player.
+        for (let k = 0; k < 6; k++) {
+          spawnMobHazard(hazards, mob, player.x + (Math.random() - 0.5) * 7, player.z + (Math.random() - 0.5) * 7, 2.2, 0.75 + k * 0.12, dmg, 0xffd23f);
+        }
+      } else if (mode === 1) {
+        // Ketchup Tide: a ring of sauce bolts and a splash under the King.
+        for (let k = 0; k < 14; k++) {
+          spawnMobProjectile(mob, projectiles, (k * Math.PI * 2) / 14, 'magma_bolt', 9.4, rollMobDamage(mob, 0.85), 0.4, 2.0);
+        }
+        spawnMobHazard(hazards, mob, mob.x, mob.z, 3.4, 0.9, dmg, 0xe63946);
+      } else {
+        // Royal Lance Decree: three telegraphed lance lines fanning toward the player.
+        for (const off of [-0.5, 0, 0.5]) {
+          for (let k = 1; k <= 6; k++) {
+            spawnMobHazard(hazards, mob, mob.x + Math.cos(baseAngle + off) * k * 1.6, mob.z + Math.sin(baseAngle + off) * k * 1.6, 1.0, 0.6 + k * 0.06, dmg, 0xffe066);
+          }
+        }
+      }
+      events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 1.2, z: mob.z, radius: 3.6, color: 0xffd23f });
+      break;
+    }
     default: {
       // Silk Road & fallback specials: themed telegraph ring + 3-way burst!
       spawnMobHazard(hazards, mob, player.x, player.z, 1.9, 0.9, dmg, cfg.dashColor);
@@ -864,6 +931,23 @@ function triggerUnpredictableDash(
 ): void {
   const cfg = MOB_CONFIGS[mob.kind];
   const baseAngle = Math.atan2(toPlayerZ, toPlayerX);
+
+  // Hot Dog Dogs rush the player in a fast zig-zag, cutting across the line of approach every 0.15s.
+  if (mob.kind === 'hotdog_dog') {
+    mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
+    const zigAngle = baseAngle + mob.evadeDir * HOTDOG_ZIG_ANGLE;
+    mob.attackDirX = Math.cos(baseAngle);
+    mob.attackDirZ = Math.sin(baseAngle);
+    mob.vx = Math.cos(zigAngle) * HOTDOG_DASH_SPEED;
+    mob.vz = Math.sin(zigAngle) * HOTDOG_DASH_SPEED;
+    mob.facingLeft = mob.vx < -0.05;
+    mob.attackDidHit = false;
+    mob.state = 'dash';
+    mob.stateTimer = HOTDOG_DASH_TIME;
+    mob.dashCooldown = 1.1 + Math.random() * 0.8;
+    events.push({ type: 'dash_blink', fromX: mob.x, fromZ: mob.z, toX: mob.x + mob.attackDirX * 1.6, toZ: mob.z + mob.attackDirZ * 1.6, y: mob.y + 0.35, color: cfg.dashColor });
+    return;
+  }
 
   // Slimes never shoot projectiles: they dash in a crisp straight line directly toward the player at 4× speed!
   if (isSlimeKind(mob.kind)) {
@@ -977,7 +1061,7 @@ function pickRoamTarget(mob: MobState, radius: number): { x: number; z: number }
 function mobHitDebuff(kind: MobKind): 'chill' | 'poison' | 'burn' | 'shock' | undefined {
   if (kind === 'snow_slime' || kind === 'snow_goblin' || kind === 'frost_wolf' || kind === 'brine_seer' || kind === 'pearl_regent') return 'chill';
   if (kind === 'mushroom' || kind === 'bat' || kind === 'cloud_zombie' || kind === 'cloud_slime' || kind === 'hollow_goblin') return 'poison';
-  if (kind === 'magma_golem' || kind === 'ignis_rex' || kind === 'cinder_gecko' || kind === 'kilnmaster') return 'burn';
+  if (kind === 'magma_golem' || kind === 'ignis_rex' || kind === 'cinder_gecko' || kind === 'kilnmaster' || kind === 'hotdog_dragon' || kind === 'frank_king') return 'burn';
   if (kind === 'plasma_fiend' || kind === 'space_reindeer' || kind === 'clown_astronaut' || kind === 'last_astronomer' || kind === 'xenon_octopus') return 'shock';
   return undefined;
 }
@@ -1105,7 +1189,7 @@ export function stepMobs(
     }
     const dyToPlayer = Math.abs(player.y - mob.y);
     const frontier = isFrontierMob(mob.kind);
-    const aggroR = mob.isBoss ? 12.5 : frontier ? 8.4 : AGGRO_RANGE;
+    const aggroR = mob.isBoss ? 12.5 : frontier ? 8.4 : mob.kind === 'hotdog_dog' ? 11 : mob.kind === 'hotdog_dragon' || mob.kind === 'hotdog_knight' ? 9.5 : AGGRO_RANGE;
     const playerInZone =
       player.x >= mob.roamBounds.minX - 0.8 &&
       player.x <= mob.roamBounds.maxX + 0.8 &&
@@ -1114,8 +1198,9 @@ export function stepMobs(
     const canAggro = playerInZone && distToPlayer <= aggroR && dyToPlayer < 2.2 &&
       !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z);
 
-    const triggerRange = mob.isBoss ? 2.1 : 1.25;
-    const hitRange = mob.isBoss ? 2.0 : 1.15;
+    // Elite Knights strike from lance length.
+    const triggerRange = mob.isBoss ? 2.1 : mob.kind === 'hotdog_knight' ? 2.5 : 1.25;
+    const hitRange = mob.isBoss ? 2.0 : mob.kind === 'hotdog_knight' ? 2.4 : 1.15;
 
     if (mob.state === 'hurt') {
       const drag = Math.exp(-9 * dt);
@@ -1126,6 +1211,27 @@ export function stepMobs(
         mob.stateTimer = 0.2;
         mob.vx = 0;
         mob.vz = 0;
+      }
+    } else if (mob.state === 'dash' && mob.kind === 'hotdog_dog') {
+      // Zig-zag: flip sides every HOTDOG_ZIG_STEP seconds, re-aiming at the player each time.
+      const side: 1 | -1 = Math.floor(mob.stateTimer / HOTDOG_ZIG_STEP) % 2 === 0 ? 1 : -1;
+      if (side !== mob.evadeDir && distToPlayer > 0.01) {
+        mob.evadeDir = side;
+        const zigAngle = Math.atan2(toPlayerZ, toPlayerX) + side * HOTDOG_ZIG_ANGLE;
+        mob.vx = Math.cos(zigAngle) * HOTDOG_DASH_SPEED;
+        mob.vz = Math.sin(zigAngle) * HOTDOG_DASH_SPEED;
+        mob.facingLeft = mob.vx < -0.05;
+      }
+      if (!mob.attackDidHit && distToPlayer <= hitRange + 0.2 && dyToPlayer < 1.35) {
+        mob.attackDidHit = true;
+        damagePlayer(player, map, rollMobDamage(mob, 1.0), mob.attackDirX, mob.attackDirZ, events);
+        mob.stateTimer = Math.min(mob.stateTimer, 0.1);
+      }
+      if (mob.stateTimer <= 0) {
+        mob.vx *= 0.25;
+        mob.vz *= 0.25;
+        mob.state = 'idle';
+        mob.stateTimer = 0.16 + Math.random() * 0.14;
       }
     } else if (mob.state === 'dash') {
       const slimeDash = isSlimeKind(mob.kind);
@@ -1224,9 +1330,11 @@ export function stepMobs(
     } else if (!frontier && canAggro && mob.specialCooldown <= 0 && distToPlayer <= aggroR && (mob.kind !== 'crag_hopper' || mob.grounded)) {
       // Every classic & sky monster executes its own signature Special Attack!
       executeClassicMobSpecial(mob, player, projectiles, hazards, events);
-      mob.state = mob.kind === 'crag_hopper' ? 'hop' : 'special';
-      mob.stateTimer = isSlimeKind(mob.kind) ? 0.44 : mob.kind === 'crag_hopper' ? 0.85 : 0.36;
-    } else if (!isSlimeKind(mob.kind) && mob.kind !== 'crag_hopper' && canAggro && mob.rangedCooldown <= 0 && distToPlayer >= 2.0 && distToPlayer <= aggroR + 0.5) {
+      if (mob.kind !== 'hotdog_dog') {
+        mob.state = mob.kind === 'crag_hopper' ? 'hop' : 'special';
+        mob.stateTimer = isSlimeKind(mob.kind) ? 0.44 : mob.kind === 'crag_hopper' ? 0.85 : 0.36;
+      }
+    } else if (!isSlimeKind(mob.kind) && mob.kind !== 'crag_hopper' && mob.kind !== 'hotdog_dog' && canAggro && mob.rangedCooldown <= 0 && distToPlayer >= 2.0 && distToPlayer <= aggroR + 0.5) {
       // Every monster has 1 signature Ranged Skill with a crisp, unpredictable cast cadence!
       mob.state = 'ranged';
       mob.stateTimer = 0.2 + Math.random() * 0.14;
@@ -1347,6 +1455,8 @@ export function stepMobs(
     const hoverOffset =
       mob.kind === 'xenon_octopus'
         ? 1.85 + Math.sin((mob.flightPhase ?? mob.animTime * 2) * 1.5) * 1.15
+        : mob.kind === 'hotdog_dragon'
+          ? 1.15 + Math.sin(mob.animTime * 3.2) * 0.22
         : mob.kind === 'bat'
           ? 0.55 + Math.sin(mob.animTime * 5) * 0.14
           : mob.kind === 'cloud_slime'

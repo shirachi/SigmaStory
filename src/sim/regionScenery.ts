@@ -25,6 +25,7 @@ const themes: Record<string,Theme> = {
   'vermilion-kilns': {forms:['urns','racks','vents','terrace','spire','cairn'],palette:['#553634','#8c5240','#b97555','#dfae71']},
   'nine-bells': {forms:['bonsai','obelisk','totem','arch','cairn','urns'],palette:['#424951','#617872','#9c9c88','#dcc18a']},
   'xenon-expanse': {forms:['satellite','crystal','geode','coral','telescope','vents'],palette:['#302748','#554686','#7f64af','#82e5d3']},
+  'hot-dog-kingdom': {forms:['fan-tree','urns','totem','lantern-tree','mushrooms','flowers'],palette:['#5a2e1f','#b5562b','#e0a148','#ffd23f']},
 };
 
 export function furnishRegions(tiles:MapTile[], props:MapProp[], zoneAt:(x:number,z:number)=>string, width:number): MapProp[] {

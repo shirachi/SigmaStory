@@ -154,15 +154,15 @@ try {
   assert.equal(w.map.houses.length,w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).length);
   const occupancy=w.map.houses.filter(h=>houseResidents(h).length).length/w.map.houses.length;
   assert(occupancy>=.70 && occupancy<=.80);
-  assert.equal(w.map.settlements.length,16);
+  assert.equal(w.map.settlements.length,17);
   const species=new Set(w.map.houses.flatMap(houseResidents).map(n=>n.resident));
   for(const kind of ['human','elder','golem','skeleton','goblin','alien'])assert(species.has(kind),kind);
   const {inSettlement} = await vite.ssrLoadModule('/src/sim/landmarks.ts');
-  const hubs=new Set(['zephira-colony','hollowvale-hamlet']);
+  const hubs=new Set(['zephira-colony','hollowvale-hamlet','frankfurt-city']);
   for(const settlement of w.map.settlements){
     const buildings=w.map.props.filter(p=>p.settlementId===settlement.id);
     if(hubs.has(settlement.id)){
-      assert(buildings.length>=3 && buildings.length<=10,settlement.id);
+      assert(buildings.length>=3 && buildings.length<=(settlement.id==='frankfurt-city'?16:10),settlement.id);
       assert(w.map.npcs.some(n=>Math.hypot(n.x-settlement.x,n.z-settlement.z)<settlement.radius),settlement.id);
     } else {
       assert(buildings.length>=3 && buildings.length<=7,settlement.id);
@@ -190,6 +190,23 @@ try {
   const xenon=w.map.fastTravelPoints.find(p=>p.id==='xenon-expanse');
   const { XENON_CRATERS }=await vite.ssrLoadModule('/src/sim/xenonTerrain.ts');
   assert(walkableRoute({x:604.59+WEST_PAD,z:471.62},xenon),'reported Xenon basin');
+  // Hot Dog Kingdom: half the Xenon area, past the snow, reachable on foot, Lv.85–95 monsters.
+  const zoneTiles=id=>w.map.tiles.filter(t=>t.walkable&&t.surface!=='sky_void'&&map.getZoneInfoAt(t.tx+.5,t.tz+.5).id===id).length;
+  const kingdomRatio=(zoneTiles('hot-dog-kingdom')+zoneTiles('frankfurt-city'))/zoneTiles('xenon-expanse');
+  assert(kingdomRatio>.45&&kingdomRatio<.55,'kingdom size '+kingdomRatio);
+  const glacier=w.map.fastTravelPoints.find(p=>p.id==='glacier-ridge');
+  const { HOT_DOG_THRONE } = await vite.ssrLoadModule('/src/sim/hotDogKingdom.ts');
+  for(const id of ['hot-dog-kingdom','frankfurt-city']){
+    const stone=w.map.fastTravelPoints.find(p=>p.id===id);
+    assert.equal(stone.minLevel,85);
+    assert(stone.x<WEST_PAD&&stone.x<glacier.x,id);
+    assert(walkableRoute(glacier,stone),id);
+  }
+  assert(walkableRoute(glacier,HOT_DOG_THRONE),'throne');
+  const hotDogs=w.mobs.filter(m=>m.kind.startsWith('hotdog_')||m.kind==='frank_king');
+  assert(hotDogs.length>100&&hotDogs.every(m=>m.level>=85&&m.level<=95));
+  assert(hotDogs.every(m=>['hot-dog-kingdom','frankfurt-city'].includes(map.getZoneInfoAt(m.spawnX,m.spawnZ).id)));
+  for(const spot of [{x:30.5,z:226.5},{x:60.5,z:236.5},{x:58.5,z:328.5},{x:130.5,z:110.5}])assert(walkableRoute(glacier,spot),'kingdom '+spot.x+','+spot.z);
   for(const [x,z] of XENON_CRATERS){
     const example={x:worldX(x,z)+1.5,z:worldZ(z)+1.5};
     assert(walkableRoute(example,xenon),'crater '+x+','+z);
@@ -226,7 +243,7 @@ try {
     const {id} = map.getZoneInfoAt(prop.x,prop.z);
     scenery.set(id,(scenery.get(id)??0)+1);
   }
-  assert.equal(scenery.size,18);
+  assert.equal(scenery.size,19);
   assert([...scenery.values()].every(count=>count===32));
   const { worldTime } = await vite.ssrLoadModule('/src/sim/worldClock.ts');
   assert(worldTime(550,'east-wilds',false).raining);

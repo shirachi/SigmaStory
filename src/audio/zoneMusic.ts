@@ -46,6 +46,11 @@ const scores: Record<string, ZoneScore> = {
     melody: [0, 1, 7, null, 12, 8, 7, 3, 6, 3, 1, null, 0, 7, 15, 13], chords: [0, -4, 6, 1] },
   'xenon-expanse': { root: 59, stepMs: 238, voice: 'triangle',
     melody: [0, 6, 13, 11, 3, null, 8, 18, 17, 11, null, 6, 1, 8, 3, 0], chords: [0, -1, -6, 3] },
+  // Hot Dog Kingdom: a bouncy royal march in the wilds, a stately fanfare in the capital.
+  'hot-dog-kingdom': { root: 62, stepMs: 200, voice: 'triangle',
+    melody: [0, 4, 7, 4, 9, 7, 4, null, 5, 9, 12, 9, 7, 5, 2, null], chords: [0, 5, 7, 5] },
+  'frankfurt-city': { root: 67, stepMs: 280, voice: 'triangle',
+    melody: [0, 0, 7, null, 7, 9, 7, 5, 4, null, 4, 5, 7, 4, 2, 0], chords: [0, 7, 5, 0] },
   interior: { root: 69, stepMs: 370, voice: 'sine',
     melody: [4, 7, 11, null, 9, 7, 4, null, 2, 5, 9, 7, 5, 2, 0, null], chords: [0, 4, 5, 0] },
 };

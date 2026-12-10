@@ -33,7 +33,8 @@ export type SurfaceType =
   | 'dusk_slate'
   | 'star_inlay'
   | 'reed_silt' | 'bamboo_loam' | 'tea_earth' | 'kiln_clay' | 'temple_slate' | 'river_jade'
-  | 'alien_turf' | 'alien_crater';
+  | 'alien_turf' | 'alien_crater'
+  | 'bun_turf' | 'mustard_cobble' | 'grill_plate';
 
 export type PropKind =
   | 'regional_scenery'
@@ -105,6 +106,10 @@ export type PropKind =
 
 export type MobKind =
   | 'healing_pillar'
+  | 'hotdog_dog'
+  | 'hotdog_knight'
+  | 'hotdog_dragon'
+  | 'frank_king'
   | 'slime'
   | 'goblin'
   | 'mushroom'

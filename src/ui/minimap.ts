@@ -33,6 +33,9 @@ const SURFACE_COLORS: Record<SurfaceType, string> = {
   dusk_slate: '#5b516d',
   star_inlay: '#ecbf76',
   alien_turf: '#3b246e',
+  bun_turf: '#c9944f',
+  mustard_cobble: '#d2b05a',
+  grill_plate: '#3a2a26',
   alien_crater: '#c74dff',
 };
 

@@ -22,6 +22,8 @@ const palettes:Record<string,Palette>={
   'vermilion-kilns':['#c4866b','#73453d','#864d4c','#b4735d','#f0b36f'],
   'nine-bells':['#c2b99e','#514653','#3b5f63','#788c8e','#d8b774'],
   'xenon-expanse':['#756c98','#302943','#514f78','#9a7ac2','#8bf1cc'],
+  'hot-dog-kingdom':['#c99a5b','#5a2e1f','#8e3b2a','#d8a531','#ffd23f'],
+  'frankfurt-city':['#f0d49a','#7a2a22','#c8352e','#e6b931','#ffe066'],
 };
 const cache=new Map<string,THREE.BufferGeometry>();
 

@@ -1,5 +1,6 @@
 import { ItemDef, MobKind, PlayerClass, SkillDef } from '../sim/types';
 import { FRONTIER_ITEMS, FRONTIER_LOOT } from './frontierGear';
+import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
 
 // ============================================================================
 // ARCH SIGMA SKILLS (1st Tier Lv.1/4/7/10 + 2nd Evolved Tier Unlocked at Lv.15!)
@@ -484,6 +485,7 @@ export function computeSocialRank(level: number, bossKills: number): { name: str
 // ============================================================================
 export const ITEMS: ItemDef[] = [
   ...FRONTIER_ITEMS,
+  ...HOT_DOG_ITEMS,
   // --- STARTER TORN RAG CLOTHES (EVERY NEW CHARACTER STARTS IN TORN RAGS!) ---
   { id: 'warrior_rags', name: 'Torn Burlap Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Frayed, torn-up Warrior starter rags.', stats: { def: 1, maxHp: 2 } },
   { id: 'mage_rags', name: 'Torn Linen Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Patched, torn-up Mage starter rags.', stats: { def: 1, maxMp: 4 } },
@@ -756,6 +758,7 @@ export interface MobDropRule {
 export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
   healing_pillar: [],
   ...FRONTIER_LOOT,
+  ...HOT_DOG_LOOT,
   reed_heron:[{itemId:'mp_pot_m',chance:.24}], bamboo_marten:[{itemId:'hp_pot_m',chance:.27}],
   tea_hare:[{itemId:'hot_cocoa',chance:.32}], cinder_gecko:[{itemId:'ginger_ale',chance:.25}],
   bell_crane:[{itemId:'mp_pot_l',chance:.23}],

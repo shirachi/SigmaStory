@@ -5,7 +5,7 @@ import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
-import { authoredX, authoredZ, worldX, worldZ } from '../sim/worldLayout';
+import { authoredX, authoredZ, WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
 import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
@@ -1159,6 +1159,10 @@ export class GameRenderer {
       crag_hopper: [1.65, 38 / 40],
       hollow_goblin: [1.26, 36 / 32],
       xenon_octopus: [4.2, 56 / 56],
+      hotdog_dog: [1.7, 32 / 40],
+      hotdog_knight: [1.8, 48 / 40],
+      hotdog_dragon: [2.6, 52 / 60],
+      frank_king: [4.0, 64 / 64],
     };
     const [baseWidth, aspect] = sizes[mob.kind];
     const w=baseWidth*monsterSizes[mob.size].scale;
@@ -1623,7 +1627,7 @@ export class GameRenderer {
       const topMat = variants[vIdx];
 
       if (tile.surface === 'water' || tile.surface === 'lava') {
-        const underSurface = tile.surface === 'lava' ? 'volcanic_ash' : authoredX(tile.tx,authoredZ(tile.tz)) < 168 ? (authoredZ(tile.tz) < 206 ? 'snow' : 'mountain_rock') : 'grass';
+        const underSurface = tile.surface === 'lava' ? 'volcanic_ash' : tile.tx < WEST_PAD ? 'bun_turf' : authoredX(tile.tx,authoredZ(tile.tz)) < 168 ? (authoredZ(tile.tz) < 206 ? 'snow' : 'mountain_rock') : 'grass';
         pushFlat(surfaces[underSurface][0], cx, tile.height, cz, getLayerTint(tile.height, tile.tx, tile.tz, false));
         continue;
       }
@@ -1704,7 +1708,9 @@ export class GameRenderer {
               ? this.tiles.snowCliffWall
               : tile.surface === 'mountain_rock'
                 ? this.tiles.mountainRockWall
-                : tile.surface === 'obsidian' || tile.surface === 'volcanic_ash' || tile.surface === 'alien_turf' || tile.surface === 'alien_crater'
+                : tile.surface === 'bun_turf' || tile.surface === 'kiln_clay'
+                  ? this.tiles.cliffEarthWall
+                  : tile.surface === 'obsidian' || tile.surface === 'volcanic_ash' || tile.surface === 'alien_turf' || tile.surface === 'alien_crater' || tile.surface === 'grill_plate'
                   ? this.tiles.obsidianWall
                   : tile.surface === 'stone_ruin'
                     ? this.tiles.ruinWall

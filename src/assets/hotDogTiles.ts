@@ -107,8 +107,8 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
     }
   }
   const stone = [
-    ['#fbe46a', '#f2d02c', '#d9ae1a', '#b88a14'],
-    ['#f6dc52', '#e8c524', '#cfa418', '#aa7e12'],
+    ['#ead08a', '#d8b65c', '#c09846', '#9d7837'],
+    ['#e3c97c', '#cfac54', '#b68f41', '#937034'],
   ];
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -123,8 +123,8 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
         if (d < d1) { d2 = d1; d1 = d; best = p; } else if (d < d2) d2 = d;
       }
       const edge = d2 - d1;
-      if (edge < 1.1) { t.set(x, y, '#a8231f'); continue; } // ketchup mortar
-      if (edge < 2.0) { t.set(x, y, '#b8861a'); continue; } // toasted rim
+      if (edge < 1.1) { t.set(x, y, '#8c3b2b'); continue; } // ketchup mortar
+      if (edge < 2.0) { t.set(x, y, '#a27b3c'); continue; } // toasted rim
       const sx = x + 0.5 - best.x;
       const sy = y + 0.5 - best.y;
       const light = -(sx * 0.6 + sy * 0.8) / 4 + (r() - 0.5) * 0.35;
@@ -136,7 +136,7 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
   for (let i = 0; i < 6; i++) {
     const x = Math.floor(r() * N);
     const y = Math.floor(r() * N);
-    if (t.get(x, y) === '#f2d02c' || t.get(x, y) === '#e8c524') t.set(x, y, '#b8861a');
+    if (t.get(x, y) === '#d8b65c' || t.get(x, y) === '#cfac54') t.set(x, y, '#a27b3c');
   }
   return t.toTexture();
 }

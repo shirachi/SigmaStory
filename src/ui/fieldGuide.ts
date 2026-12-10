@@ -1,5 +1,8 @@
 import { HUNTS, huntPay, SEALS, canTravel, FRONTIER_LEVELS } from '../sim/fieldJournal';
 import { WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
+import { FRANKFURT, HOT_DOG_THRONE } from '../sim/hotDogKingdom';
+
+const HOT_DOG_RED = '#ff3b30';
 import { getZoneInfoAt } from '../sim/map';
 import type { GameMap, MobState, PlayerState } from '../sim/types';
 import { ITEM_BY_ID, MOB_LOOT_TABLES } from '../data/items';
@@ -27,6 +30,8 @@ interface MapAreaLabel {
   x: number;
   z: number;
   rawWorld?: boolean;
+  /** Title colour override (the Hot Dog Kingdom is labelled in red). */
+  color?: string;
 }
 
 const AREA_LABELS: readonly MapAreaLabel[] = [
@@ -51,6 +56,9 @@ const AREA_LABELS: readonly MapAreaLabel[] = [
   { id: 'xenon-expanse', name: 'Xenon Expanse', range: 'Lv.70–85+', x: 254, z: 426 },
   { id: 'zephira-colony', name: 'Zephira Colony', range: 'Safe Town', x: 572 + WEST_PAD, z: 475, rawWorld: true },
   { id: 'xenon-castle', name: 'Octopus Castle', range: 'Lv.85 Boss', x: 317 + WEST_PAD, z: 542, rawWorld: true },
+  { id: 'hot-dog-kingdom', name: 'Hot Dog Kingdom', range: 'Lv.85–95', x: 120, z: 300, rawWorld: true, color: HOT_DOG_RED },
+  { id: 'frankfurt-city', name: 'Royal Frankfurt', range: 'Safe Town', x: FRANKFURT.x, z: FRANKFURT.z, rawWorld: true, color: HOT_DOG_RED },
+  { id: 'frank-throne', name: 'Throne Grill', range: 'Lv.95 Boss', x: HOT_DOG_THRONE.x, z: HOT_DOG_THRONE.z, rawWorld: true, color: HOT_DOG_RED },
 ];
 
 function button(action: string, id: string, label: string, disabled = false): string {
@@ -429,7 +437,7 @@ export class FieldGuide {
         drawMapPinBadge(x, boxTop - 3);
         drawnPinOverLabel = true;
       }
-      ctx.fillStyle = area.range.includes('70') ? '#ff77f7' : area.range === 'Safe Town' ? '#69db7c' : '#ffe066';
+      ctx.fillStyle = area.color ?? (area.range.includes('70') ? '#ff77f7' : area.range === 'Safe Town' ? '#69db7c' : '#ffe066');
       ctx.fillText(title, x, y - fontSize * 0.42);
       ctx.font = `700 ${Math.max(8, fontSize - 2)}px monospace`;
       ctx.fillStyle = '#a8d8ff';

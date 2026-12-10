@@ -26,6 +26,8 @@ const forms:Record<string,readonly HouseForm[]> = {
   'vermilion-kilns':['shed','hall','spire','hut'],
   'nine-bells':['tiered','spire','hall','gable'],
   'xenon-expanse':['pod','spire','shed','hall'],
+  'hot-dog-kingdom':['hut','shed','gable','hall'],
+  'frankfurt-city':['tiered','gable','hall','tiered'],
 };
 
 export function dressBuilding(prop:MapProp,zone:ZoneInfo):void {

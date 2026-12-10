@@ -3,6 +3,7 @@ import { MobKind, NpcDef } from '../sim/types';
 import { canvasToPixelTexture, createPixelSurface, px } from './pixelArt';
 import { roadFrames } from './silkRoadArt';
 import { frontierFrames } from './frontierSprites';
+import { createHotDogMobSprites } from './hotDogSprites';
 
 export interface MobAnimFrames {
   idle: THREE.CanvasTexture;
@@ -1510,6 +1511,7 @@ export function createMobSprites(): MobSpriteSet {
       attack: makeHollowGoblinFrame('attack'),
       hit: makeHollowGoblinFrame('hit'),
     },
+    ...createHotDogMobSprites(),
     xenon_octopus: {
       idle: makeXenonOctopusFrame('idle'),
       move1: makeXenonOctopusFrame('move'),
@@ -1541,7 +1543,8 @@ export function getMobFrameTexture(
     kind === 'dial_wisp' ||
     kind === 'eclipse_moth' ||
     kind === 'brine_seer' ||
-    kind === 'plasma_fiend'
+    kind === 'plasma_fiend' ||
+    kind === 'hotdog_dragon'
   ) {
     return Math.floor(animTime * 8) % 2 === 0 ? set.move1 : set.move2;
   }
