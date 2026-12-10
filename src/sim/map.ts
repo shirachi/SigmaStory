@@ -5,6 +5,7 @@ import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { dressWorld } from './worldDressing';
 import { furnishTrainingGrounds } from './trainingGrounds';
 import { addHotDogGate } from './hotDogGate';
+import { buildPizzaOutpost } from './pizzaOutpost';
 import { addLandmarks } from './landmarks';
 import { addTownQuestNpcs } from './townQuestNpcs';
 import { addMainQuestNpcs } from './mainQuestNpcs';
@@ -2768,6 +2769,7 @@ export function createTrainingMeadowMap(): GameMap {
   padWest(world);
   buildHotDogKingdom(world);
   addHotDogGate(world, getZoneInfoAt);
+  buildPizzaOutpost(world, getZoneInfoAt);
   furnishTrainingGrounds(world, getZoneInfoAt);
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);

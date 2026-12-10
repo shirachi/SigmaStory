@@ -261,7 +261,7 @@ try {
   assert.equal(w.map.houses.length,w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).length);
   const occupancy=w.map.houses.filter(h=>houseResidents(h).length).length/w.map.houses.length;
   assert(occupancy>=.70 && occupancy<=.80);
-  assert.equal(w.map.settlements.length,17);
+  assert.equal(w.map.settlements.length,18);
   const species=new Set(w.map.houses.flatMap(houseResidents).map(n=>n.resident));
   for(const kind of ['human','elder','golem','skeleton','goblin','alien'])assert(species.has(kind),kind);
   const {inSettlement} = await vite.ssrLoadModule('/src/sim/landmarks.ts');

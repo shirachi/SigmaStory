@@ -129,6 +129,75 @@ try {
     assert(w.player.x < G.x - G.halfWidth - 1, 'walked through the open gate: x=' + w.player.x.toFixed(2));
     console.log('Verified the causeway gate: shut, one-way, unskippable by travel or skills, open on load and live after ' + gate.HOT_DOG_GATE_QUEST_ID + '.');
   }
+
+  // ------------------------------------------------------------------ Pizza Outpost
+  {
+    const [outpost, mobs, { inSettlement }, { QUEST_BY_ID }, { readFileSync }] = await Promise.all([
+      vite.ssrLoadModule('/src/sim/pizzaOutpost.ts'), vite.ssrLoadModule('/src/sim/mobs.ts'), vite.ssrLoadModule('/src/sim/landmarks.ts'),
+      vite.ssrLoadModule('/src/data/quests.ts'), import('node:fs')]);
+    const C = outpost.PIZZA_OUTPOST;
+    const near = (p, r = C.radius) => Math.hypot(p.x - C.x, p.z - C.z) < r;
+    const camp = w.map.settlements.find(s => s.id === outpost.PIZZA_OUTPOST_ID);
+    assert(camp && Math.abs(camp.x - C.x) < 1 && camp.radius > C.radius, 'camp is a settlement (town protection)');
+    assert(Math.hypot(C.x - 132, C.z - 380) < 8, 'near the requested spot');
+    assert.equal(map.getZoneInfoAt(C.x, C.z).id, 'hot-dog-kingdom');
+    const tile = (x, z) => w.map.tiles[Math.floor(z) * w.map.width + Math.floor(x)];
+    const props = w.map.props.filter(p => p.id.startsWith('pizza-'));
+    const count = kind => props.filter(p => p.kind === kind).length;
+    assert.equal(count('pizza_hut'), 3);
+    assert.equal(count('pizza_tent'), 7);
+    assert.equal(count('pizza_camp_post'), 1);
+    assert.equal(count('pizza_lookout'), 1);
+    assert.deepEqual(w.map.props.filter(p => p.settlementId === camp.id).map(p => p.kind), ['pizza_hut', 'pizza_hut', 'pizza_hut']);
+    for (const p of props) assert(tile(p.x, p.z).walkable && tile(p.x, p.z).surface !== 'sky_void', p.id + ' off the land');
+    for (const p of props.filter(p => p.kind === 'crate' || p.kind === 'barrel')) assert(p.standable, p.id);
+    const wild = new Set(['tree', 'tree_pine', 'tree_dead', 'bush', 'rock', 'boulder_large', 'rock_spire']);
+    assert(!w.map.props.some(p => wild.has(p.kind) && near(p, C.radius + 1)), 'trees and rocks cleared from the camp');
+    // Hot dogs never spawn in the camp, and the camp did not reshuffle any other spawn.
+    assert(!w.mobs.some(m => near({ x: m.spawnX, z: m.spawnZ }, camp.radius)));
+    {
+      const fresh = map.createTrainingMeadowMap();
+      const withCamp = mobs.createInitialMobs(fresh);
+      fresh.settlements = fresh.settlements.filter(s => s.id !== camp.id);
+      const keys = new Set(withCamp.map(m => m.id + '@' + m.spawnX + ',' + m.spawnZ));
+      const removed = mobs.createInitialMobs(fresh).filter(m => !keys.has(m.id + '@' + m.spawnX + ',' + m.spawnZ));
+      assert(removed.length <= 6 && removed.every(m => near({ x: m.spawnX, z: m.spawnZ }, camp.radius)), 'spawns shifted: ' + removed.length);
+    }
+    // Inside the camp hot dogs neither aggro nor walk in.
+    assert(inSettlement(w.map, C.x + 3, C.z + 3) && inSettlement(w.map, C.x - 10, C.z));
+    // Pizza-slice survivors: captain host, medic, archers on the lookout deck, guards, bandaged folk.
+    const folk = w.map.npcs.filter(n => n.pizza);
+    assert(folk.length >= 8);
+    assert(folk.some(n => n.id === 'hamlet-host-' + camp.id && n.pizza.kind === 'captain'));
+    const lookout = props.find(p => p.kind === 'pizza_lookout');
+    const archers = folk.filter(n => n.pizza.kind === 'archer');
+    assert(archers.length >= 2 && archers.every(n => n.baseY >= lookout.baseY + lookout.height - 0.01 && Math.hypot(n.x - lookout.x, n.z - lookout.z) < 2));
+    assert(folk.filter(n => n.pizza.kind === 'guard').length >= 2);
+    assert(folk.filter(n => n.pizza.bandaged).length >= 3);
+    for (const n of folk) {
+      assert(near(n) && n.lines.length >= 2 && n.greeting && n.dialogueZone === 'hot-dog-kingdom', n.id);
+      if (n.pizza.kind !== 'archer') assert(!map.isPositionBlocked(w.map, n.x, n.z, n.baseY, 0.32), n.id + ' blocked');
+      assert(!/sigma|jesus/i.test(n.name + n.title + n.greeting + n.lines.join(' ')), n.id + ' says it out loud');
+    }
+    const kingdom = w.map.fastTravelPoints.find(p => p.id === 'hot-dog-kingdom');
+    for (const n of folk) {
+      const spot = n.pizza.kind === 'archer' ? { x: lookout.x, z: lookout.z + lookout.halfDepth + 0.6 } : n;
+      assert(walkableRoute(kingdom, spot), n.id + ' unreachable');
+    }
+    // Quest line: 4-6 quests at Lv.80-90 against the hot dogs, three marked for the pizza gear.
+    const ids = TOWN_QUEST_LINES[camp.id];
+    assert(ids.length >= 4 && ids.length <= 6);
+    for (const id of ids) {
+      const q = QUEST_BY_ID[id];
+      assert(q.minLevel >= 80 && q.minLevel <= 90 && q.rewardXp > 0 && q.rewardGold > 0, id);
+      assert(folk.some(n => n.id === q.giverNpcId), id + ' giver');
+      if (q.targetMob) assert(q.targetMob.startsWith('hotdog_'), id);
+    }
+    const source = readFileSync(new URL('../src/data/pizzaQuests.ts', import.meta.url), 'utf8');
+    for (const gear of ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm']) assert(source.includes('// pizza gear reward: ' + gear), gear);
+    assert(source.lastIndexOf('// pizza gear reward: pizza_slice_charm') > source.lastIndexOf('{ giver:') - 200, 'charm goes on the last quest');
+    console.log(`Verified the Pizza Outpost: ${props.length} props, ${folk.length} pizza folk, town protection, stable spawns and ${ids.length} quests.`);
+  }
 } finally {
   await vite.close();
 }

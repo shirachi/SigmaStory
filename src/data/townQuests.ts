@@ -1,5 +1,6 @@
 import type { MobKind, PlayerClass, QuestDef } from '../sim/types';
 import { MOB_LOOT_TABLES } from './items';
+import { PIZZA_OUTPOST_STEPS } from './pizzaQuests';
 
 /**
  * Town quest lines: one storyline per settlement (4–8 quests) and per city (10–20 quests).
@@ -189,6 +190,8 @@ const FRANKFURT = line('frankfurt', 'The Everlasting King', [
     text: 'Princess Bunhilde’s message is simple: “Tell him the kingdom is fed. Tell him he may rest.” Climb Throne Hill, cover the grill, and defeat KING FRANKFURT THE EVERLASTING so the oath releases him at last.',
     byClass: gear('frank_royal_greatsword', 'frank_royal_staff', 'frank_royal_greatbow') },
 ]);
+
+const PIZZA_OUTPOST = line('pizza', 'Pizza Outpost Last Slice', PIZZA_OUTPOST_STEPS);
 
 // =========================================================================== HAMLETS
 const WILDWOOD = line('wildwood', 'Wildwood Neighbours', [
@@ -551,6 +554,7 @@ export const TOWN_QUESTS: QuestDef[] = [
   ...WILDWOOD, ...FROSTFOLD, ...SNOWLINE, ...BASALT, ...REED_BANK, ...BAMBOO, ...TEA_COURT,
   ...CLAY, ...BELL, ...SALT_QUAY, ...STAR_HOUSES, ...XENON_HARBOR, ...XENON_AURORA, ...XENON_CROWN,
   ...THISTLEWICK, ...RIMEHOLLOW, ...CINDERREACH, ...WOODS_KEEP, ...GROVE_KEEP,
+  ...PIZZA_OUTPOST,
 ];
 
 const ids = (quests: QuestDef[]) => quests.map(q => q.id);
@@ -575,6 +579,7 @@ export const TOWN_QUEST_LINES: Record<string, string[]> = {
   'xenon-harbor': ids(XENON_HARBOR),
   'xenon-aurora': ids(XENON_AURORA),
   'xenon-crown': ids(XENON_CROWN),
+  'pizza-outpost': ids(PIZZA_OUTPOST),
 };
 
 /** Quest lines for the abandoned hamlets and the Old Keeps (4–8 quests each, small-town size). */

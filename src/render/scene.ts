@@ -10,6 +10,7 @@ import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
 import { buildGoldenBell, buildHotDogGuard, GateGuardVisual, poseHotDogGuard } from './placeProps';
+import { pizzaPropGeometry } from './pizzaArt';
 import * as THREE from 'three';
 import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
@@ -2277,7 +2278,7 @@ export class GameRenderer {
     for (let pi = 0; pi < map.props.length; pi++) {
       const prop = map.props[pi];
       const propsGroup = getChunkGroup(prop.x, prop.z);
-      const courtyardGeo = regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop);
+      const courtyardGeo = regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop) ?? pizzaPropGeometry(prop);
       if (courtyardGeo) {
         const cx = Math.floor(prop.x / PROP_CHUNK);
         const cz = Math.floor(prop.z / PROP_CHUNK);
