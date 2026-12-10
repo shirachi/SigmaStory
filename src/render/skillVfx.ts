@@ -226,16 +226,19 @@ export class SkillVfx {
     const y = player.y + 0.8;
     const z = player.z + dz * 0.45;
     const pulse = 1 + Math.sin(time * 38) * 0.18;
-    for (const [mesh, radius] of [[this.beamCore, 0.075], [this.beamHalo, 0.21]] as const) {
-      mesh.position.set(x, y, z);
-      mesh.rotation.y = -player.beamAngle;
-      mesh.scale.set(BEAM_REACH, radius * pulse, radius * pulse);
-    }
+    this.placeBeam(this.beamCore, x, y, z, player.beamAngle, 0.075 * pulse);
+    this.placeBeam(this.beamHalo, x, y, z, player.beamAngle, 0.21 * pulse);
     // A thin trickle of sparks along the beam (well under the particle cap).
     if (Math.random() < dt * 24) {
       const d = Math.random() * BEAM_REACH;
       this.spark(x + dx * d, y, z + dz * d, (Math.random() - 0.5) * 0.8, 0.9, (Math.random() - 0.5) * 0.8, 0xd0bfff, 0.3, 1);
     }
+  }
+
+  private placeBeam(mesh: THREE.Mesh, x: number, y: number, z: number, angle: number, radius: number): void {
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = -angle;
+    mesh.scale.set(BEAM_REACH, radius, radius);
   }
 
   private updateWings(player: Readonly<PlayerState>, time: number): void {
