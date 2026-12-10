@@ -8,6 +8,8 @@ import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
 // ============================================================================
 export { SKILL_UNLOCK_LEVELS } from '../sim/progression';
 export const SECOND_JOB_LEVEL = 15;
+/** 3rd Arch Sigma Skills unlock here (MapleStory-style third advancement). */
+export const THIRD_JOB_LEVEL = 30;
 
 export const CLASS_SKILLS: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
@@ -448,9 +450,10 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
 
 export function getActiveClassSkills(
   className: PlayerClass,
-  jobTier: 1 | 2 = 1,
+  jobTier: 1 | 2 | 3 = 1,
 ): [SkillDef, SkillDef, SkillDef, SkillDef] {
-  return jobTier === 2 ? CLASS_SKILLS_TIER2[className] : CLASS_SKILLS[className];
+  // Tier 3 falls back to tier 2 until CLASS_SKILLS_TIER3 lands.
+  return jobTier >= 2 ? CLASS_SKILLS_TIER2[className] : CLASS_SKILLS[className];
 }
 
 // ============================================================================

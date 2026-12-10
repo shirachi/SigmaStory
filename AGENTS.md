@@ -111,11 +111,13 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 - **Sigma Naming Rule**: Do NOT put `"Sigma"` in generic items or skill names. Only these uses are allowed:
   1. The rare item **`Sigma Trace`** (`sigma_trace`),
   2. The **`Arch Sigma Skills`** tab/category title,
-  3. Subtle storyline lore referencing **Traces of Sigma** and the **Master Sigma** (see [`LORE.md`](./LORE.md)).
+  3. Subtle storyline lore referencing **Traces of Sigma** and the **Master Sigma** (see [`LORE.md`](./LORE.md)),
+  4. The **`Path of Sigma`** main quest line label (shown in red before each main-line quest title).
 - **Progression Milestones**:
   - Skill slots unlock at **Lv.1 / Lv.4 / Lv.7 / Lv.10** (Slot 4 Ultimate: 15s cooldown, multi-hit, large VFX).
   - **Double Jump** unlocks at **Lv.10** (single jump only before Lv.10).
   - **2nd Arch Sigma Job Tier** unlocks at **Lv.15** (evolved, flashier versions of 1st-tier skills).
+  - **3rd Arch Sigma Job Tier** unlocks at **Lv.30** (`THIRD_JOB_LEVEL`).
 - **Swimming & Hazards**: Water allows smooth walking/swimming (never teleports to spawn!). Lava deals 4% Max HP/s while submerged and applies a 3s post-exit Burn debuff (`0.1%–1%` Max HP/s + fire particles).
 - **Debuffs UI**: Active debuffs display as 1 symbol icon each directly above the skills bar with a hover tooltip showing description and remaining time.
 - **Lore Canon**: See [`LORE.md`](./LORE.md) — **Jesus is the true Master Sigma** (on the heroes' side, source of all Traces of Sigma). Keep early-game references subtle and tasteful.

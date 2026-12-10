@@ -34,6 +34,12 @@ export interface FieldJournal {
   hunt: { id: string; progress: number; xp: number; gold: number } | null;
   seals: string[];
   openedChests: string[];
+  /** getZoneInfoAt() zone ids the hero has walked into: the world map stays black elsewhere. */
+  exploredZones: string[];
+  /** ZONE_PROGRESSION area ids whose centre the hero has reached (drives the recommended area). */
+  reachedAreas: string[];
+  /** False for saves made before fog of war existed; restore code seeds those once. */
+  fogSeeded?: boolean;
 }
 
 export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
@@ -54,6 +60,9 @@ export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
     hunt: hunt && def ? { ...hunt, progress: Math.min(def.count, Math.max(0, hunt.progress)) } : null,
     seals: [...(saved?.seals ?? [])],
     openedChests: [...new Set(saved?.openedChests ?? [])],
+    exploredZones: [...new Set(saved?.exploredZones ?? [])],
+    reachedAreas: [...new Set(saved?.reachedAreas ?? [])],
+    fogSeeded: saved?.fogSeeded ?? false,
   };
 }
 

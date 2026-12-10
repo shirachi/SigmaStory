@@ -200,7 +200,11 @@ export interface QuestDef {
   minLevel: number;
   prereqQuestId?: string;
   description: string;
-  objectiveType: 'talk' | 'kill' | 'equip_level' | 'deliver';
+  objectiveType: 'talk' | 'kill' | 'equip_level' | 'deliver' | 'visit';
+  /** Path of Sigma main-line quest: shown with a red "Path of Sigma" label before its title. */
+  mainLine?: boolean;
+  /** For 'visit' objectives: a ZONE_PROGRESSION area id whose centre the hero must reach. */
+  visitAreaId?: string;
   objectiveZoneIds?: readonly string[];
   targetMob?: MobKind;
   deliveryItemId?: string;
@@ -254,7 +258,7 @@ export interface SkillDef {
   reach: number;
   unlockLevel?: number;
   hitLines?: number;
-  tier?: 1 | 2;
+  tier?: 1 | 2 | 3;
   kind: 'melee' | 'flaming_melee' | 'dash_melee' | 'warcry_aoe' | 'projectile' | 'fireball' | 'blink' | 'chain_lightning' | 'arrow' | 'volley' | 'vault_shot' | 'arrow_rain';
   description: string;
 }
@@ -554,7 +558,7 @@ export interface PlayerState {
   sp: number;
   stats: StatAllocation;
   skillLevels: [number, number, number, number];
-  jobTier: 1 | 2;
+  jobTier: 1 | 2 | 3;
   dead: boolean;
   deathCause: string;
   respawnAvailableAt: number;
