@@ -113,7 +113,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 ## 6. Gameplay & Naming Invariants
 
 - **Class-Exclusive Equipment**: All armor/weapons/accessories (except rare universal storyline relics) MUST define `classReq: 'Warrior' | 'Mage' | 'Archer'` and enforce class-only equipping.
-- **Rings & Gear Holders**: Heroes wear 5 rings (`ring1`–`ring5`) plus 1 `accessory`. Items with `slot: 'ring'` are universal jewellery (no `classReq`), fill the first free ring holder, never go into `accessory`, and are never worn twice. Ring stats stay modest (about a third of a same-level accessory, budget in `src/data/gearExpansion.ts`). Holder lists, `emptyGear()` and save normalisation live in `src/sim/gearSlots.ts`.
+- **Rings & Gear Holders**: Heroes wear 5 rings (`ring1`–`ring5`) plus 1 `accessory`. Items with `slot: 'ring'` are universal jewellery (no `classReq`), fill the first free ring holder, never go into `accessory`, and are never worn twice. Ring stats stay modest (a fifth to a third of a same-level accessory; five regular rings add about 2–7% skill damage; budget in `src/data/gearExpansion.ts`). Holder lists, `emptyGear()` and save normalisation live in `src/sim/gearSlots.ts`.
 - **Rare Equipment Drops**: Keep equipment drops rare (~5%) so collecting gear feels rewarding.
 - **Sigma Naming Rule**: Do NOT put `"Sigma"` in generic items or skill names. Only these uses are allowed:
   1. The rare item **`Sigma Trace`** (`sigma_trace`),

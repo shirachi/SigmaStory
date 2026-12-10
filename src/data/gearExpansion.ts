@@ -210,14 +210,15 @@ const SET_ITEMS: ItemDef[] = EXPANSION_SETS.flatMap(set => (Object.keys(set.piec
   })));
 
 // =========================================================================== RINGS
-// Ring budget (five holders): each ring is roughly a third of a same-level accessory, spent on one or two stats.
+// Ring budget (five holders): each ring is a fifth to a third of a same-level accessory, spent on one or two stats.
 // Per level L: ATK 2+0.1L · DEF 1+0.12L · HP 6+1.6L · MP 6+1.8L · Crit 1.5%+0.03%·L · Speed 0.08+0.0025L.
-// Two-stat rings take 60% of each; quest rings ×1.15 and boss/legendary rings ×1.3.
+// Two-stat rings take 70% of each; quest rings ×1.15 and boss/legendary rings ×1.4, so a rare ring never loses its
+// main stat to a nearby common one. Five regular rings add about 2–7% skill damage (measured with getScaledSkillDamage).
 
 type RingStat = 'atk' | 'def' | 'hp' | 'mp' | 'crit' | 'speed';
 
 export function ringStats(level: number, kinds: readonly RingStat[], mult = 1): ItemStats {
-  const share = (kinds.length > 1 ? 0.6 : 1) * mult;
+  const share = (kinds.length > 1 ? 0.7 : 1) * mult;
   const stats: ItemStats = {};
   for (const kind of kinds) {
     if (kind === 'atk') stats.atk = Math.max(1, Math.round((2 + level * 0.1) * share));
@@ -260,7 +261,6 @@ export const RING_SPECS: RingSpec[] = [
   ring('ring_tide_molt', 'Tide Molt Crest', 42, ['def'], 'drop', 'tide_crab', 'rare', 'A blue molt plate cut into a little shield.'),
   ring('ring_coral_spur', 'Coral Spur Ring', 45, ['crit'], 'drop', 'reef_lancer', 'rare', 'Sharpened coral that bites into your aim.'),
   ring('ring_brine_lens', 'Brine Lens Knot', 47, ['mp'], 'drop', 'brine_seer', 'rare', 'A salt-clear lens bound in wet rope.'),
-  ring('ring_dial_brass', 'Dial Brass Loop', 52, ['speed'], 'drop', 'dial_wisp', 'epic', 'Two dial rings that tick against each other.'),
   ring('ring_escapement', 'Escapement Coil', 55, ['def', 'hp'], 'drop', 'brass_knight', 'epic', 'A spring from a Brass Knight’s chest.'),
   ring('ring_eclipse_wing', 'Eclipse Wing Band', 58, ['atk', 'crit'], 'drop', 'eclipse_moth', 'epic', 'Moth-wing scales that drink the starlight.'),
   ring('ring_plasma_cell', 'Plasma Cell Ring', 72, ['atk'], 'drop', 'plasma_fiend', 'epic', 'A humming cell that never quite runs flat.'),
@@ -269,6 +269,8 @@ export const RING_SPECS: RingSpec[] = [
   ring('ring_toasted_bun', 'Toasted Bun Loop', 86, ['hp'], 'drop', 'hotdog_dog', 'epic', 'Crunchy, golden and somehow load-bearing.'),
   ring('ring_royal_frank', 'Royal Frank Crest', 90, ['def', 'atk'], 'drop', 'hotdog_knight', 'epic', 'Worn by the Elite Knights on their lance hand.'),
   ring('ring_relish_dragon', 'Relish Dragon Solitaire', 94, ['atk', 'crit'], 'drop', 'hotdog_dragon', 'legendary', 'One perfect relish-green dragon scale.', 0.015),
+  // Sold by the Dusk Orrery Clockwork Foundry (fills the Lv.60s, where no zone exists yet).
+  ring('ring_foundry_brass', 'Foundry Brass Loop', 65, ['speed', 'def'], 'shop', 'orrery-smithy', 'epic', 'Two foundry dial rings that tick against each other.'),
   // Quest rewards only (never dropped or sold).
   ring('ring_toll_warden', 'Toll-Warden’s Steel Signet', 25, ['def', 'hp'], 'quest', 'q_town_grovekeep_5', 'epic', 'Haru’s old toll signet, given for reopening the Kingfisher road.'),
   ring('ring_clay_row', 'Clay Row Copper Band', 34, ['atk', 'def'], 'quest', 'q_town_clay_6', 'epic', 'Every household on Clay Row chipped in for the copper.'),
@@ -283,7 +285,7 @@ export const RING_SPECS: RingSpec[] = [
 ];
 
 const RING_ITEMS: ItemDef[] = RING_SPECS.map(spec => {
-  const mult = spec.source === 'boss' || spec.rarity === 'legendary' ? 1.3 : spec.source === 'quest' ? 1.15 : 1;
+  const mult = spec.source === 'boss' || spec.rarity === 'legendary' ? 1.4 : spec.source === 'quest' ? 1.15 : 1;
   const price = Math.round(80 + spec.level * spec.level * 1.4);
   return {
     id: spec.id, name: spec.name, icon: '💍', category: 'equipment', slot: 'ring', rarity: spec.rarity, levelReq: spec.level,
@@ -328,7 +330,7 @@ addLoot('clown_astronaut', drops(pieces('nebula', undefined, ['weapon', 'armor']
 addLoot('space_reindeer', drops(pieces('nebula', undefined, ['helmet', 'boots']), 0.025));
 
 /** Stock added to the Dusk Orrery Clockwork Foundry (the only seller of the Lv.66–69 set). */
-export const FOUNDRY_SHOP_ITEMS: string[] = pieces('foundry');
+export const FOUNDRY_SHOP_ITEMS: string[] = [...pieces('foundry'), ...RING_SPECS.filter(r => r.source === 'shop').map(r => r.id)];
 
 /** Class sets handed out one piece per quest: [set id, quest id per slot]. */
 export const SET_QUEST_REWARDS: Record<string, Record<SetSlot, string>> = {
