@@ -30,12 +30,29 @@ function painter(parts: Parts) {
       add(new THREE.CylinderGeometry(top, bottom, h, sides), x, y, z, c),
     cone: (x: number, y: number, z: number, r: number, h: number, c: string, sides = 6, flip = false, rotY = 0) =>
       add(new THREE.ConeGeometry(r, h, sides), x, y, z, c, flip ? Math.PI : 0, 0, rotY),
+    /** A solid gable: triangle `2*halfW` wide and `rise` tall (base at y), running `length` along Z. */
+    gable: (x: number, y: number, z: number, halfW: number, rise: number, length: number, c: string, rotY = 0) =>
+      add(gableGeometry(halfW, rise, length), x, y, z, c, 0, 0, rotY),
   };
+}
+
+// Thin sloped slabs vanish under the merged outline shell (it is scaled about the model's centre), so
+// roofs are solid prisms.
+function gableGeometry(halfW: number, rise: number, length: number): THREE.BufferGeometry {
+  const f = length / 2;
+  const v = (x: number, y: number, z: number) => [x, y, z];
+  const A = v(-halfW, 0, f), B = v(halfW, 0, f), C = v(0, rise, f);
+  const D = v(-halfW, 0, -f), E = v(halfW, 0, -f), F = v(0, rise, -f);
+  const tris = [A, B, C, E, D, F, B, E, F, B, F, C, D, A, C, D, C, F, A, D, E, A, E, B];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** A modest pillared temple of pale ice-stone: a gabled hall facing +Z with a crystal finial. */
 function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: number): void {
-  const { box, round, cone } = p;
+  const { box, round, cone, gable } = p;
   const stone = '#93abbd', ice = '#d3e9f4', pale = '#eef8fc', trim = '#a8cde2', deep = '#3e6a8a', glow = '#9be7ff';
   box(0, 0.25, 0, w * 2 + 0.6, 0.5, d * 2 + 0.6, stone);
   box(0, 0.12, d + 0.85, 3.4, 0.24, 1.1, stone);
@@ -49,27 +66,26 @@ function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: numbe
     box(x, 0.5 + wallH - 0.08, d - 0.42, 0.76, 0.18, 0.76, trim);
   }
   box(0, 0.5 + wallH + 0.2, d - 0.42, w * 2 - 0.1, 0.4, 0.86, trim);
-  box(0, 0.5 + wallH * 0.42, d - 0.98, 1.5, wallH * 0.84, 0.12, deep);
-  box(0, 0.5 + wallH * 0.86, d - 0.94, 1.8, 0.16, 0.16, pale);
-  for (const x of [-0.82, 0.82]) box(x, 0.5 + wallH * 0.43, d - 0.94, 0.14, wallH * 0.86, 0.16, pale);
+  box(0, 0.5 + wallH * 0.42, d - 0.7, 1.5, wallH * 0.84, 0.12, deep);
+  box(0, 0.5 + wallH * 0.86, d - 0.66, 1.8, 0.16, 0.16, pale);
+  for (const x of [-0.82, 0.82]) box(x, 0.5 + wallH * 0.43, d - 0.66, 0.14, wallH * 0.86, 0.16, pale);
   // Side windows of frosted glass.
   for (const side of [-1, 1]) for (const z of [-d * 0.45, d * 0.15]) {
     box(side * (w - 0.44), 0.5 + wallH * 0.58, z, 0.1, 0.9, 0.7, glow);
     box(side * (w - 0.42), 0.5 + wallH * 0.58, z, 0.1, 1.05, 0.12, pale);
   }
-  // Gabled roof, ridge running front to back, and a stepped pediment over the portico.
-  const top = 0.5 + wallH + 0.38, slope = 0.5, span = (w + 0.2) / Math.cos(slope);
-  for (const sign of [-1, 1]) {
-    box(sign * (w + 0.2) / 2, top + Math.sin(slope) * span * 0.5, 0, span, 0.22, d * 2 + 0.5, pale, 0, -sign * slope);
-    box(sign * (w + 0.2) / 2, top + Math.sin(slope) * span * 0.5 + 0.12, 0, span * 0.96, 0.06, d * 2 + 0.3, trim, 0, -sign * slope);
-  }
-  for (let i = 0; i < 4; i++) box(0, top + 0.18 + i * 0.36, d + 0.02, Math.max(0.4, w * (1.75 - i * 0.44)), 0.36, 0.2, ice);
-  const peak = top + Math.sin(slope) * span;
-  box(0, peak - 0.6, d + 0.14, 0.6, 0.6, 0.06, glow);
-  cone(0, peak + 0.8, 0, 0.42, 1.7, glow, 5);
-  cone(0, peak + 0.3, 0, 0.62, 0.6, trim, 5);
+  // Gabled roof, ridge running front to back, with an ice pediment and a glowing oculus over the portico.
+  const top = 0.5 + wallH + 0.4, rise = h - top - 0.2;
+  box(0, top - 0.06, 0, w * 2 + 0.5, 0.16, d * 2 + 0.5, trim);
+  gable(0, top, 0, w + 0.35, rise, d * 2 + 0.6, pale);
+  gable(0, top + 0.05, d + 0.32, w - 0.2, rise - 0.5, 0.08, ice);
+  box(0, top + rise * 0.38, d + 0.38, 0.62, 0.62, 0.06, glow);
+  box(0, top + rise + 0.04, 0, 0.3, 0.16, d * 2 + 0.7, trim);
+  const peak = top + rise;
+  cone(0, peak + 0.9, d * 0.55, 0.42, 1.7, glow, 5);
+  cone(0, peak + 0.25, d * 0.55, 0.62, 0.6, trim, 5);
   // Icicles along the architrave.
-  for (let i = 0; i < 9; i++) cone(-w + 0.5 + i * (w * 2 - 1) / 8, 0.5 + wallH - 0.05 - (i % 3) * 0.05, d + 0.02, 0.07, 0.34 + (i % 3) * 0.1, pale, 4, true);
+  for (let i = 0; i < 7; i++) cone(-w + 0.7 + i * (w * 2 - 1.4) / 6, 0.5 + wallH - 0.1 - (i % 3) * 0.05, d - 0.02, 0.11, 0.42 + (i % 3) * 0.12, pale, 4, true);
 }
 
 /** A cobblestone tower about six storeys of houses tall, banded every few metres, with a crenellated top. */
@@ -87,7 +103,12 @@ function cobbleTower(p: ReturnType<typeof painter>, w: number, h: number): void 
     // Arrow slits on alternating faces, a few of them lit from within.
     const a = (i % 4) * (Math.PI / 2) + (i % 2) * Math.PI / 4;
     const rr = (r0 + r1) / 2 - 0.02;
-    box(Math.sin(a) * rr, 0.6 + segH * (i + 0.5), Math.cos(a) * rr, 0.34, 0.8, 0.12, i % 5 === 3 ? lit : dark, 0, 0, a);
+    box(Math.sin(a) * rr, 0.6 + segH * (i + 0.5), Math.cos(a) * rr, 0.34, 0.8, 0.12, i % 5 === 3 ? lit : dark, 0, 0, a);    // Proud cobbles break up each course so the shaft reads as stacked fieldstone.
+    for (let k = 0; k < 5; k++) {
+      const b = a + 0.9 + k * 1.13 + (i % 3) * 0.4;
+      const y = 0.6 + segH * (i + 0.2 + ((k * 37) % 7) / 10);
+      box(Math.sin(b) * (rr + 0.04), y, Math.cos(b) * (rr + 0.04), 0.58, 0.3, 0.1, stones[(i + k + 1) % 3], 0, 0, b);
+    }
   }
   // Door with a stone lintel, facing +Z.
   box(0, 1.35, w - 0.02, 1.2, 1.9, 0.2, dark);
@@ -138,18 +159,14 @@ function watchtower(p: ReturnType<typeof painter>, w: number, h: number): void {
   box(0, h - 0.1, 0, 0.12, 0.6, 0.12, dark);
 }
 
-/** A canvas A-frame tent, ridge along local X, with a striped flap. */
+/** A canvas A-frame tent, ridge along local X, with a striped hem and an open dark flap. */
 function tent(p: ReturnType<typeof painter>, w: number, d: number, h: number): void {
-  const { box } = p;
+  const { box, gable } = p;
   const canvas = '#d9c9a3', stripe = '#33566b', pole = '#5a3f2a';
-  const slope = Math.atan2(h, d), span = Math.hypot(h, d);
-  for (const s of [-1, 1]) {
-    box(0, h / 2, s * d / 2, w * 2, 0.08, span, canvas, s * (Math.PI / 2 - slope));
-    box(0, h * 0.18, s * d * 0.86, w * 2, 0.09, 0.22, stripe, s * (Math.PI / 2 - slope));
-  }
-  for (const x of [-w, w]) box(x, h / 2, 0, 0.1, h, 0.1, pole);
-  box(0, h, 0, w * 2 + 0.3, 0.1, 0.1, pole);
-  box(w + 0.02, h * 0.36, 0, 0.04, h * 0.66, d * 0.7, '#3b3226');
+  gable(0, 0, 0, d, h, w * 2, canvas, Math.PI / 2);
+  gable(0, 0, 0, d + 0.06, h * 0.16, w * 2 + 0.04, stripe, Math.PI / 2);
+  box(w + 0.03, h * 0.3, 0, 0.04, h * 0.6, d * 0.6, '#3b3226');
+  for (const x of [-w - 0.05, w + 0.05]) box(x, h / 2 + 0.1, 0, 0.1, h + 0.2, 0.1, pole);
 }
 
 export function placeLandmarkGeometry(prop: MapProp): THREE.BufferGeometry | undefined {
