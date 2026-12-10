@@ -338,6 +338,47 @@ try {
   assert(!w.manageHunt('watch','collect'));
   assert(w.claimSeal('streak'));
   assert(!w.claimSeal('streak'));
+  // Item art: every item parses into a drawable look, quality tracks level, and every icon is unique.
+  const [looks, icons] = await Promise.all(['assets/itemLook', 'assets/itemIcons'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const allItems = Object.values(ITEM_BY_ID);
+  for (const item of allItems) assert(looks.isValidArchetype(looks.itemLook(item)), item.id + ' archetype');
+  const equipment = allItems.filter(i => i.category === 'equipment').sort((a, b) => a.levelReq - b.levelReq);
+  for (let i = 1; i < equipment.length; i++) {
+    assert(looks.itemLook(equipment[i]).tier >= looks.itemLook(equipment[i - 1]).tier, equipment[i].id + ' tier drops');
+  }
+  for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'accessory']) {
+    const low = equipment.filter(i => i.slot === slot && i.levelReq === 1).map(i => looks.itemLook(i).tier);
+    const high = equipment.filter(i => i.slot === slot && i.levelReq >= 56).map(i => looks.itemLook(i).tier);
+    if (low.length && high.length) assert(Math.max(...low) < Math.min(...high), slot + ' starter vs endgame tier');
+  }
+  const synthetic = (id, name, category, slot, classReq, levelReq, rarity = 'legendary') =>
+    looks.itemLook({ id, name, category, slot, classReq, levelReq, rarity, description: '' });
+  for (const [look, archetype, tier] of [
+    [synthetic('t_mustard_frank_lance', 'Mustard Frank Lance', 'equipment', 'weapon', 'Warrior', 90), 'lance', 5],
+    [synthetic('t_ketchup_sausage_staff', 'Ketchup Sausage Staff', 'equipment', 'weapon', 'Mage', 88), 'staff', 5],
+    [synthetic('t_relish_grill_greatbow', 'Relish Grill Greatbow', 'equipment', 'weapon', 'Archer', 95), 'greatbow', 5],
+    [synthetic('t_wiener_bun_helm', 'Wiener Bun Helm', 'equipment', 'helmet', 'Warrior', 85, 'epic'), 'helm', 5],
+    [synthetic('t_hot_dog_plate', 'Hot Dog Plate', 'equipment', 'armor', 'Warrior', 86, 'rare'), 'plate', 5],
+    [synthetic('t_grilled_hot_dog', 'Grilled Hot Dog', 'consumable', undefined, undefined, 1, 'legendary'), 'hotdog', 5],
+  ]) {
+    assert.equal(look.theme, 'hotdog', look.id);
+    assert.equal(look.archetype, archetype, look.id);
+    assert.equal(look.tier, tier, look.id);
+    assert.equal(icons.renderLookRaster(look).length, 32 * 32 * 4);
+  }
+  const named = name => looks.itemLook(allItems.find(i => i.name === name));
+  assert.equal(named('Molten Basalt Armor').theme, 'magma');
+  assert.equal(named('Ash Recurve Bow').archetype, 'recurve');
+  assert.equal(named('Skeletal Composite Bow').archetype, 'recurve');
+  assert.equal(named('Alpha Frost Fang').theme, 'frost');
+  assert.notEqual(named('Highland Sauna Robe').theme, 'steel');
+  assert.notEqual(named('Crimson Vanguard Cape').theme, 'steel');
+  assert.equal(named('Zephira Thruster Boots').wear, 0);
+  assert(named('Red Potion').tint && named('Blue Potion').tint && named('Red Potion').tint !== named('Blue Potion').tint);
+  const rasters = new Set(allItems.map(item => Buffer.from(icons.itemIconRaster(item)).toString('base64')));
+  assert.equal(rasters.size, allItems.length, 'every item icon is distinct');
+  assert.equal(icons.itemIconUrl(allItems[0].id), null);
+  console.log(`Verified ${allItems.length} item looks and distinct icons, level-monotonic gear tiers, and hot-dog themed parsing.`);
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
 } finally {
   await vite.close();
