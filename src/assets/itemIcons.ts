@@ -778,6 +778,8 @@ const ARMOR: Record<string, Drawer> = {
     k.poly([[12, 5], [15, 14], [13, 15], [10, 7]], k.trim);
     k.poly([[20, 5], [17, 14], [19, 15], [22, 7]], k.trim);
     for (let y = 15; y < 22; y += 3) k.rivet(18, y);
+    if (k.look.seed % 3 === 1) k.line(10, 8, 22, 22, 1, k.trim, FLAT);
+    else if (k.look.seed % 3 === 2) for (let y = 15; y < 22; y += 3) k.rivet(14, y);
     belt(k, 20);
     if (k.look.theme === 'frost') { k.rect(9, 28, 14, 2, WHITE); k.rect(3, 13, 4, 2, WHITE); k.rect(25, 13, 4, 2, WHITE); }
     if (k.look.theme === 'star') for (const [x, y] of [[11, 25], [21, 24], [24, 11]]) k.set(x, y, ACCENT, FLAT, 2);
@@ -886,7 +888,8 @@ const BOOTS: Record<string, Drawer> = {
   wraps: k => {
     const s: BootSpec = { top: 7, toe: 3, sole: 0 };
     pair(k, s, (x, y) => {
-      for (let i = 0; i < 6; i++) k.shadeLine(x, y + 9 + i * 2, x + 7 + (i > 3 ? 4 : 0), y + 7 + i * 2, -1);
+      const tilt = k.look.seed % 2 ? 2 : -2;
+      for (let i = 0; i < 6; i++) k.shadeLine(x, y + 9 + i * 2, x + 7 + (i > 3 ? 4 : 0), y + 9 + i * 2 + tilt, -1);
       k.line(x + 7, y + 8, x + 10, y + 12, 1, CLOTH);
       if (k.broken) { k.erase(x + 3, y + 13); k.set(x + 3, y + 14, SKIN, FLAT); k.set(x + 10, y + 17, SKIN, FLAT); }
     });
@@ -901,6 +904,9 @@ const BOOTS: Record<string, Drawer> = {
   }),
   softshoes: k => pair(k, { top: 11, toe: 3, sole: 1 }, (x, y) => { k.line(x + 2, y + 13, x + 9, y + 14, 1, GOLD); k.rivet(x + 6, y + 13); }),
   boots: k => pair(k, { top: 4, toe: 3, sole: 2, cuff: true }, (x, y, back) => {
+    const v = k.look.seed % 3;
+    if (v === 1) { k.rect(x, y + 12, 7, 1, GRIP); k.set(x + 5, y + 12, METAL, FLAT, 1); }
+    else if (v === 2) k.rect(x + 9, y + 15, 3, 3, METAL);
     if (k.look.theme === 'plasma') { k.rect(x + 1, y + 21, 9, 2, ACCENT, FLAT, back ? 0 : 1); k.rect(x + 2, y + 24, 7, 2, ACCENT, FLAT | NO_OUTLINE, 2); }
     if (k.look.theme === 'storm') k.poly([[x, y + 7], [x - 4, y + 3], [x, y + 10]], WHITE);
     if (k.look.theme === 'slime') k.ellipse(x + 4, y + 20, 4, 1.6, ACCENT, FLAT);
@@ -971,6 +977,10 @@ const ACCESSORIES: Record<string, Drawer> = {
   },
   band: k => {
     band(k, 16, 17, 10, 8, 3.6);
+    // Seed picks the engraving so similar bands still read apart.
+    const v = k.look.seed % 3;
+    if (v === 1) { setting(k, 16, 9, 2); for (let x = 9; x < 24; x += 4) k.set(x, 23, ACCENT, FLAT, 1); }
+    else if (v === 2) for (let x = 7; x < 26; x += 2) { k.shade(x, 22 + (x % 4 ? 1 : 0), -2); k.shade(x, 11 + (x % 4 ? 0 : 1), -2); }
     k.shadeLine(8, 13, 24, 13, -1);
     if (k.look.theme === 'holy') { k.line(14, 22, 18, 22, 1, GOLD, FLAT, 1); k.line(16, 21, 16, 24, 1, GOLD, FLAT, 1); }
     if (k.look.theme === 'storm') { k.line(9, 21, 12, 23, 1, ACCENT, FLAT, 1); k.line(12, 23, 15, 22, 1, ACCENT, FLAT, 1); }

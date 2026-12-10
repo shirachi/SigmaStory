@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CharacterAppearance, DEFAULT_APPEARANCE, Direction8, EquippedGear, PlayerClass } from '../sim/types';
 import { ITEM_BY_ID } from '../data/items';
+import { starterEquipment } from '../sim/player';
 import { itemLook } from './itemLook';
 import {
   ATLAS_COLUMNS, DIRECTIONS, DIRECTION_ROWS, FRAME_HEIGHT, FRAME_WIDTH, heroPose, POSE_COUNT,
@@ -139,8 +140,8 @@ export function renderCharacterPreviewDataUrl(
 
 export function createClassSpriteSheets(): Record<PlayerClass, HeroSpriteSheet> {
   return {
-    Warrior: createCustomHeroSheet('Warrior'),
-    Mage: createCustomHeroSheet('Mage'),
-    Archer: createCustomHeroSheet('Archer'),
+    Warrior: createCustomHeroSheet('Warrior', DEFAULT_APPEARANCE, starterEquipment('Warrior')),
+    Mage: createCustomHeroSheet('Mage', DEFAULT_APPEARANCE, starterEquipment('Mage')),
+    Archer: createCustomHeroSheet('Archer', DEFAULT_APPEARANCE, starterEquipment('Archer')),
   };
 }
