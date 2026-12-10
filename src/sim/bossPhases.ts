@@ -45,6 +45,7 @@ export const BOSS_REGION_MOBS: Partial<Record<MobKind, readonly MobKind[]>> = {
   bell_keeper: ['bell_crane'],
   xenon_octopus: ['plasma_fiend', 'space_reindeer', 'clown_astronaut'],
   frank_king: ['hotdog_dog', 'hotdog_knight', 'hotdog_dragon'],
+  rimebound_yaroslav: ['snow_slime', 'snow_goblin', 'frost_wolf'],
 };
 
 export type BossMechanic =
@@ -153,6 +154,8 @@ const INK = 0x3a1d5c;
 const MUSTARD = 0xffd23f;
 const KETCHUP = 0xe63946;
 const GRILL = 0xff6b1a;
+const RIME = 0x9be7ff;
+const FROST = 0xd8f6ff;
 
 export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
   ignis_rex: fourPhases([
@@ -278,6 +281,24 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
       ] },
   ]),
 };
+
+// Inside the Frostpeak ice shrine: a room-sized fight, so fewer, smaller telegraphs than an open-field boss.
+BOSS_ENCOUNTERS.rimebound_yaroslav = fourPhases([
+  { name: 'The Frost Takes Hold', banner: 'Frost spreads across Yaroslav like cracking glass.', mechanics: [] },
+  { name: 'Hailfall', banner: 'Icicles shake loose from the shrine ceiling!',
+    mechanics: [{ type: 'strikes', shots: 3, interval: 0.6, radius: 1.4, delay: 1.15, lead: 0.15, color: RIME }] },
+  { name: 'Winter Unbound', banner: 'ENRAGED! Rings of frost burst across the hall!',
+    mechanics: [
+      { type: 'eruption_rings', waves: 2, perRing: 7, spacing: 2.3, radius: 1.15, color: FROST },
+      { type: 'strikes', shots: 3, interval: 0.55, radius: 1.4, delay: 1.1, lead: 0.2, color: RIME },
+    ] },
+  { name: 'A Voice Under the Ice', banner: 'DESPERATION! "Run... I cannot hold it back!"',
+    onEnter: [{ type: 'summon', kind: 'snow_slime', count: 2, name: 'Shrine Frostling' }],
+    mechanics: [
+      { type: 'strikes', shots: 4, interval: 0.48, radius: 1.45, delay: 1.0, lead: 0.25, color: RIME },
+      { type: 'eruption_rings', waves: 2, perRing: 8, spacing: 2.3, radius: 1.15, color: FROST },
+    ] },
+]);
 
 /** Phases used by any boss that has not registered its own encounter. */
 export const DEFAULT_ENCOUNTER: BossEncounter = fourPhases([

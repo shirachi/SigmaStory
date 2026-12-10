@@ -15,7 +15,7 @@ export const PIZZA_OUTPOST = { x: 127, z: 377, radius: 13 } as const;
 
 const WILD = new Set<PropKind>(['tree', 'tree_pine', 'tree_snow_pine', 'tree_dead', 'bush', 'flower_bed', 'rock', 'boulder_large', 'rock_spire', 'reeds']);
 
-type Folk = Omit<NpcDef, 'baseY' | 'facing' | 'dialogueZone' | 'x' | 'z' | 'pizza'> & { dx: number; dz: number; look: PizzaLook; deck?: boolean; facing?: NpcDef['facing'] };
+type Folk = Omit<NpcDef, 'baseY' | 'facing' | 'dialogueZone' | 'x' | 'z' | 'pizza' | 'look'> & { dx: number; dz: number; look: PizzaLook; deck?: boolean; facing?: NpcDef['facing'] };
 
 const FOLK: readonly Folk[] = [
   { id: 'hamlet-host-pizza-outpost', name: 'Captain Margherita', title: 'Pizza Outpost Captain', role: 'guard', dx: 2.6, dz: -2.4,

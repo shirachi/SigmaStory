@@ -1,12 +1,17 @@
 import type { MapProp, NpcDef, PropKind, SurfaceType, ZoneInfo } from './types';
 import { BRINE_SHOP, ORRERY_SHOP } from '../data/frontierGear';
 import { worldBounds } from './worldLayout';
+import { SALTWATCH } from './saltwatch';
 
 const brineglassTown = worldBounds({ minX: 111, maxX: 144, minZ: 32, maxZ: 59 });
 
+/**
+ * Brineglass's safe havens: the town and the Saltwatch outpost (src/sim/saltwatch.ts, world coordinates).
+ * Monsters never spawn, walk or aggro inside, and the hero takes no damage there.
+ */
 export function inBrineglassTown(x: number, z: number, margin = 0): boolean {
-  return x >= brineglassTown.minX - margin && x <= brineglassTown.maxX + margin &&
-    z >= brineglassTown.minZ - margin && z <= brineglassTown.maxZ + margin;
+  return [brineglassTown, SALTWATCH].some(r =>
+    x >= r.minX - margin && x <= r.maxX + margin && z >= r.minZ - margin && z <= r.maxZ + margin);
 }
 
 const brineglass: ZoneInfo = {

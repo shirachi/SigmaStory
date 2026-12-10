@@ -58,6 +58,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
 | `tests/third-job.mjs` | 3rd job skill mechanics: unlocks, real hit counts, venom caps, knockback, the Tidal Surge wave vs its hit area (`src/sim/tidalWave.ts`, shared with `src/render/skillVfx.ts`), ice centurion, homing ricochets, instant-contact beam and fallback, Inferno centring, the cursor-steered wing charge (mirrored sword orbit, trails, slash arcs), Skyfall flight |
+| `tests/landmarks.mjs` | Ice Shrine room boss (wake, room combat, reset, saved win), the Mason's Tower, Saltwatch Outpost and their quest lines |
 
 ---
 

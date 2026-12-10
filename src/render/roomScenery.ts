@@ -28,13 +28,15 @@ export function createRoomScenery(h: House): THREE.Group {
       outlines.push(transform.matrix.clone());
     }
   };
+  const ice = h.style === 'ice_shrine', tower = h.style === 'cobble_tower';
   const ink = '#46383e';
-  const timber = '#764a3b';
-  const red = h.id.includes('apothecary') ? '#2f855a' : h.id.includes('orrery') ? '#553c9a' : h.id.includes('brine') ? '#2c7a7b' : '#a84f41';
-  const plaster = h.id.includes('orrery') ? '#d8d2e8' : h.id.includes('brine') ? '#d9eeea' : '#e7cf9d';
-  const gold = '#d5a75f';
+  const timber = ice ? '#7fa3bd' : tower ? '#5a524b' : '#764a3b';
+  const red = ice ? '#3e6a8a' : tower ? '#7a3b2e' : h.id.includes('apothecary') ? '#2f855a' : h.id.includes('orrery') ? '#553c9a' : h.id.includes('brine') ? '#2c7a7b' : '#a84f41';
+  const plaster = ice ? '#dceef7' : tower ? '#8b8278' : h.id.includes('orrery') ? '#d8d2e8' : h.id.includes('brine') ? '#d9eeea' : '#e7cf9d';
+  const gold = ice ? '#9be7ff' : '#d5a75f';
+  const pane = ice ? '#bff0ff' : tower ? '#2b2522' : '#e7b56d';
   const floors =
-    h.floor === 'alien_turf' ? ['#494063','#594d72','#383452'] : h.floor === 'town_plaza'
+    ice ? ['#b9d4e3', '#c8e0ec', '#a9c7d9'] : tower ? ['#6f675f', '#7b7369', '#655e57'] : h.floor === 'alien_turf' ? ['#494063','#594d72','#383452'] : h.floor === 'town_plaza'
       ? ['#918b76', '#a19a82', '#aba58c']
       : h.floor === 'kiln_clay'
         ? ['#8b6758', '#997462', '#835f54']
@@ -58,7 +60,7 @@ export function createRoomScenery(h: House): THREE.Group {
   }
   for (let x = 1.1; x < h.width - 1; x += 2.45) {
     add(x, 1.05, 1, 0.12, 2.15, 0.25, red);
-    add(x + 0.8, 1.15, 1.08, 1.14, 0.91, 0.08, '#e7b56d');
+    add(x + 0.8, 1.15, 1.08, 1.14, 0.91, 0.08, pane);
     for (let j = -1; j <= 1; j++) add(x + 0.8 + j * 0.38, 1.15, 1.14, 0.05, 0.96, 0.06, timber);
     add(x + 0.8, 1.16, 1.14, 1.15, 0.06, 0.06, timber);
   }
@@ -91,6 +93,28 @@ export function createRoomScenery(h: House): THREE.Group {
         add(x - 0.36 + i * 0.18, 0.33 + Math.sin(i) * 0.06, z + f.d + 0.06, 0.16, 0.27 + 0.11 * (i % 2), 0.11, i % 2 ? gold : '#d36743');
       }
       add(x, 1.63, z, w * 0.52, 0.65, d * 0.71, '#655552');
+    } else if (f.type === 'pillar') {
+      add(x, 0.12, z, w * 1.45, 0.24, d * 1.45, timber);
+      add(x, 1.7, z, w, 3.2, d, plaster);
+      add(x, 3.36, z, w * 1.4, 0.24, d * 1.4, timber);
+      if (ice) for (const a of [-1, 1]) add(x + a * w * 0.56, 2.2, z + 0.1, 0.12, 0.7, 0.12, gold);
+    } else if (f.type === 'altar') {
+      add(x, 0.18, z, w + 0.5, 0.36, d + 0.5, timber);
+      add(x, 0.7, z, w, 0.7, d, plaster);
+      add(x, 1.08, z, w + 0.2, 0.08, d + 0.2, red);
+      add(x, 1.55, z, 0.42, 0.85, 0.42, gold);
+      for (const a of [-1, 1]) add(x + a * 0.36, 1.32, z, 0.22, 0.4, 0.22, gold);
+    } else if (f.type === 'wall') {
+      add(x, 1.05, z, w, 2.1, d, plaster);
+      add(x, 2.14, z, w + 0.1, 0.13, d + 0.12, timber);
+      add(x, 0.18, z, w + 0.06, 0.13, d + 0.1, timber);
+    } else if (f.type === 'stair') {
+      // A spiral stair round a stone newel, climbing out of sight toward the upper floors.
+      add(x, 1.8, z, 0.4, 3.6, 0.4, timber);
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.62, sx = Math.cos(a) * f.w * 0.55, sz = Math.sin(a) * f.d * 0.55;
+        add(x + sx, 0.15 + i * 0.28, z + sz, f.w * 1.1, 0.14, 0.62, i % 2 ? plaster : timber);
+      }
     } else if (f.type === 'anvil') {
       add(x, 0.32, z, w * 0.66, 0.64, d * 0.87, timber);
       add(x, 0.86, z, w * 0.5, 0.46, d * 0.81, ink);
@@ -104,6 +128,24 @@ export function createRoomScenery(h: House): THREE.Group {
         }
       }
     }
+  }
+  if (ice) {
+    // Frost along the back walls, crystal clusters in the corners and a pale runner up to the altar.
+    for (let x = 1.6; x < h.width - 1.4; x += 1.3) add(x, 2.0 - (x * 7 % 3) * 0.12, 1.12, 0.12, 0.3 + (x * 5 % 3) * 0.12, 0.12, '#eef8fc');
+    for (let z = 1.6; z < h.depth - 1.4; z += 1.3) add(1.12, 2.0 - (z * 7 % 3) * 0.12, z, 0.12, 0.3 + (z * 5 % 3) * 0.12, 0.12, '#eef8fc');
+    for (const [x, z] of [[2, 2], [h.width - 2, 2], [2, h.depth - 2.4], [h.width - 2, h.depth - 2.4]]) {
+      add(x, 0.6, z, 0.5, 1.2, 0.5, gold);
+      add(x + 0.42, 0.38, z + 0.2, 0.32, 0.76, 0.32, '#d3e9f4');
+      add(x - 0.3, 0.3, z + 0.34, 0.26, 0.6, 0.26, '#d3e9f4');
+    }
+    add(h.width / 2, 0.014, h.depth / 2, 1.6, 0.028, h.depth - 8, '#e6f4fb');
+  } else if (tower) {
+    // Iron torch brackets and loose rubble round the foot of the stair.
+    for (const [x, z] of [[3, 1.2], [h.width - 3, 1.2], [1.2, 5], [1.2, h.depth - 4]]) {
+      add(x, 1.5, z, 0.12, 0.5, 0.12, ink);
+      add(x, 1.85, z, 0.22, 0.26, 0.22, '#ffb347');
+    }
+    for (let i = 0; i < 7; i++) add(4 + (i * 37 % 7), 0.1, 9 + (i * 23 % 4), 0.3, 0.2, 0.26, i % 2 ? '#6f675f' : '#8b8278');
   }
   for (const [color, matrices] of byColor) {
     const mesh = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ color }), matrices.length);
@@ -126,6 +168,8 @@ export function createRoomScenery(h: House): THREE.Group {
     const npcMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
     npcMesh.position.set(npc.x, 0, npc.z);
     npcMesh.rotation.y = CAMERA_YAW;
+    // Tagged so the scene can show only the residents standing in the room right now (encounters).
+    npcMesh.userData.npcId = npc.id;
     group.add(npcMesh);
 
     const shGeo = new THREE.CircleGeometry(0.36, 12);
@@ -135,6 +179,7 @@ export function createRoomScenery(h: House): THREE.Group {
       new THREE.MeshBasicMaterial({ color: 0x0b121c, transparent: true, opacity: 0.34, depthWrite: false }),
     );
     sh.position.set(npc.x, 0.02, npc.z);
+    sh.userData.npcId = npc.id;
     group.add(sh);
   }
   return group;
