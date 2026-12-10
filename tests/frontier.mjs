@@ -633,6 +633,61 @@ try {
     for (let y = top; y < 26; y++) for (const x of [27, 28, 60, 61]) assert.equal(heroPixels[(y * FW + x) * 4 + 3], 0, `${item.id} spills past the portrait crop at ${x},${y}`);
   }
   console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings, and headgear inside the portrait crop.');
+  // Fog of war: progression centres are walkable, tracking marks zones and areas, legacy saves seed once.
+  {
+    const { ZONE_PROGRESSION, recommendedZone } = await vite.ssrLoadModule('/src/sim/zoneProgression.ts');
+    const { restoreJournal } = await vite.ssrLoadModule('/src/sim/fieldJournal.ts');
+    const { seedFog, trackExploration } = await vite.ssrLoadModule('/src/sim/exploration.ts');
+    for (const a of ZONE_PROGRESSION) {
+      const t = map.getTileAt(w.map, Math.floor(a.x), Math.floor(a.z));
+      assert(t && t.surface !== 'sky_void', `${a.id} centre is off the map`);
+      // A prop may sit on the exact centre; the area counts as reachable if open ground exists within REACH_RADIUS.
+      let open = false;
+      for (let dx = -6; dx <= 6 && !open; dx += 2) for (let dz = -6; dz <= 6 && !open; dz += 2) {
+        const tile = map.getTileAt(w.map, Math.floor(a.x + dx), Math.floor(a.z + dz));
+        if (!tile || !tile.walkable || tile.surface === 'water') continue;
+        open = !map.isPositionBlocked(w.map, a.x + dx, a.z + dz, tile.height, .32);
+      }
+      assert(t.walkable && open, `${a.id} centre is not on walkable ground`);
+    }
+    w.resetForClass('Warrior');
+    const fresh = w.player.journal;
+    assert(fresh.fogSeeded && fresh.exploredZones.length <= 1 && fresh.reachedAreas.length === 0, JSON.stringify(fresh));
+    assert.equal(recommendedZone(fresh.reachedAreas).id, ZONE_PROGRESSION[0].id);
+    const events = [];
+    const first = ZONE_PROGRESSION[1];
+    Object.assign(w.player, { x: first.x, z: first.z });
+    trackExploration(w.player, events);
+    assert(fresh.exploredZones.includes(map.getZoneInfoAt(first.x, first.z).id));
+    assert(!fresh.reachedAreas.includes(first.id) || first.id !== ZONE_PROGRESSION[0].id);
+    const target = recommendedZone(fresh.reachedAreas);
+    Object.assign(w.player, { x: target.x, z: target.z });
+    trackExploration(w.player, events);
+    assert(fresh.reachedAreas.includes(target.id));
+    assert.notEqual(recommendedZone(fresh.reachedAreas)?.id, target.id);
+    assert(events.some(e => e.type === 'toast' && e.text.startsWith('Next recommended area')));
+    assert(!fresh.exploredZones.some(z => z.startsWith('interior-')));
+    // Legacy save: level 40 with extra waystones is seeded once, not blacked out.
+    const legacy = w.exportSavePayload();
+    legacy.level = 40;
+    legacy.journal = { ...legacy.journal, exploredZones: [], reachedAreas: [], fogSeeded: false, waystones: ['training-meadow', 'havenbrook-town', 'reed-ferry'] };
+    w.applySavePayload(legacy);
+    const lj = w.player.journal;
+    assert(lj.fogSeeded && lj.exploredZones.length > 3);
+    assert(lj.reachedAreas.length > 0 && ZONE_PROGRESSION.every(a => lj.reachedAreas.includes(a.id) === (a.maxLevel < 40)));
+    const snapshot = JSON.stringify([lj.exploredZones, lj.reachedAreas]);
+    seedFog(w.player, w.map);
+    assert.equal(JSON.stringify([lj.exploredZones, lj.reachedAreas]), snapshot);
+    const rt = restoreJournal(JSON.parse(JSON.stringify(lj)));
+    assert.deepEqual([rt.exploredZones, rt.reachedAreas, rt.fogSeeded], [lj.exploredZones, lj.reachedAreas, true]);
+    // A brand-new unseeded save (level 1, no quests) starts with only its current zone.
+    const newbie = w.exportSavePayload();
+    newbie.level = 1; newbie.quests = [{ questId: 'q_first_steps', status: 'active', count: 1 }];
+    newbie.journal = { ...newbie.journal, exploredZones: [], reachedAreas: [], fogSeeded: false, waystones: ['training-meadow', 'havenbrook-town'] };
+    w.applySavePayload(newbie);
+    assert(w.player.journal.reachedAreas.length === 0 && w.player.journal.exploredZones.length <= 1);
+    console.log('Verified fog of war: centres walkable, exploration and reach tracking, legacy seeding and journal round-trip.');
+  }
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
 } finally {
   await vite.close();

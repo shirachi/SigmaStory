@@ -4,6 +4,7 @@ import { FRANKFURT, HOT_DOG_THRONE } from '../sim/hotDogKingdom';
 
 const HOT_DOG_RED = '#ff3b30';
 import { getZoneInfoAt } from '../sim/map';
+import { recommendedZone } from '../sim/zoneProgression';
 import type { GameMap, MobState, PlayerState } from '../sim/types';
 import { ITEM_BY_ID, MOB_LOOT_TABLES } from '../data/items';
 
@@ -22,6 +23,7 @@ const tabs = ['Atlas', 'Hunts', 'Bestiary', 'Seals'] as const;
 type Tab = typeof tabs[number];
 
 const INV_SQRT2 = Math.SQRT1_2;
+const FOG_STEP = 3;
 
 interface MapAreaLabel {
   id: string;
@@ -77,6 +79,10 @@ export class FieldGuide {
   private dragOriginPanY = 0;
   private canvasEl: HTMLCanvasElement | null = null;
   private fullscreen = false;
+  /** Fog-of-war mask: one pixel per FOG_STEP x FOG_STEP tiles, rebuilt only when the explored set changes. */
+  private fogMask: HTMLCanvasElement | null = null;
+  private fogKey = '';
+  private fogZones = new Set<string>();
   private readonly landBounds: {centerX:number; centerZ:number; spanX:number; spanY:number};
 
   constructor(
@@ -173,6 +179,34 @@ export class FieldGuide {
     const dx = (rx + ry) * INV_SQRT2;
     const dz = (ry - rx) * INV_SQRT2;
     return { x: worldCx + dx, z: worldCz + dz };
+  }
+
+  /** Refreshes the cached fog mask when (and only when) the explored zone list has changed. */
+  private syncFog(p: Readonly<PlayerState>): void {
+    const key = p.journal.exploredZones.join('|');
+    if (key === this.fogKey && this.fogMask) return;
+    this.fogKey = key;
+    this.fogZones = new Set(p.journal.exploredZones);
+    const w = Math.ceil(this.map.width / FOG_STEP);
+    const h = Math.ceil(this.map.depth / FOG_STEP);
+    const mask = this.fogMask ?? document.createElement('canvas');
+    mask.width = w;
+    mask.height = h;
+    const mctx = mask.getContext('2d');
+    if (!mctx) return;
+    const img = mctx.createImageData(w, h);
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const zone = getZoneInfoAt((i + 0.5) * FOG_STEP, (j + 0.5) * FOG_STEP).id;
+        const o = (j * w + i) * 4;
+        img.data[o] = 4;
+        img.data[o + 1] = 6;
+        img.data[o + 2] = 10;
+        img.data[o + 3] = this.fogZones.has(zone) ? 0 : 246;
+      }
+    }
+    mctx.putImageData(img, 0, 0);
+    this.fogMask = mask;
   }
 
   private centerOnPlayer(): void {
@@ -325,8 +359,26 @@ export class FieldGuide {
     ctx.drawImage(this.terrain, -worldCx * cacheScale, -worldCz * cacheScale);
     ctx.restore();
 
+    // Fog of war: unexplored zones stay black (admins see everything). The mask is cached.
+    const fogged = !this.actions.isAdmin();
+    if (fogged) {
+      this.syncFog(p);
+      if (this.fogMask) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI / 4);
+        ctx.scale(scale * FOG_STEP, scale * FOG_STEP);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this.fogMask, -worldCx / FOG_STEP, -worldCz / FOG_STEP);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = this.zoom < 1.6;
+      }
+    }
+    const seen = (wx: number, wz: number) => !fogged || this.fogZones.has(getZoneInfoAt(wx, wz).id);
+
     // Draw Town NPC dots
     for (const npc of this.map.npcs) {
+      if (!seen(npc.x, npc.z)) continue;
       const [sx, sy] = this.worldToMapPx(canvas, npc.x, npc.z);
       if (sx < -10 || sx > cw + 10 || sy < -10 || sy > ch + 10) continue;
       ctx.fillStyle = '#0b0e16';
@@ -337,7 +389,7 @@ export class FieldGuide {
 
     // Draw Alive Boss Beacons
     for (const mob of this.actions.mobs()) {
-      if (!mob.isBoss || !mob.alive) continue;
+      if (!mob.isBoss || !mob.alive || !seen(mob.x, mob.z)) continue;
       const [sx, sy] = this.worldToMapPx(canvas, mob.x, mob.z);
       if (sx < -14 || sx > cw + 14 || sy < -14 || sy > ch + 14) continue;
       ctx.fillStyle = '#ff2a2a';
@@ -355,6 +407,7 @@ export class FieldGuide {
       if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
       const found = p.journal.waystones.includes(pt.id);
       const pinned = p.journal.waypoint === pt.id;
+      if (!found && !pinned && !seen(pt.x, pt.z)) return;
       ctx.beginPath();
       ctx.arc(sx, sy, pinned ? 9 : 7.5, 0, Math.PI * 2);
       ctx.fillStyle = pinned ? '#ff6b6b' : found ? '#f5c451' : '#253552';
@@ -399,6 +452,7 @@ export class FieldGuide {
     for (const area of AREA_LABELS) {
       const wx = area.rawWorld ? area.x : worldX(area.x, area.z);
       const wz = area.rawWorld ? area.z : worldZ(area.z);
+      if (!seen(wx, wz)) continue;
       const [sx, sy] = this.worldToMapPx(canvas, wx, wz);
       if (sx < -60 || sx > cw + 60 || sy < -20 || sy > ch + 20) continue;
       const title = area.name;
@@ -458,6 +512,39 @@ export class FieldGuide {
       drawMapPinBadge(px, py - 2);
     }
 
+    // Recommended next area: ringed flag that stays visible even inside the fog.
+    const next = recommendedZone(p.journal.reachedAreas);
+    if (next) {
+      const [rx, ry] = this.worldToMapPx(canvas, next.x, next.z);
+      const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 350);
+      ctx.save();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0b0e16';
+      ctx.beginPath();
+      ctx.arc(rx, ry, 13 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#7dffb0';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#7dffb0';
+      ctx.fill();
+      ctx.font = `800 ${fontSize}px monospace`;
+      const text = `Recommended: ${next.name} Lv.${next.minLevel}–${next.maxLevel}`;
+      const tw = ctx.measureText(text).width + 12;
+      const bx = Math.max(tw / 2 + 4, Math.min(cw - tw / 2 - 4, rx));
+      const by = Math.max(fontSize + 8, ry - 26);
+      ctx.fillStyle = 'rgba(11, 16, 26, 0.94)';
+      ctx.fillRect(Math.round(bx - tw / 2), Math.round(by - fontSize / 2 - 4), Math.round(tw), fontSize + 8);
+      ctx.strokeStyle = '#7dffb0';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(Math.round(bx - tw / 2), Math.round(by - fontSize / 2 - 4), Math.round(tw), fontSize + 8);
+      ctx.fillStyle = '#7dffb0';
+      ctx.fillText(text, bx, by);
+      ctx.restore();
+    }
+
     // Player Live Position Marker (crisp white diamond with golden border)
     const [hx, hy] = this.worldToMapPx(canvas, p.x, p.z);
     ctx.save();
@@ -479,6 +566,8 @@ export class FieldGuide {
     const isAdmin = this.actions.isAdmin();
     const mapW = this.fullscreen ? 1600 : 1000;
     const mapH = this.fullscreen ? 820 : 545;
+    const next = recommendedZone(p.journal.reachedAreas);
+    const nextLine = next ? `Recommended next area: ${next.name} (Lv.${next.minLevel}–${next.maxLevel})` : 'Every area visited';
 
     const rows = points
       .map((pt, i) => {
@@ -512,7 +601,8 @@ export class FieldGuide {
       <div class="diag-atlas-wrap ${this.fullscreen ? 'fullscreen' : ''}">
         <canvas class="diag-atlas-canvas" data-role="diag-world-map" width="${mapW}" height="${mapH}" aria-label="Diagonal interactive world map"></canvas>
       </div>
-      <p class="guide-note">White diamond = Your Hero · Gold dots = NPCs · Red rings = Bosses · Scroll to zoom &amp; drag to explore the entire diagonal realm.</p>
+      <p class="guide-note" style="color:#7dffb0;font-weight:700;margin-bottom:0;">${nextLine}</p>
+      <p class="guide-note">Black areas are unexplored · White diamond = Your Hero · Gold dots = NPCs · Red rings = Bosses · Scroll to zoom &amp; drag to explore the entire diagonal realm.</p>
       <div class="guide-list">${rows}</div>
     `;
   }
