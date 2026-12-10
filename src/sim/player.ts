@@ -1,16 +1,27 @@
 import {
-  CLASS_SKILLS,
+  AETHER_BEAM_MP_PER_SEC,
+  CLASS_SKILLS_TIER2,
   computeSocialRank,
   getActiveClassSkills,
+  ICE_SPIRIT_LIFETIME,
+  IRON_BASTION_BONUS,
+  IRON_BASTION_DURATION,
   ITEM_BY_ID,
+  RICOCHET_BOUNCES,
   SECOND_JOB_LEVEL,
   SKILL_UNLOCK_LEVELS,
+  SKYFALL_FLOAT_TIME,
+  SKYFALL_RADIUS,
+  skillStrikes,
+  THIRD_JOB_LEVEL,
+  TIDAL_PUSH_DISTANCE,
+  TIER3_DAMAGE_MULT,
 } from '../data/items';
 import { QUEST_BY_ID, QUESTS_BY_NPC } from '../data/quests';
 import { equippedSets } from '../data/frontierGear';
 import { getTileAt, getTrainingDummies, getZoneInfoAt, isPositionBlocked, resolveEntityPosition, sampleSupportHeight } from './map';
 import { recordFieldKill, resetUnhurtHunt, restoreJournal } from './fieldJournal';
-import { damageMob } from './mobs';
+import { damageMob, shoveMob } from './mobs';
 import { inBrineglassTown } from './frontierMap';
 import { AP_PER_LEVEL, HP_PER_LEVEL, MAX_LEVEL, MAX_SKILL_LEVEL, MP_PER_LEVEL, SP_PER_LEVEL, levelBudget, startingStats, xpForNextLevel } from './progression';
 export { xpForNextLevel } from './progression';
@@ -32,6 +43,7 @@ import {
   SimEvent,
   SkillDef,
   StatAllocation,
+  SummonState,
   vectorToDirection8,
   WorldDrop,
 } from './types';
@@ -90,21 +102,47 @@ export function isSkillUnlocked(player: Readonly<PlayerState>, slot: number): bo
   return player.level >= req;
 }
 
-export function setPlayerJobTier(player: PlayerState, tier: 1 | 2, events: SimEvent[]): boolean {
-  if (tier === 2 && player.level < SECOND_JOB_LEVEL) {
-    events.push({ type: 'toast', text: `2nd Arch Sigma Skills unlock at Level ${SECOND_JOB_LEVEL}!`, tone: 'warn' });
+const TIER_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
+
+/** Highest job tier a hero of this level may use. */
+export function maxJobTierForLevel(level: number): 1 | 2 | 3 {
+  return level >= THIRD_JOB_LEVEL ? 3 : level >= SECOND_JOB_LEVEL ? 2 : 1;
+}
+
+export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: SimEvent[]): boolean {
+  if (tier > maxJobTierForLevel(player.level)) {
+    const req = tier === 3 ? THIRD_JOB_LEVEL : SECOND_JOB_LEVEL;
+    events.push({ type: 'toast', text: `${TIER_ORDINAL[tier]} Arch Sigma Skills unlock at Level ${req}!`, tone: 'warn' });
     return false;
   }
   player.jobTier = tier;
+  player.beamTimer = 0;
   events.push({ type: 'sfx', sound: 'equip' });
-  events.push({ type: 'toast', text: `Switched to ${tier === 2 ? '2nd' : '1st'} Arch Sigma Skills!`, tone: 'epic' });
+  events.push({ type: 'toast', text: `Switched to ${TIER_ORDINAL[tier]} Arch Sigma Skills!`, tone: 'epic' });
   return true;
 }
 
+/**
+ * Final per-hit damage range of a skill. Tier-3 skills are derived from the tier-2 skill in the same slot:
+ * per-hit = tier-2 per-hit × TIER3_DAMAGE_MULT × tier-2 strikes / tier-3 strikes, so a whole tier-3 cast
+ * (every hit line and shot on one target) deals exactly twice the tier-2 cast for the same player state,
+ * including the flat ATK term that does not scale with base damage.
+ */
 export function getScaledSkillDamage(
   skill: SkillDef,
   player: Readonly<PlayerState>,
 ): { min: number; max: number } {
+  if (skill.tier === 3) {
+    const base = CLASS_SKILLS_TIER2[skill.classId][skill.slot];
+    const raw = rawSkillDamage(base, player);
+    const k = (TIER3_DAMAGE_MULT * skillStrikes(base)) / skillStrikes(skill);
+    return { min: Math.max(1, Math.round(raw.min * k)), max: Math.max(1, Math.round(raw.max * k)) };
+  }
+  const raw = rawSkillDamage(skill, player);
+  return { min: Math.max(1, Math.round(raw.min)), max: Math.max(1, Math.round(raw.max)) };
+}
+
+function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>): { min: number; max: number } {
   const lvBonus = Math.max(0, player.level - 1);
   const skillLv = player.skillLevels[skill.slot] ?? 1;
   let skillMult = 1 + (skillLv - 1) * 0.12;
@@ -130,8 +168,8 @@ export function getScaledSkillDamage(
   const damageScale = 2 / 3;
 
   return {
-    min: Math.max(1, Math.round((skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * damageScale)),
-    max: Math.max(1, Math.round((skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * damageScale)),
+    min: (skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * damageScale,
+    max: (skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * damageScale,
   };
 }
 
@@ -177,12 +215,18 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
   player.critChance = Math.min(0.75, crit);
   player.moveSpeedBonus = speed;
   player.maxHp = player.baseMaxHp + extraHp;
+  // Iron Bastion (Warrior 3rd job): +50% DEF and +50% max HP while it lasts.
+  if (player.guardBuffTimer > 0) {
+    player.bonusDef = Math.round(player.bonusDef * (1 + IRON_BASTION_BONUS));
+    player.maxHp = Math.round(player.maxHp * (1 + IRON_BASTION_BONUS));
+  }
   player.maxMp = player.baseMaxMp + extraMp;
   player.hp = Math.min(player.hp, player.maxHp);
   player.mp = Math.min(player.mp, player.maxMp);
   player.maxJumps = player.mountState === 'riding' ? 3 : getMaxJumpsForLevel(player.level);
   player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
-  if (player.level < SECOND_JOB_LEVEL) player.jobTier = 1;
+  // Only ever lowers the tier: a Lv.30 hero may still choose the 1st or 2nd tier.
+  player.jobTier = Math.min(player.jobTier, maxJobTierForLevel(player.level)) as 1 | 2 | 3;
 }
 
 export function isMountCombatLocked(player: Readonly<PlayerState>): boolean {
@@ -199,8 +243,8 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
   if (player.mountState === 'none') {
     player.mountState = 'summoning';
     player.mountAnimTimer = SNAIL_MOUNT_ANIM_TIME;
-    player.pendingStrike = player.bufferedSkill = player.travelAttack = player.leapSlamAttack = null;
-    player.attackAnimTimer = 0;
+    player.pendingStrike = player.bufferedSkill = player.travelAttack = player.leapSlamAttack = player.skyVolley = null;
+    player.attackAnimTimer = player.beamTimer = 0;
     events.push({ type: 'sfx', sound: 'mount_whistle' });
     events.push({ type: 'mount_changed', state: 'summoning' });
     events.push({ type: 'toast', text: '🐌 Summoning Giant Snail Mount!', tone: 'info' });
@@ -328,7 +372,7 @@ export function useConsumableItem(
   if (st.cooldownRelief) {
     const { slot, seconds } = st.cooldownRelief;
     if (player.skillCooldowns[slot] <= 0) {
-      events.push({ type: 'toast', text: `${CLASS_SKILLS[player.className][slot].name} is already ready.`, tone: 'info' });
+      events.push({ type: 'toast', text: `${getActiveClassSkills(player.className, player.jobTier)[slot].name} is already ready.`, tone: 'info' });
       return false;
     }
     if (!removeItemFromInventory(player, itemId)) return false;
@@ -340,8 +384,8 @@ export function useConsumableItem(
   // Town Return Scroll
   if (st.teleportTown) {
     if (!removeItemFromInventory(player, itemId, 1)) return false;
-    player.travelAttack = player.pendingStrike = player.bufferedSkill = null;
-    player.attackAnimTimer = 0;
+    player.travelAttack = player.pendingStrike = player.bufferedSkill = player.skyVolley = null;
+    player.attackAnimTimer = player.beamTimer = 0;
     player.x = map.townSpawn.x;
     player.y = map.townSpawn.y + 0.1;
     player.z = map.townSpawn.z;
@@ -652,6 +696,11 @@ export function createInitialPlayer(
     bufferedSkill: null,
     travelAttack: null,
     leapSlamAttack: null,
+    skyVolley: null,
+    guardBuffTimer: 0,
+    beamTimer: 0,
+    beamAngle: 0,
+    beamMpAccum: 0,
     mountState: 'none',
     mountAnimTimer: 0,
     townTeleportCooldown: 0,
@@ -716,6 +765,11 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
       player.jobTier = 2;
       events.push({ type: 'toast', text: '2nd Arch Sigma Skills Unlocked & Activated! Check [K]!', tone: 'epic' });
     }
+    if (player.level === THIRD_JOB_LEVEL) {
+      player.jobTier = 3;
+      player.beamTimer = 0;
+      events.push({ type: 'toast', text: '3rd Arch Sigma Skills Unlocked & Activated! Check [K]!', tone: 'epic' });
+    }
   }
   if (player.level >= player.maxLevel) player.xp = 0;
   recalcPlayerDerivedStats(player);
@@ -742,6 +796,13 @@ export function triggerPlayerDeath(player: PlayerState, cause: string, events: S
   player.bufferedSkill = null;
   player.travelAttack = null;
   player.leapSlamAttack = null;
+  player.skyVolley = null;
+  player.beamTimer = 0;
+  if (player.guardBuffTimer > 0) {
+    player.guardBuffTimer = 0;
+    recalcPlayerDerivedStats(player);
+    player.hp = 0;
+  }
   player.mountState = 'none';
   player.mountAnimTimer = 0;
   player.comboCount = 0;
@@ -761,6 +822,8 @@ export function respawnPlayer(player: PlayerState, map: GameMap, events: SimEven
   player.pendingStrike = player.bufferedSkill = null;
   player.travelAttack = null;
   player.leapSlamAttack = null;
+  player.skyVolley = null;
+  player.beamTimer = 0;
   player.mountState = 'none';
   player.mountAnimTimer = 0;
   player.maxJumps = getMaxJumpsForLevel(player.level);
@@ -939,6 +1002,8 @@ function applyConeHit(
   isFlaming: boolean,
   events: SimEvent[],
   hitLines = 1,
+  flinch = true,
+  onMobHit?: (mob: MobState, nx: number, nz: number) => void,
 ): void {
   const dirX = Math.cos(slashAngle);
   const dirZ = Math.sin(slashAngle);
@@ -985,7 +1050,7 @@ function applyConeHit(
           const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
           if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
           const prevLen = events.length;
-          const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events);
+          const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch);
           // Stagger multi-line floating damage vertically so all lines read cleanly!
           if (line > 0) {
             for (let ei = prevLen; ei < events.length; ei++) {
@@ -998,12 +1063,122 @@ function applyConeHit(
           }
           if (killed) onMobKilledByPlayer(player, mob, events);
         }
+        if (onMobHit && mob.alive) onMobHit(mob, nx, nz);
       }
     }
   }
 }
 
-function beginSkill(player: PlayerState, skill: SkillDef, angle: number): void {
+/** Rolls `lines` hits on one training dummy, stacking the floating numbers. */
+function hitDummyLines(
+  player: PlayerState, prop: ReturnType<typeof getTrainingDummies>[number], lines: number,
+  minDmg: number, maxDmg: number, nx: number, nz: number, isFlaming: boolean, events: SimEvent[],
+): void {
+  for (let line = 0; line < lines; line++) {
+    const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
+    if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+    events.push({
+      type: 'dummy_hit', propId: prop.id,
+      x: prop.x + (line - (lines - 1) / 2) * 0.14, y: prop.baseY + prop.height + line * 0.28, z: prop.z,
+      damage: dmg, hitDirX: nx, hitDirZ: nz, isCrit, isFlaming,
+    });
+  }
+}
+
+/** Rolls `lines` hits on one mob with staggered floating numbers and normal kill credit. */
+function hitMobLines(
+  player: PlayerState, mob: MobState, lines: number, minDmg: number, maxDmg: number,
+  nx: number, nz: number, isFlaming: boolean, drops: WorldDrop[], events: SimEvent[], flinch = true,
+): void {
+  for (let line = 0; line < lines; line++) {
+    if (!mob.alive) break;
+    const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
+    if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+    const prevLen = events.length;
+    const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch);
+    if (line > 0) {
+      for (let ei = prevLen; ei < events.length; ei++) {
+        const ev = events[ei];
+        if (ev.type === 'mob_hit') {
+          ev.y += line * 0.32;
+          ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
+        }
+      }
+    }
+    if (killed) onMobKilledByPlayer(player, mob, events);
+  }
+}
+
+/** Hits everything inside a straight band `halfWidth` wide running `reach` metres ahead (thrusts, the Mage beam). */
+function applyLineHit(
+  player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], angle: number, reach: number,
+  halfWidth: number, minDmg: number, maxDmg: number, isFlaming: boolean, events: SimEvent[], hitLines = 1,
+): void {
+  const dirX = Math.cos(angle);
+  const dirZ = Math.sin(angle);
+  for (const prop of getTrainingDummies(map)) {
+    const dx = prop.x - player.x;
+    const dz = prop.z - player.z;
+    const along = dx * dirX + dz * dirZ;
+    const side = Math.abs(dx * dirZ - dz * dirX);
+    if (along >= -0.3 && along <= reach + prop.halfWidth * 0.35 && side <= halfWidth + prop.halfWidth * 0.35
+      && Math.abs(prop.baseY - player.y) < 1.35) {
+      hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dirX, dirZ, isFlaming, events);
+    }
+  }
+  for (const mob of mobs) {
+    if (!mob.alive) continue;
+    const dx = mob.x - player.x;
+    const dz = mob.z - player.z;
+    const along = dx * dirX + dz * dirZ;
+    const side = Math.abs(dx * dirZ - dz * dirX);
+    if (along >= -0.3 && along <= reach + mob.radius * 0.35 && side <= halfWidth + mob.radius * 0.6
+      && Math.abs(mob.y - player.y) < 1.5) {
+      hitMobLines(player, mob, hitLines, minDmg, maxDmg, dirX, dirZ, isFlaming, drops, events);
+    }
+  }
+}
+
+/** Hits everything within `radius` of (cx, cz) (Iron Bastion shockwave, Skyfall ring, Inferno Pulse). */
+function applyCircleHit(
+  player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], cx: number, cz: number, cy: number,
+  radius: number, minDmg: number, maxDmg: number, isFlaming: boolean, events: SimEvent[], hitLines: number, dyLimit: number,
+): void {
+  for (const prop of getTrainingDummies(map)) {
+    const dx = prop.x - cx;
+    const dz = prop.z - cz;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= radius + prop.halfWidth * 0.35 && Math.abs(prop.baseY - cy) < dyLimit) {
+      hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dist > 0.01 ? dx / dist : 1, dist > 0.01 ? dz / dist : 0, isFlaming, events);
+    }
+  }
+  for (const mob of mobs) {
+    if (!mob.alive) continue;
+    const dx = mob.x - cx;
+    const dz = mob.z - cz;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= radius + mob.radius * 0.35 && Math.abs(mob.y - cy) < dyLimit) {
+      hitMobLines(player, mob, hitLines, minDmg, maxDmg, dist > 0.01 ? dx / dist : 1, dist > 0.01 ? dz / dist : 0, isFlaming, drops, events);
+    }
+  }
+}
+
+/** Skills that land as three quick pulses instead of one strike. */
+function isPulseSkill(skill: SkillDef): boolean {
+  return skill.id === 'w2_solar_cleave' || skill.id === 'w3_inferno_cleave' || skill.kind === 'rapid_thrust' || skill.kind === 'arrow_burst';
+}
+
+/** Seconds between pulses of a pulse skill. */
+function pulseInterval(skill: SkillDef): number {
+  return skill.kind === 'rapid_thrust' ? 0.08 : skill.kind === 'arrow_burst' ? 0.06 : 0.115;
+}
+
+/** Twin Wing Scissor: the swords rise behind the Warrior for this long before they shear forward. */
+export const WING_CHARGE_TIME = 0.4;
+/** The beam stays lit this long after the last held frame, so multi-tick frames never flicker it. */
+const BEAM_GRACE = 0.12;
+
+function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: InputState['aimWorld']): void {
   const { min, max } = getScaledSkillDamage(skill, player);
 
   player.mp -= skill.mpCost;
@@ -1016,18 +1191,87 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number): void {
   }
   player.skillCooldowns[skill.slot] = getEffectiveSkillCooldown(skill, player.skillLevels[skill.slot], player.stats.cdr);
   player.lastSkillSlot = skill.slot;
-  const triple = skill.id === 'w2_solar_cleave';
-  player.attackAnimTimer = triple ? .45 : skill.slot === 0 ? .24 : .38;
+  const pulses = isPulseSkill(skill);
+  const wing = skill.kind === 'wing_scissor';
+  player.attackAnimTimer = pulses && skill.slot === 1 ? .45 : wing ? WING_CHARGE_TIME + .08 : skill.slot === 0 ? .24 : .38;
   player.attackAnimDuration = player.attackAnimTimer;
   player.lastAttackAngle = angle;
   const contact = player.className === 'Archer' ? 0.56 : 0.32;
-  player.pendingStrike = { min, max, delay: triple ? .085 : player.attackAnimDuration * contact, pulse: triple ? 0 : undefined };
+  const delay = wing
+    ? WING_CHARGE_TIME
+    : pulses
+      ? (skill.kind === 'rapid_thrust' ? .05 : skill.kind === 'arrow_burst' ? player.attackAnimDuration * contact : .085)
+      : player.attackAnimDuration * contact;
+  player.pendingStrike = { min, max, delay, pulse: pulses ? 0 : undefined, tier: skill.tier ?? 1 };
+  if (skill.kind === 'sky_volley') {
+    // Ground target: the cursor if there is one (clamped to reach), else a point straight ahead at full reach.
+    let tx = player.x + Math.cos(angle) * skill.reach;
+    let tz = player.z + Math.sin(angle) * skill.reach;
+    if (aim) {
+      const dx = aim.x - player.x;
+      const dz = aim.z - player.z;
+      const d = Math.hypot(dx, dz);
+      const k = d > skill.reach ? skill.reach / d : 1;
+      tx = player.x + dx * k;
+      tz = player.z + dz * k;
+    }
+    player.pendingStrike.tx = tx;
+    player.pendingStrike.tz = tz;
+  }
 }
 
-function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[],
+/** One pulse of a pulse skill (triple cleaves, Tempest Thrust, Storm Burst Shot). */
+function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   projectiles: ProjectileState[], min: number, max: number, events: SimEvent[]): void {
-  const skill = getActiveClassSkills(player.className, player.jobTier)[player.lastSkillSlot];
-  const evolved = skill.tier === 2;
+  if (skill.kind === 'rapid_thrust') {
+    const a = player.lastAttackAngle + [0, -.04, .04][pulse];
+    player.lastAttackStyle = 'normal';
+    events.push({ type: 'sfx', sound: 'slash' });
+    events.push({ type: 'thrust', x: player.x, y: player.y + .62 + (pulse - 1) * .08, z: player.z, angle: a, reach: skill.reach });
+    applyLineHit(player, map, mobs, drops, a, skill.reach, .7, min, max, false, events, 1);
+    return;
+  }
+  if (skill.kind === 'arrow_burst') {
+    const a = player.lastAttackAngle + [0, -.02, .02][pulse];
+    player.lastAttackStyle = 'arrow';
+    events.push({ type: 'sfx', sound: 'arrow' });
+    const { dmg } = rollDamage(player, min, max);
+    projectiles.push({
+      id: `proj_${projCounter++}`,
+      fromPlayer: true,
+      style: 'flame_arrow',
+      x: player.x + Math.cos(a) * 0.5,
+      y: player.y + 0.72,
+      z: player.z + Math.sin(a) * 0.5,
+      vx: Math.cos(a) * 17.0,
+      vz: Math.sin(a) * 17.0,
+      damage: dmg,
+      radius: 0.36,
+      splashRadius: 0,
+      life: 0,
+      maxLife: 0.85 * 0.6,
+      hitIds: new Set(),
+    });
+    return;
+  }
+  // Triple cleave: Solar (tier 2) or Inferno (tier 3: 15% more reach and arc, plus an ember storm).
+  const angle = player.lastAttackAngle + [0, -.12, .12][pulse];
+  const enhanced = skill.tier === 3;
+  player.lastAttackStyle = 'flaming';
+  events.push({ type: 'sfx', sound: 'flaming_slash' });
+  events.push({ type: 'flaming_slash', x: player.x, y: player.y + .54 + pulse * .12, z: player.z, angle, reach: skill.reach });
+  if (enhanced) events.push({ type: 'ember_storm', x: player.x, y: player.y + .6 + pulse * .12, z: player.z, angle, reach: skill.reach });
+  applyConeHit(player, map, mobs, drops, angle, skill.reach, (68 * (enhanced ? 1.15 : 1)) * Math.PI / 180, min, max, true, events, 1);
+}
+
+let summonCounter = 0;
+
+function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[],
+  projectiles: ProjectileState[], summons: SummonState[],
+  strike: NonNullable<PlayerState['pendingStrike']>, events: SimEvent[]): void {
+  const { min, max } = strike;
+  const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
+  const evolved = (skill.tier ?? 1) >= 2;
   const hitLines = skill.hitLines ?? 1;
   const angle = player.lastAttackAngle;
   const dirX = Math.cos(angle), dirZ = Math.sin(angle);
@@ -1284,7 +1528,192 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
       }
       break;
     }
+    // ---------------------------------------------------------------- 3rd job
+    case 'guard_buff': {
+      // Iron Bastion: full heal, +50% DEF / +50% max HP (recalcPlayerDerivedStats), and a stance shockwave.
+      player.lastAttackStyle = 'flaming';
+      player.guardBuffTimer = IRON_BASTION_DURATION;
+      recalcPlayerDerivedStats(player);
+      player.hp = player.maxHp;
+      events.push({ type: 'sfx', sound: 'boss_roar' });
+      events.push({ type: 'ground_slam', x: player.x, y: player.y + 0.14, z: player.z, radius: skill.reach, color: 0xc9d6ff });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.9, z: player.z, radius: 1.6, color: 0xffd166 });
+      events.push({ type: 'toast', text: `${skill.name}! Full heal, +50% DEF & +50% Max HP for ${IRON_BASTION_DURATION}s`, tone: 'epic' });
+      applyCircleHit(player, map, mobs, drops, player.x, player.z, player.y, skill.reach, min, max, false, events, hitLines, 2.2);
+      break;
+    }
+    case 'wing_scissor': {
+      // The two wing swords (drawn while charging) shear forward like scissors.
+      player.lastAttackStyle = 'flaming';
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      events.push({ type: 'sfx', sound: 'boss_roar' });
+      events.push({ type: 'scissor_slash', x: player.x, y: player.y + 0.7, z: player.z, angle, reach: skill.reach });
+      events.push({ type: 'flaming_slash', x: player.x, y: player.y + 0.62, z: player.z, angle: angle - 0.32, reach: skill.reach });
+      events.push({ type: 'flaming_slash', x: player.x, y: player.y + 0.78, z: player.z, angle: angle + 0.32, reach: skill.reach });
+      events.push({ type: 'aoe_burst', x: player.x + dirX * skill.reach * 0.5, y: player.y + 0.5, z: player.z + dirZ * skill.reach * 0.5, radius: skill.reach * 0.55, color: 0xff5400 });
+      // 20% more reach and arc than Inferno Triple Cleave (78.2° half-arc → 93.8°).
+      applyConeHit(player, map, mobs, drops, angle, skill.reach, (68 * 1.15 * 1.2 * Math.PI) / 180, min, max, true, events, hitLines);
+      break;
+    }
+    case 'poison_volley': {
+      player.lastAttackStyle = 'arrow';
+      events.push({ type: 'sfx', sound: 'arrow' });
+      for (const off of [-0.15, 0, 0.15]) {
+        const a = angle + off;
+        const { dmg } = rollDamage(player, min, max);
+        projectiles.push({
+          id: `proj_${projCounter++}`,
+          fromPlayer: true,
+          style: 'venom_arrow',
+          x: player.x + Math.cos(a) * 0.5,
+          y: player.y + 0.72,
+          z: player.z + Math.sin(a) * 0.5,
+          vx: Math.cos(a) * 17.0,
+          vz: Math.sin(a) * 17.0,
+          damage: dmg,
+          radius: 0.36,
+          splashRadius: 0,
+          life: 0,
+          maxLife: 0.85,
+          hitIds: new Set(),
+          onHit: 'poison',
+        });
+      }
+      break;
+    }
+    case 'sky_volley': {
+      // Skyfall: leap, hover ~1 s, and rain the arrow ring on the ground target chosen at cast time.
+      player.lastAttackStyle = 'arrow';
+      player.vy = Math.max(player.vy, 8.2);
+      player.grounded = false;
+      player.skyVolley = {
+        timer: SKYFALL_FLOAT_TIME,
+        x: strike.tx ?? player.x + dirX * skill.reach,
+        z: strike.tz ?? player.z + dirZ * skill.reach,
+        min,
+        max,
+        lines: hitLines,
+        fired: false,
+      };
+      events.push({ type: 'sfx', sound: 'jump' });
+      events.push({ type: 'jumped', x: player.x, y: player.y, z: player.z });
+      break;
+    }
+    case 'bounce_arrow': {
+      player.lastAttackStyle = 'flaming';
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      const { dmg } = rollDamage(player, min, max);
+      projectiles.push({
+        id: `proj_${projCounter++}`,
+        fromPlayer: true,
+        style: 'comet_arrow',
+        x: player.x + dirX * 0.5,
+        y: player.y + 0.72,
+        z: player.z + dirZ * 0.5,
+        vx: dirX * 18,
+        vz: dirZ * 18,
+        damage: dmg,
+        radius: 0.42,
+        splashRadius: 0,
+        life: 0,
+        maxLife: skill.reach / 18,
+        hitIds: new Set(),
+        bounces: RICOCHET_BOUNCES,
+      });
+      break;
+    }
+    case 'arcane_beam': {
+      // One damage pulse of the held beam; the beam itself is drawn from beamTimer / beamAngle.
+      player.lastAttackStyle = 'magic';
+      player.beamAngle = angle;
+      events.push({ type: 'sfx', sound: 'magic' });
+      applyLineHit(player, map, mobs, drops, angle, skill.reach, 0.55, min, max, false, events, hitLines);
+      break;
+    }
+    case 'tidal_wave': {
+      player.lastAttackStyle = 'magic';
+      events.push({ type: 'sfx', sound: 'magic' });
+      events.push({ type: 'tidal_wave', x: player.x, y: player.y + 0.3, z: player.z, angle, reach: skill.reach });
+      applyConeHit(player, map, mobs, drops, angle, skill.reach, (42 * Math.PI) / 180, min, max, false, events, hitLines, false,
+        (mob, nx, nz) => shoveMob(mob, nx, nz, TIDAL_PUSH_DISTANCE));
+      break;
+    }
+    case 'summon_spirit': {
+      player.lastAttackStyle = 'magic';
+      summons.length = 0; // one spirit at a time: recasting replaces it
+      summons.push({
+        id: `spirit_${summonCounter++}`,
+        kind: 'ice_spirit',
+        x: player.x - dirX * 0.8,
+        y: player.y + 1.5,
+        z: player.z - dirZ * 0.8,
+        life: ICE_SPIRIT_LIFETIME,
+        maxLife: ICE_SPIRIT_LIFETIME,
+        attackTimer: 0.35,
+        min,
+        max,
+        reach: skill.reach,
+      });
+      events.push({ type: 'sfx', sound: 'magic' });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 1.2, z: player.z, radius: 1.8, color: 0x9be7ff });
+      events.push({ type: 'toast', text: `${skill.name} answers your call! (${ICE_SPIRIT_LIFETIME}s)`, tone: 'epic' });
+      break;
+    }
+    case 'fire_pulse': {
+      player.lastAttackStyle = 'flaming';
+      const r = skill.reach;
+      events.push({ type: 'sfx', sound: 'boss_roar' });
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      events.push({ type: 'ground_slam', x: player.x, y: player.y + 0.12, z: player.z, radius: r, color: 0xff4500 });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.3, z: player.z, radius: r * 0.7, color: 0xff922b });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.5, z: player.z, radius: r * 0.4, color: 0xffe066 });
+      applyCircleHit(player, map, mobs, drops, player.x, player.z, player.y, r, min, max, true, events, hitLines, 3.0);
+      break;
+    }
   }
+}
+
+/** Ticks the Archer's Skyfall hover and fires its arrow ring once the rise has peaked. */
+function stepSkyVolley(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], dt: number, events: SimEvent[]): void {
+  const sky = player.skyVolley;
+  if (!sky) return;
+  sky.timer -= dt;
+  if (!sky.fired && sky.timer <= SKYFALL_FLOAT_TIME - 0.45) {
+    sky.fired = true;
+    player.lastAttackStyle = 'arrow';
+    events.push({ type: 'sfx', sound: 'flaming_slash' });
+    events.push({ type: 'arrow_ring', x: sky.x, y: player.groundY + 0.1, z: sky.z, radius: SKYFALL_RADIUS });
+    applyCircleHit(player, map, mobs, drops, sky.x, sky.z, player.groundY, SKYFALL_RADIUS, sky.min, sky.max, false, events, sky.lines, 3.2);
+  }
+  if (sky.timer <= 0) player.skyVolley = null;
+}
+
+/** Mage Aether Beam: keeps the beam lit while slot 0 is held, draining MP; at 0 MP it goes dark. */
+function stepAetherBeam(player: PlayerState, input: InputState, dt: number): void {
+  const beamSkill = player.className === 'Mage' && player.jobTier === 3;
+  if (beamSkill && input.skillSlotPressed === 0 && !isMountCombatLocked(player) && isSkillUnlocked(player, 0)) {
+    // Relighting needs a second of MP so a hero at 0 MP does not flicker the beam on every regen tick.
+    const lit = player.beamTimer > 0;
+    if (lit ? player.mp > 0 : player.mp >= AETHER_BEAM_MP_PER_SEC) {
+      player.beamTimer = BEAM_GRACE;
+      const aim = input.aimWorld;
+      if (aim && Math.hypot(aim.x - player.x, aim.z - player.z) > 0.05) player.beamAngle = Math.atan2(aim.z - player.z, aim.x - player.x);
+      else if (!lit) player.beamAngle = player.facingAngle;
+    }
+  }
+  if (player.beamTimer <= 0) return;
+  if (!beamSkill) {
+    player.beamTimer = 0;
+    return;
+  }
+  player.beamTimer = Math.max(0, player.beamTimer - dt);
+  player.beamMpAccum += AETHER_BEAM_MP_PER_SEC * dt;
+  const whole = Math.floor(player.beamMpAccum);
+  if (whole > 0) {
+    player.beamMpAccum -= whole;
+    player.mp = Math.max(0, player.mp - whole);
+  }
+  if (player.mp <= 0) player.beamTimer = 0;
 }
 
 let lastSkillWarnTime = 0;
@@ -1305,6 +1734,7 @@ export function stepPlayer(
   projectiles: ProjectileState[],
   dt: number,
   events: SimEvent[],
+  summons: SummonState[] = [],
 ): void {
   if (player.dead) return;
 
@@ -1326,6 +1756,9 @@ export function stepPlayer(
   const hadSpeedBuff = player.speedBuffTimer > 0;
   player.speedBuffTimer = Math.max(0, player.speedBuffTimer - dt);
   if (hadSpeedBuff && player.speedBuffTimer === 0) recalcPlayerDerivedStats(player);
+  const hadGuardBuff = player.guardBuffTimer > 0;
+  player.guardBuffTimer = Math.max(0, player.guardBuffTimer - dt);
+  if (hadGuardBuff && player.guardBuffTimer === 0) recalcPlayerDerivedStats(player);
 
   player.doubleJumpAnimTimer = Math.max(0, player.doubleJumpAnimTimer - dt);
   if (player.comboTimer > 0) {
@@ -1475,11 +1908,12 @@ export function stepPlayer(
       player.travelAttack = null;
       if (travel.strike) {
         const activeSkill = getActiveClassSkills(player.className, player.jobTier)[player.lastSkillSlot];
-        events.push({ type: 'slash', x: player.x, y: player.y + 0.65, z: player.z, angle: travel.angle, reach: activeSkill.tier === 2 ? 2.6 : 1.85 });
-        if (activeSkill.tier === 2) {
+        const evolvedTravel = (activeSkill.tier ?? 1) >= 2;
+        events.push({ type: 'slash', x: player.x, y: player.y + 0.65, z: player.z, angle: travel.angle, reach: evolvedTravel ? 2.6 : 1.85 });
+        if (evolvedTravel) {
           events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.4, z: player.z, radius: 2.5, color: 0xff6b1a });
         }
-        applyConeHit(player, map, mobs, drops, travel.angle, activeSkill.tier === 2 ? 2.6 : 1.85, Math.PI * 0.75, travel.min, travel.max, true, events, activeSkill.hitLines ?? 1);
+        applyConeHit(player, map, mobs, drops, travel.angle, evolvedTravel ? 2.6 : 1.85, Math.PI * 0.75, travel.min, travel.max, true, events, activeSkill.hitLines ?? 1);
       }
     }
   }
@@ -1497,7 +1931,9 @@ export function stepPlayer(
   player.z = resolved.z;
 
   // 4. Vertical gravity & support (swimmable water & lava!)
-  player.vy -= GRAVITY * dt;
+  // Skyfall Arrow Ring: once the leap peaks, hover in place until the float ends.
+  if (player.skyVolley && player.vy <= 0) player.vy = 0;
+  else player.vy -= GRAVITY * dt;
   const prevY = player.y;
   player.y += player.vy * dt;
 
@@ -1652,23 +2088,21 @@ export function stepPlayer(
     player.skillCooldowns[i] = Math.max(0, player.skillCooldowns[i] - dt);
   }
   player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
+  stepSkyVolley(player, map, mobs, drops, dt, events);
   const strike = player.pendingStrike;
   if (strike && (strike.delay -= dt) <= 0) {
     if (strike.pulse === undefined) {
       player.pendingStrike = null;
-      releaseSkill(player,map,mobs,drops,projectiles,strike.min,strike.max,events);
+      releaseSkill(player, map, mobs, drops, projectiles, summons, strike, events);
     } else {
       const pulse = strike.pulse;
-      const angle = player.lastAttackAngle + [0,-.12,.12][pulse];
-      player.lastAttackStyle = 'flaming';
-      events.push({type:'sfx',sound:'flaming_slash'});
-      const reach = getActiveClassSkills(player.className,2)[1].reach;
-      events.push({type:'flaming_slash',x:player.x,y:player.y+.54+pulse*.12,z:player.z,angle,reach});
-      applyConeHit(player,map,mobs,drops,angle,reach,68*Math.PI/180,strike.min,strike.max,true,events,1);
-      player.pendingStrike = pulse<2 ? {...strike,pulse:pulse+1,delay:.115+strike.delay} : null;
+      const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
+      releasePulse(player, skill, pulse, map, mobs, drops, projectiles, strike.min, strike.max, events);
+      player.pendingStrike = pulse < 2 ? { ...strike, pulse: pulse + 1, delay: pulseInterval(skill) + strike.delay } : null;
     }
   }
 
+  stepAetherBeam(player, input, dt);
   if (!isMountCombatLocked(player) && input.skillSlotPressed !== null) {
     // ALL skills aim directly toward the screen cursor whenever cursor coordinates are available!
     player.bufferedSkill = { slot: input.skillSlotPressed, aim: input.aimWorld ?? null };
@@ -1677,7 +2111,9 @@ export function stepPlayer(
     const { slot, aim } = player.bufferedSkill;
     player.bufferedSkill = null;
     const skills = getActiveClassSkills(player.className, player.jobTier);
-    const skill = skills[slot];
+    let skill: SkillDef | undefined = skills[slot];
+    // Aether Beam with the beam dark (out of MP): fire the tier-2 Astral Lance instead, so a dry Mage can still fight.
+    if (skill?.kind === 'arcane_beam' && player.beamTimer <= 0) skill = CLASS_SKILLS_TIER2[player.className][0];
     if (skill) {
       if (!isSkillUnlocked(player, slot)) {
         const reqLv = SKILL_UNLOCK_LEVELS[slot] ?? 1;
@@ -1698,7 +2134,7 @@ export function stepPlayer(
               player.facingAngle = angle;
             }
           }
-          beginSkill(player, skill, angle);
+          beginSkill(player, skill, angle, aim);
         }
       }
     }

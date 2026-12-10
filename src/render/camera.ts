@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { GameMap } from '../sim/types';
+import { BASE_FRUSTUM_HEIGHT, CAMERA_OFFSET_XYZ } from '../sim/viewMetrics';
 
 export type CameraMode = 'follow' | 'skill_locked' | 'skill_catchup';
 
-const BASE_FRUSTUM_HEIGHT = 12.2;
 // True 45-degree isometric camera offset (equal +X and +Z -> entire world is rotated 45° diagonally!)
-const CAMERA_OFFSET = new THREE.Vector3(10.5, 14.2, 10.5);
+const CAMERA_OFFSET = new THREE.Vector3(...CAMERA_OFFSET_XYZ);
 const FOLLOW_SMOOTHING = 9.0;
 const CATCHUP_SMOOTHING = 6.5;
 

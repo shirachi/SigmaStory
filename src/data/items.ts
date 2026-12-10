@@ -1,4 +1,5 @@
 import { ItemDef, MobKind, PlayerClass, SkillDef } from '../sim/types';
+import { screenCoverRadius } from '../sim/viewMetrics';
 import { FRONTIER_ITEMS, FRONTIER_LOOT } from './frontierGear';
 import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
 
@@ -318,6 +319,7 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMinDmg: 5,
       baseMaxDmg: 13,
       reach: 9.2,
+      shots: 2,
       kind: 'projectile',
       description: 'Evolved twin-spark starlight lance with longer range and burst.',
     },
@@ -390,6 +392,7 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMinDmg: 5,
       baseMaxDmg: 13,
       reach: 10.0,
+      shots: 2,
       kind: 'arrow',
       description: 'Twin-feathered starlight twin-shot with rapid draw and crisp crit.',
     },
@@ -448,12 +451,269 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
   ],
 };
 
+// 3rd Arch Sigma Skills — unlocked at Level 30 (THIRD_JOB_LEVEL).
+// Every tier-3 skill deals exactly TIER3_DAMAGE_MULT × the tier-2 skill in the same slot, counting hit lines and shots:
+// getScaledSkillDamage derives tier-3 damage from the tier-2 counterpart, so baseMinDmg/baseMaxDmg below mirror tier 2
+// and are not read for tier 3.
+export const TIER3_DAMAGE_MULT = 2;
+/** Warrior Iron Bastion: +50% DEF and +50% max HP for this many seconds, plus a full heal on cast. */
+export const IRON_BASTION_DURATION = 12;
+export const IRON_BASTION_BONUS = 0.5;
+/** Archer Venom Volley poison: 3% max HP per second for 5 s and a 50% slow. Bosses take 0.5% per second (2.5% per cast). */
+export const VENOM_DURATION = 5;
+export const VENOM_HP_PER_SEC = 0.03;
+export const VENOM_BOSS_HP_PER_SEC = 0.005;
+export const VENOM_SLOW_FACTOR = 0.5;
+/** Archer Skyfall Arrow Ring: seconds aloft and the radius (7 m wide) of the arrow ring. */
+export const SKYFALL_FLOAT_TIME = 1.1;
+export const SKYFALL_RADIUS = 3.5;
+/** Archer Ricochet Comet Arrow: ricochets to fresh enemies after the first hit. */
+export const RICOCHET_BOUNCES = 7;
+/** Mage Aether Beam: MP drained per second while the beam is held. At 0 MP the Mage casts Astral Lance instead. */
+export const AETHER_BEAM_MP_PER_SEC = 6;
+/** Mage Tidal Surge knockback distance (metres). */
+export const TIDAL_PUSH_DISTANCE = 2;
+/** Mage Rime Spirit: lifetime and seconds between frost bolts. */
+export const ICE_SPIRIT_LIFETIME = 12;
+export const ICE_SPIRIT_ATTACK_INTERVAL = 1.2;
+/** Mage Inferno Pulse radius: a ground circle covering ~70% of the default 16:9 camera view (≈9.2 m). */
+export const INFERNO_PULSE_RADIUS = Number(screenCoverRadius(0.7).toFixed(2));
+
+export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
+  Warrior: [
+    {
+      id: 'w3_tempest_thrust',
+      classId: 'Warrior',
+      slot: 0,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 3,
+      name: 'Tempest Thrust',
+      keyHint: 'J / LMB',
+      icon: '🗡',
+      mpCost: 0,
+      cooldown: 0.34,
+      baseMinDmg: 4,
+      baseMaxDmg: 11,
+      reach: 4.2,
+      kind: 'rapid_thrust',
+      description: 'Three lightning-fast blade thrusts straight ahead, piercing every foe in the line.',
+    },
+    {
+      id: 'w3_inferno_cleave',
+      classId: 'Warrior',
+      slot: 1,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 3,
+      name: 'Inferno Triple Cleave',
+      keyHint: 'L / RMB',
+      icon: '🔥',
+      mpCost: 28,
+      cooldown: 3.0,
+      baseMinDmg: 8,
+      baseMaxDmg: 15,
+      reach: Number((5.95 * 1.15).toFixed(4)),
+      kind: 'flaming_melee',
+      description: 'Solar Triple Cleave reborn: 15% wider and longer, trailing storms of embers.',
+    },
+    {
+      id: 'w3_iron_bastion',
+      classId: 'Warrior',
+      slot: 2,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 2,
+      name: 'Iron Bastion',
+      keyHint: '2',
+      icon: '🛡',
+      mpCost: 30,
+      cooldown: 30.0,
+      baseMinDmg: 11,
+      baseMaxDmg: 21,
+      reach: 3.6,
+      kind: 'guard_buff',
+      description: `Full heal, +50% DEF and +50% Max HP for ${IRON_BASTION_DURATION}s. The stance shockwave strikes nearby foes. 30s CD.`,
+    },
+    {
+      id: 'w3_twin_wing_scissor',
+      classId: 'Warrior',
+      slot: 3,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 7,
+      name: 'Twin Wing Scissor',
+      keyHint: '3',
+      icon: '✂',
+      mpCost: 40,
+      cooldown: 15.0,
+      baseMinDmg: 15,
+      baseMaxDmg: 28,
+      reach: Number((5.95 * 1.15 * 1.2).toFixed(4)),
+      kind: 'wing_scissor',
+      description: 'Raises two great swords like wings, then shears forward: 7 hits on every foe. 15s CD.',
+    },
+  ],
+  Mage: [
+    {
+      id: 'm3_aether_beam',
+      classId: 'Mage',
+      slot: 0,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 2,
+      name: 'Aether Beam',
+      keyHint: 'J / LMB',
+      icon: '🔆',
+      mpCost: 0,
+      cooldown: 0.34,
+      baseMinDmg: 5,
+      baseMaxDmg: 13,
+      reach: 9.2,
+      kind: 'arcane_beam',
+      description: `Hold for a constant piercing beam (drains ${AETHER_BEAM_MP_PER_SEC} MP/s). At 0 MP you fire Astral Lance instead.`,
+    },
+    {
+      id: 'm3_tidal_surge',
+      classId: 'Mage',
+      slot: 1,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      name: 'Tidal Surge',
+      keyHint: 'L / RMB',
+      icon: '🌊',
+      mpCost: 26,
+      cooldown: 3.0,
+      baseMinDmg: 14,
+      baseMaxDmg: 26,
+      reach: 7.0,
+      kind: 'tidal_wave',
+      description: `A crashing wave of water that hurls every foe it hits ${TIDAL_PUSH_DISTANCE}m back.`,
+    },
+    {
+      id: 'm3_rime_spirit',
+      classId: 'Mage',
+      slot: 2,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      name: 'Rime Spirit',
+      keyHint: '2',
+      icon: '❄',
+      mpCost: 30,
+      cooldown: 20.0,
+      baseMinDmg: 8,
+      baseMaxDmg: 15,
+      reach: 7.5,
+      kind: 'summon_spirit',
+      description: `Summons an ice spirit for ${ICE_SPIRIT_LIFETIME}s that hurls frost bolts at nearby foes. 20s CD.`,
+    },
+    {
+      id: 'm3_inferno_pulse',
+      classId: 'Mage',
+      slot: 3,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 4,
+      name: 'Inferno Pulse',
+      keyHint: '3',
+      icon: '💥',
+      mpCost: 44,
+      cooldown: 15.0,
+      baseMinDmg: 17,
+      baseMaxDmg: 31,
+      reach: INFERNO_PULSE_RADIUS,
+      kind: 'fire_pulse',
+      description: 'A 4-hit fire pulse that engulfs most of the screen around you. 15s CD.',
+    },
+  ],
+  Archer: [
+    {
+      id: 'a3_storm_burst',
+      classId: 'Archer',
+      slot: 0,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      shots: 3,
+      name: 'Storm Burst Shot',
+      keyHint: 'J / LMB',
+      icon: '➹',
+      mpCost: 0,
+      cooldown: 0.28,
+      baseMinDmg: 5,
+      baseMaxDmg: 13,
+      reach: 10.0,
+      kind: 'arrow_burst',
+      description: 'Looses a rapid burst of three arrows down the same line.',
+    },
+    {
+      id: 'a3_venom_volley',
+      classId: 'Archer',
+      slot: 1,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      name: 'Venom Volley',
+      keyHint: 'L / RMB',
+      icon: '☠',
+      mpCost: 26,
+      cooldown: 3.0,
+      baseMinDmg: 11,
+      baseMaxDmg: 21,
+      reach: 9.8,
+      kind: 'poison_volley',
+      description: '3 poison arrows: 3% Max HP/s for 5s and 50% slow (bosses: 0.5%/s).',
+    },
+    {
+      id: 'a3_skyfall_ring',
+      classId: 'Archer',
+      slot: 2,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      hitLines: 3,
+      name: 'Skyfall Arrow Ring',
+      keyHint: '2',
+      icon: '🎯',
+      mpCost: 26,
+      cooldown: 6.0,
+      baseMinDmg: 10,
+      baseMaxDmg: 19,
+      reach: 9.0,
+      kind: 'sky_volley',
+      description: 'Leap up, hover for a second and rain a 7m ring of arrows on the cursor (3 hits).',
+    },
+    {
+      id: 'a3_ricochet_comet',
+      classId: 'Archer',
+      slot: 3,
+      tier: 3,
+      unlockLevel: THIRD_JOB_LEVEL,
+      name: 'Ricochet Comet Arrow',
+      keyHint: '3',
+      icon: '☄',
+      mpCost: 40,
+      cooldown: 15.0,
+      baseMinDmg: 16,
+      baseMaxDmg: 29,
+      reach: 9.0,
+      kind: 'bounce_arrow',
+      description: `A comet arrow that ricochets between enemies ${RICOCHET_BOUNCES} times. 15s CD.`,
+    },
+  ],
+};
+
+/** Damage instances a single target takes from one cast: hit lines × converging shots. */
+export function skillStrikes(skill: Readonly<SkillDef>): number {
+  return (skill.hitLines ?? 1) * (skill.shots ?? 1);
+}
+
 export function getActiveClassSkills(
   className: PlayerClass,
   jobTier: 1 | 2 | 3 = 1,
 ): [SkillDef, SkillDef, SkillDef, SkillDef] {
-  // Tier 3 falls back to tier 2 until CLASS_SKILLS_TIER3 lands.
-  return jobTier >= 2 ? CLASS_SKILLS_TIER2[className] : CLASS_SKILLS[className];
+  return jobTier === 3
+    ? CLASS_SKILLS_TIER3[className]
+    : jobTier === 2
+      ? CLASS_SKILLS_TIER2[className]
+      : CLASS_SKILLS[className];
 }
 
 // ============================================================================

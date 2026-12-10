@@ -634,6 +634,61 @@ try {
   }
   console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings, and headgear inside the portrait crop.');
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
+  // 3rd job: every class plays all five phases of each slot's clip at tier 3 too (no cursor, so null-aim fallbacks run).
+  const skillData = await vite.ssrLoadModule('/src/data/items.ts');
+  for (const cls of ['Warrior', 'Mage', 'Archer']) {
+    w.resetForClass(cls);
+    const p = w.player;
+    p.level = skillData.THIRD_JOB_LEVEL;
+    p.jobTier = 3;
+    p.invulnTimer = 1e9;
+    for (let slot = 0; slot < 4; slot++) {
+      p.mp = p.maxMp;
+      w.update(1/60, { ...idle, skillSlotPressed: slot });
+      assert.equal(p.lastSkillSlot, slot, cls + ' tier 3 slot ' + slot);
+      assert.equal(skillData.getActiveClassSkills(cls, p.jobTier)[slot].tier, 3);
+      assert.equal(animation.currentHeroPose(p, 0, false), 20 + (p.grounded ? 0 : 20) + slot * 5);
+      const phases = new Set();
+      for (let i = 0; i < 30; i++) {
+        if (p.attackAnimTimer > 0) phases.add(animation.currentHeroPose(p, 0, false) % 5);
+        w.update(1/60, idle);
+      }
+      assert.equal(phases.size, 5, cls + ' tier 3 slot ' + slot + ' phases');
+    }
+    for (let i = 0; i < 150; i++) w.update(1/60, idle);
+    assert(p.grounded && !p.skyVolley, cls + ' lands after tier 3 skills');
+  }
+  // 3rd job damage: a whole tier-3 cast (all hit lines and shots on one target) deals 2x the tier-2 cast in the same
+  // slot for the same player state, including the flat ATK term. Only per-hit rounding may differ.
+  for (const cls of ['Warrior', 'Mage', 'Archer']) {
+    w.resetForClass(cls);
+    const p = w.player;
+    const states = [
+      ['fresh Lv30', () => { p.level = 30; }],
+      ['skill Lv10', () => { p.level = 30; p.skillLevels = [10, 10, 10, 10]; }],
+      ['geared Lv75', () => {
+        p.level = 75; p.stats.str += 140; p.stats.int += 140; p.stats.dex += 140; p.weaponStars = 7; p.bonusAtk = 95;
+        p.buffTimer = 5; p.atkBuffTimer = 5; p.skillLevels = [7, 3, 10, 1];
+      }],
+    ];
+    for (const [label, apply] of states) {
+      apply();
+      for (let slot = 0; slot < 4; slot++) {
+        const t2 = skillData.CLASS_SKILLS_TIER2[cls][slot], t3 = skillData.CLASS_SKILLS_TIER3[cls][slot];
+        assert.equal(t3.slot, slot);
+        assert(!/sigma/i.test(t3.name), t3.name);
+        const d2 = player.getScaledSkillDamage(t2, p), d3 = player.getScaledSkillDamage(t3, p);
+        const n2 = skillData.skillStrikes(t2), n3 = skillData.skillStrikes(t3);
+        for (const key of ['min', 'max']) {
+          const cast2 = d2[key] * n2, cast3 = d3[key] * n3;
+          const roundingSlack = 0.5 * n3 + n2;
+          assert(Math.abs(cast3 - 2 * cast2) <= roundingSlack,
+            `${cls} slot ${slot} ${key} (${label}): tier 3 cast ${cast3} vs tier 2 cast ${cast2}`);
+        }
+      }
+    }
+  }
+  console.log('Verified tier 3 pose clips for all slots and that every tier 3 skill deals 2x its tier 2 counterpart (hit lines and shots included).');
 } finally {
   await vite.close();
 }

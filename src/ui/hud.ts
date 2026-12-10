@@ -9,11 +9,13 @@ import { AudioSettings } from '../audio/audioEngine';
 import {
   CLASS_SKILLS,
   CLASS_SKILLS_TIER2,
+  CLASS_SKILLS_TIER3,
   getActiveClassSkills,
   ITEM_BY_ID,
   ITEMS,
   SECOND_JOB_LEVEL,
   SKILL_UNLOCK_LEVELS,
+  THIRD_JOB_LEVEL,
 } from '../data/items';
 import { equippedSets, itemGearSet } from '../data/frontierGear';
 import { QUEST_BY_ID, QUESTS, QUESTS_BY_NPC } from '../data/quests';
@@ -130,7 +132,7 @@ export interface HudCallbacks {
   onSellItem: (itemId: string) => void;
   onAllocateStat: (stat: keyof StatAllocation, count?: number) => void;
   onUpgradeSkill: (slot: 0 | 1 | 2 | 3, count?: number) => void;
-  onSetJobTier: (tier: 1 | 2) => void;
+  onSetJobTier: (tier: 1 | 2 | 3) => void;
   onRespawn: () => boolean;
   onAcceptQuest: (questId: string) => void;
   onCompleteQuest: (questId: string) => void;
@@ -2558,9 +2560,9 @@ export class HudController {
         ${([1, 2, 3, 4] as const)
           .map((t) => {
             const label = t === 1 ? '1st' : t === 2 ? '2nd' : t === 3 ? '3rd' : '4th';
-            const locked = (t === 2 && player.level < SECOND_JOB_LEVEL) || t >= 3;
+            const locked = (t === 2 && player.level < SECOND_JOB_LEVEL) || (t === 3 && player.level < THIRD_JOB_LEVEL) || t === 4;
             const active = this.activeJobTab === t;
-            const equippedMark = (t === 1 || t === 2) && player.jobTier === t ? '★' : '';
+            const equippedMark = t !== 4 && player.jobTier === t ? '★' : '';
             return `<button type="button" class="tab-btn job-tab-btn ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-job-tab="${t}">${equippedMark}${label}${locked ? ' 🔒' : ''}</button>`;
           })
           .join('')}
@@ -2582,46 +2584,42 @@ export class HudController {
         <button type="button" class="pixel-btn primary" data-toggle-mount="1" ${!mountUnlocked || mountTransition ? 'disabled' : ''}>${player.mountState === 'riding' ? 'Dismount' : mountUnlocked ? 'Mount' : '🔒'}</button>
       </div>`;
     let skillPaneHtml = '';
-    if (this.activeJobTab === 3 || this.activeJobTab === 4) {
-      const req = this.activeJobTab === 3 ? 35 : 60;
-      const ord = this.activeJobTab === 3 ? '3rd' : '4th';
+    if (this.activeJobTab === 4) {
       skillPaneHtml = `
         <div class="stats-box" style="text-align:center;padding:18px 12px;">
-          <div style="font-size:13px;font-weight:900;color:var(--gold);margin-bottom:6px;">🔒 ${ord} Arch Sigma Skills</div>
-          <div style="font-size:11px;color:var(--hud-muted);">Evolved ${ord} Arch Sigma mastery unlocks at <strong>Level ${req}</strong> (future tier).</div>
+          <div style="font-size:13px;font-weight:900;color:var(--gold);margin-bottom:6px;">🔒 4th Arch Sigma Skills</div>
+          <div style="font-size:11px;color:var(--hud-muted);">Evolved 4th Arch Sigma mastery unlocks at <strong>Level 60</strong> (future tier).</div>
         </div>
       `;
     } else {
       const tier = this.activeJobTab;
-      const tierSkills = tier === 2 ? CLASS_SKILLS_TIER2[player.className] : CLASS_SKILLS[player.className];
-      const tierLocked = tier === 2 && player.level < SECOND_JOB_LEVEL;
-      const tierBanner =
-        tier === 2
-          ? tierLocked
-            ? `<div class="job-tier-status locked">🔒 2nd Arch Sigma Skills unlock at <strong>Level ${SECOND_JOB_LEVEL}</strong> (Current: LV.${player.level})</div>`
-            : player.jobTier === 2
-              ? `<div class="job-tier-status active">⚡ 2nd Arch Sigma Active (Evolved Skills Equipped)</div>`
-              : `<div class="job-tier-status"><span>2nd Arch Sigma Unlocked!</span><button type="button" class="pixel-btn primary" style="padding:2px 8px;font-size:9px;" data-activate-tier="2">Activate 2nd Tier</button></div>`
-          : player.jobTier === 1
-            ? `<div class="job-tier-status active">✓ 1st Arch Sigma Active</div>`
-            : `<div class="job-tier-status"><span>2nd Arch Sigma Currently Active</span><button type="button" class="pixel-btn" style="padding:2px 8px;font-size:9px;" data-activate-tier="1">Use 1st Tier</button></div>`;
+      const tierSkills = tier === 3 ? CLASS_SKILLS_TIER3[player.className] : tier === 2 ? CLASS_SKILLS_TIER2[player.className] : CLASS_SKILLS[player.className];
+      const tierReq = tier === 3 ? THIRD_JOB_LEVEL : SECOND_JOB_LEVEL;
+      const tierLocked = tier > 1 && player.level < tierReq;
+      const ord = (t: number) => (t === 3 ? '3rd' : t === 2 ? '2nd' : '1st');
+      const tierBanner = tierLocked
+        ? `<div class="job-tier-status locked">🔒 ${ord(tier)} Arch Sigma Skills unlock at <strong>Level ${tierReq}</strong> (Current: LV.${player.level})</div>`
+        : player.jobTier === tier
+          ? `<div class="job-tier-status active">${tier === 1 ? '✓' : '⚡'} ${ord(tier)} Arch Sigma Active${tier > 1 ? ' (Evolved Skills Equipped)' : ''}</div>`
+          : `<div class="job-tier-status"><span>${ord(player.jobTier)} Arch Sigma Currently Active</span><button type="button" class="pixel-btn${tier > player.jobTier ? ' primary' : ''}" style="padding:2px 8px;font-size:9px;" data-activate-tier="${tier}">${tier > player.jobTier ? `Activate ${ord(tier)} Tier` : `Use ${ord(tier)} Tier`}</button></div>`;
 
       const skillRows = tierSkills
         .map((s) => {
           const lv = player.skillLevels[s.slot];
           const dmg = getScaledSkillDamage(s, player);
           const cd = getEffectiveSkillCooldown(s, lv, player.stats.cdr);
-          const reqLv = tier === 2 ? SECOND_JOB_LEVEL : (SKILL_UNLOCK_LEVELS[s.slot] ?? 1);
+          const reqLv = tier === 3 ? THIRD_JOB_LEVEL : tier === 2 ? SECOND_JOB_LEVEL : (SKILL_UNLOCK_LEVELS[s.slot] ?? 1);
           const unlocked = player.level >= reqLv;
           const can1 = unlocked && player.sp >= 1 && lv < 10;
           const can5 = unlocked && player.sp >= 2 && lv < 10;
           const can10 = unlocked && player.sp >= 2 && lv < 10;
-          const linesTag = s.hitLines && s.hitLines > 1 ? ` ×${s.hitLines} hits` : '';
+          const linesTag = s.hitLines && s.hitLines > 1 ? ` ×${s.hitLines} hits` : s.shots && s.shots > 1 ? ` ×${s.shots} shots` : '';
           return `
             <div class="stat-alloc-row ${unlocked ? '' : 'skill-locked-row'}">
               <div>
                 <strong>${s.icon} ${s.name} ${unlocked ? `(Lv.${lv}/10)` : `<span class="skill-unlock-level">[Lv.${reqLv}]</span>`}</strong>
                 <div style="font-size:9px;color:var(--hud-muted);">${dmg.min}-${dmg.max} dmg${linesTag} · ${s.mpCost} MP · ${cd}s CD</div>
+                ${tier === 3 ? `<div style="font-size:9px;color:var(--hud-muted);">${s.description}</div>` : ''}
               </div>
               <div class="stat-btn-group">
                 <button type="button" class="pixel-btn ${can1 ? 'primary' : ''}" data-up-skill="${s.slot}" data-count="1" ${!can1 ? 'disabled' : ''}>+1</button>
@@ -2638,7 +2636,7 @@ export class HudController {
 
     this.charBody.innerHTML = `
       <div class="char-top-bar">
-        <span style="font-size:11px;color:var(--hud-muted);">LV.${player.level} ${player.className} · Active: <strong>${player.jobTier === 2 ? '2nd' : '1st'} Arch Sigma</strong></span>
+        <span style="font-size:11px;color:var(--hud-muted);">LV.${player.level} ${player.className} · Active: <strong>${player.jobTier === 3 ? '3rd' : player.jobTier === 2 ? '2nd' : '1st'} Arch Sigma</strong></span>
         ${jobTabsHtml}
       </div>
       <div class="inv-layout skills-layout">
@@ -2649,7 +2647,7 @@ export class HudController {
         <section class="equip-col sheet-section">
           <h2 class="sheet-heading">Arch Sigma Skills (SP: ${player.sp})</h2>
           ${skillPaneHtml}
-          ${mobilitySkills}
+          ${this.activeJobTab === 1 ? mobilitySkills : ''}
         </section>
       </div>
     `;
@@ -2663,7 +2661,7 @@ export class HudController {
     });
     this.charBody.querySelectorAll('[data-activate-tier]').forEach((b) => {
       b.addEventListener('click', () => {
-        const tier = Number(b.getAttribute('data-activate-tier')) as 1 | 2;
+        const tier = Number(b.getAttribute('data-activate-tier')) as 1 | 2 | 3;
         this.callbacks.onSetJobTier(tier);
         this.lastSkillSig = '';
         this.renderCharacterModal(player);
@@ -2988,9 +2986,9 @@ export class HudController {
         const reqLv = SKILL_UNLOCK_LEVELS[s.slot] ?? 1;
         const dmg = getScaledSkillDamage(s, player);
         const costTxt = s.mpCost > 0 ? `${s.mpCost}MP · ` : '';
-        const linesTxt = s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : '';
+        const linesTxt = s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : s.shots && s.shots > 1 ? `×${s.shots}` : '';
         return `
-          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}">
+          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}">
             <div class="skill-icon" aria-hidden="true">${unlocked && !mountLocked ? s.icon : '🔒'}</div>
             <div class="skill-meta">
               <span class="skill-title">${s.name} ${unlocked ? `Lv.${player.skillLevels[s.slot]}` : `(Lv.${reqLv})`}</span>
@@ -3349,6 +3347,7 @@ export class HudController {
     if (player.defBuffTimer > 0) chips.push({ text: `+5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
     if (player.speedBuffTimer > 0) chips.push({ text: `HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
     if (player.buffTimer > 0) chips.push({ text: `AURA ${Math.ceil(player.buffTimer)}s`, cls: 'buff-chip' });
+    if (player.guardBuffTimer > 0) chips.push({ text: `BASTION ${Math.ceil(player.guardBuffTimer)}s`, cls: 'buff-chip' });
     const nextBuffHtml = chips.map((c) => `<span class="${c.cls}">${c.text}</span>`).join('');
     if (nextBuffHtml !== this.lastBuffHtml) {
       this.lastBuffHtml = nextBuffHtml;

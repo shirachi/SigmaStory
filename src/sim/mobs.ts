@@ -3,7 +3,7 @@ import { inSettlement } from './landmarks';
 import { inBrineglassTown } from './frontierMap';
 import { WEST_PAD, worldBounds, worldX, worldZ } from './worldLayout';
 import { districts } from './silkRoad';
-import { MOB_LOOT_TABLES } from '../data/items';
+import { MOB_LOOT_TABLES, VENOM_BOSS_HP_PER_SEC, VENOM_DURATION, VENOM_HP_PER_SEC, VENOM_SLOW_FACTOR } from '../data/items';
 import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './map';
 import { finishFrontierCast, isFrontierMob, startFrontierCast } from './frontierCombat';
 import { HOT_DOG_PACKS, HOT_DOG_THRONE } from './hotDogKingdom';
@@ -241,6 +241,7 @@ export function resetAllMobsOnPlayerDeath(mobs: MobState[]): void {
     if (!mob.alive) continue;
     mob.hp = mob.maxHp;
     mob.freezeTimer = 0;
+    clearAfflictions(mob);
     mob.hitFlashTimer = 0;
     mob.vx = 0;
     mob.vz = 0;
@@ -530,6 +531,8 @@ export function damageMob(
   isCrit: boolean,
   drops: WorldDrop[],
   events: SimEvent[],
+  /** False for damage that should not stagger or knock the mob back (poison ticks, pushes handled by the caller). */
+  flinch = true,
 ): boolean {
   if (!mob.alive) return false;
   if (mob.isBoss) {
@@ -542,7 +545,7 @@ export function damageMob(
   mob.hitFlashTimer = 0.16;
 
   // Bosses and monsters mid-special/dash have poise; hits can also provoke unpredictable evasive dashes/hops!
-  if (!mob.isBoss && !mob.ownerId && mob.state !== 'special' && mob.state !== 'dash') {
+  if (flinch && !mob.isBoss && !mob.ownerId && mob.state !== 'special' && mob.state !== 'dash') {
     mob.state = 'hurt';
     mob.stateTimer = 0.2;
     const knock = isFlaming ? 5.2 : 3.6;
@@ -591,6 +594,57 @@ export function damageMob(
 
   return killed;
 }
+
+/** Archer venom: refreshes (never stacks) 5 s of poison and the 50% slow. Bosses mid-roar are immune. */
+export function applyVenom(mob: MobState): boolean {
+  if (!mob.alive || (mob.isBoss && (mob.phaseTimer ?? 0) > 0)) return false;
+  mob.poisonTimer = VENOM_DURATION;
+  mob.poisonTick = mob.poisonTick ?? 0;
+  mob.slowTimer = Math.max(mob.slowTimer ?? 0, VENOM_DURATION);
+  return true;
+}
+
+/** One venom tick: 3% max HP, or 0.5% for bosses so a cast can never take more than 2.5% of a boss. */
+export function venomTickDamage(mob: Readonly<MobState>): number {
+  return Math.max(1, Math.round(mob.maxHp * (mob.isBoss ? VENOM_BOSS_HP_PER_SEC : VENOM_HP_PER_SEC)));
+}
+
+/** Clears venom, slow and pending knockback (respawn, death resets). */
+function clearAfflictions(mob: MobState): void {
+  mob.poisonTimer = 0;
+  mob.poisonTick = 0;
+  mob.slowTimer = 0;
+  mob.shoveLeft = 0;
+}
+
+/** The same footing rules as regular mob movement: roam bounds, towns, settlements and solid terrain. */
+export function canMobMoveTo(mob: Readonly<MobState>, map: GameMap, x: number, z: number): boolean {
+  return (
+    x >= mob.roamBounds.minX &&
+    x <= mob.roamBounds.maxX &&
+    z >= mob.roamBounds.minZ &&
+    z <= mob.roamBounds.maxZ &&
+    !inBrineglassTown(x, z) &&
+    !inSettlement(map, x, z) &&
+    (mob.kind === 'xenon_octopus' || !isPositionBlocked(map, x, z, mob.y, mob.radius, AUTO_STEP_HEIGHT))
+  );
+}
+
+/** Starts a terrain-safe push of `distance` metres away along (dirX, dirZ). Bosses and fixed mobs hold their ground. */
+export function shoveMob(mob: MobState, dirX: number, dirZ: number, distance: number): void {
+  if (!mob.alive || mob.isBoss || mob.ownerId) return;
+  const len = Math.hypot(dirX, dirZ);
+  if (len < 1e-4) return;
+  mob.shoveX = dirX / len;
+  mob.shoveZ = dirZ / len;
+  mob.shoveLeft = distance;
+  mob.state = 'hurt';
+  mob.stateTimer = Math.max(mob.stateTimer, 0.28);
+  mob.vx = 0;
+  mob.vz = 0;
+}
+
+const SHOVE_SPEED = 13;
 
 function rollMobDamage(mob: MobState, scale = 1): number {
   const base = mob.minDmg + Math.floor(Math.random() * (mob.maxDmg - mob.minDmg + 1));
@@ -1160,6 +1214,7 @@ export function stepMobs(
         const groundY = Math.max(0, sampleSupportHeight(map, mob.spawnX, mob.spawnZ, mob.radius, 10.5));
         mob.alive = true;
         mob.hp = mob.maxHp;
+        clearAfflictions(mob);
         mob.x = mob.spawnX;
         mob.y = groundY;
         mob.z = mob.spawnZ;
@@ -1197,7 +1252,8 @@ export function stepMobs(
     mob.animTime += dt;
     mob.hitFlashTimer = Math.max(0, mob.hitFlashTimer - dt);
     mob.freezeTimer = Math.max(0, (mob.freezeTimer ?? 0) - dt);
-    const freezeFactor = (mob.freezeTimer ?? 0) > 0 ? 0.25 : 1.0;
+    if (mob.slowTimer) mob.slowTimer = Math.max(0, mob.slowTimer - dt);
+    const freezeFactor = (mob.freezeTimer ?? 0) > 0 ? 0.25 : (mob.slowTimer ?? 0) > 0 ? VENOM_SLOW_FACTOR : 1.0;
     const actDt = dt * freezeFactor;
     // Boss phases speed up cooldowns (rate 1 for regular monsters and the opening phase).
     const cdDt = mob.isBoss ? actDt * bossCooldownRate(mob) : actDt;
@@ -1506,6 +1562,22 @@ export function stepMobs(
           if (Math.abs(mob.vx) > 0.1) mob.facingLeft = mob.vx < 0;
         }
       }
+    }
+
+    // Tidal Surge knockback: slide along the push, stopping at the first tile a mob could not walk onto.
+    if (mob.shoveLeft && mob.shoveLeft > 0) {
+      const stepLen = Math.min(mob.shoveLeft, SHOVE_SPEED * dt);
+      mob.shoveLeft -= stepLen;
+      const sx = mob.x + (mob.shoveX ?? 0) * stepLen;
+      const sz = mob.z + (mob.shoveZ ?? 0) * stepLen;
+      if (canMobMoveTo(mob, map, sx, sz)) {
+        mob.x = sx;
+        mob.z = sz;
+      } else {
+        mob.shoveLeft = 0;
+      }
+      mob.vx = 0;
+      mob.vz = 0;
     }
 
     // Horizontal movement strictly clamped inside mob's zone (slowed to 25% while frozen by Mage Frost Blink!)

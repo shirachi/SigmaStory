@@ -3,7 +3,7 @@ import { authoredX, authoredZ, migrateWorldPosition, WEST_PAD, WORLD_LAYOUT, wor
 import { START_TIME, worldTime } from './worldClock';
 import { buildRoom, insideDoor, outsideDoor, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
-import { ITEM_BY_ID } from '../data/items';
+import { ICE_SPIRIT_ATTACK_INTERVAL, ITEM_BY_ID } from '../data/items';
 import { canTravel, discoverWaystone, HUNTS, huntPay, restoreJournal, SEALS } from './fieldJournal';
 import {
   ALIEN_Z,
@@ -14,7 +14,7 @@ import {
   sampleSupportHeight,
   XENON_GATE_X,
 } from './map';
-import { createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs } from './mobs';
+import { applyVenom, createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
 import {
   acceptQuest,
@@ -27,6 +27,7 @@ import {
   damagePlayer,
   equipInventoryItem,
   grantPlayerXp,
+  maxJobTierForLevel,
   onMobKilledByPlayer,
   recalcPlayerDerivedStats,
   respawnPlayer,
@@ -56,6 +57,7 @@ import {
   ProjectileState,
   SimEvent,
   StatAllocation,
+  SummonState,
   WorldDrop,
   WorldSnapshot,
 } from './types';
@@ -69,6 +71,7 @@ export class GameWorld {
   readonly mobs: MobState[];
   readonly drops: WorldDrop[] = [];
   readonly projectiles: ProjectileState[] = [];
+  readonly summons: SummonState[] = [];
   readonly hazards: HazardTelegraph[] = [];
   private onCloudSave?: (payload: PlayerSavePayload) => void;
 
@@ -117,8 +120,8 @@ export class GameWorld {
     const rawFloor = sampleSupportHeight(this.room ?? this.map, at.x, at.z, this.player.radius, maxReach);
     const floor = rawFloor > -50 ? rawFloor : (at.y ?? 0);
     Object.assign(this.player,at,{y:floor+.05,groundY:floor,vx:0,vy:0,vz:0,grounded:false,
-      travelAttack:null,pendingStrike:null,bufferedSkill:null,attackAnimTimer:0,doubleJumpAnimTimer:0});
-    this.projectiles.length=this.hazards.length=0;
+      travelAttack:null,pendingStrike:null,bufferedSkill:null,skyVolley:null,beamTimer:0,attackAnimTimer:0,doubleJumpAnimTimer:0});
+    this.projectiles.length=this.hazards.length=this.summons.length=0;
   }
 
   private interactWithHouse(events: SimEvent[]): boolean {
@@ -174,8 +177,8 @@ export class GameWorld {
     }
     if (!bestTile) return false;
     this.changeRoom();
-    this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = null;
-    this.player.attackAnimTimer = 0;
+    this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = this.player.skyVolley = null;
+    this.player.attackAnimTimer = this.player.beamTimer = 0;
     this.player.x = bestTile.tx + 0.5;
     this.player.y = bestTile.height + 0.14;
     this.player.z = bestTile.tz + 0.5;
@@ -333,9 +336,12 @@ export class GameWorld {
     p.mountState = 'none';
     p.mountAnimTimer = 0;
     p.leapSlamAttack = null;
+    p.skyVolley = null;
+    p.guardBuffTimer = 0;
+    p.beamTimer = 0;
     p.townTeleportCooldown = 0;
     p.xpToNext = xpForNextLevel(p.level);
-    p.jobTier = p.level >= 15 ? 2 : 1;
+    p.jobTier = maxJobTierForLevel(p.level);
     recalcPlayerDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
@@ -376,6 +382,7 @@ export class GameWorld {
     this.mobs.splice(0, this.mobs.length, ...createInitialMobs(this.map));
     this.drops.length = 0;
     this.projectiles.length = 0;
+    this.summons.length = 0;
     this.hazards.length = 0;
     this.autoSaveTimer = this.accumulator = 0;
     this.pendingEvents = [];
@@ -451,8 +458,8 @@ export class GameWorld {
     const pt = this.map.fastTravelPoints.find((p) => p.id === pointId);
     if (!pt) return false;
     this.changeRoom();
-    this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = null;
-    this.player.attackAnimTimer = 0;
+    this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = this.player.skyVolley = null;
+    this.player.attackAnimTimer = this.player.beamTimer = 0;
     this.player.x = pt.x;
     this.player.y = pt.y + 0.12;
     this.player.z = pt.z;
@@ -479,7 +486,7 @@ export class GameWorld {
     return ok;
   }
 
-  setJobTier(tier: 1 | 2): boolean {
+  setJobTier(tier: 1 | 2 | 3): boolean {
     const ok = setPlayerJobTier(this.player, tier, this.pendingEvents);
     if (ok) this.saveToStorage();
     return ok;
@@ -779,8 +786,10 @@ export class GameWorld {
       if(this.room){
         stepPlayer(this.player,{...tickInput,skillSlotPressed:null},this.room,[],[],[],FIXED_DT,frameEvents);
       } else {
-        stepPlayer(this.player, tickInput, this.map, this.mobs, this.drops, this.projectiles, FIXED_DT, frameEvents);
+        stepPlayer(this.player, tickInput, this.map, this.mobs, this.drops, this.projectiles, FIXED_DT, frameEvents, this.summons);
         stepMobs(this.mobs, this.player, this.map, this.projectiles, this.hazards, FIXED_DT, frameEvents);
+        this.stepAfflictions(FIXED_DT, frameEvents);
+        this.stepSummons(FIXED_DT, frameEvents);
         stepFrontierFloor(this.map, this.player, this.tickCount, this.hazards);
         this.stepWorldLandmarks(FIXED_DT, frameEvents);
         this.stepAlienBorderGuards(FIXED_DT, frameEvents);
@@ -802,6 +811,7 @@ export class GameWorld {
       // Restore ALL alive monsters & bosses to full HP whenever the player dies!
       if (!wasDead && this.player.dead) {
         resetAllMobsOnPlayerDeath(this.mobs);
+        this.summons.length = 0;
       }
 
       // Auto-save every 1 minute (60s)!
@@ -898,6 +908,7 @@ export class GameWorld {
       mobs: this.room?[]:this.mobs,
       drops: this.room?[]:this.drops,
       projectiles: this.projectiles,
+      summons: this.room ? [] : this.summons,
       hazards: this.hazards,
       zone,
       time: worldTime(this.clockSeconds,outdoorZone.id,Boolean(this.room)),
@@ -994,10 +1005,15 @@ export class GameWorld {
             if (Math.hypot(mob.x - p.x, mob.z - p.z) <= mob.radius + p.radius + 0.15) {
               p.hitIds.add(mob.id);
               collided = true;
-              const isFlaming = p.style === 'fireball' || p.style === 'flame_arrow';
+              const isFlaming = p.style === 'fireball' || p.style === 'flame_arrow' || p.style === 'comet_arrow';
               events.push({ type: 'sfx', sound: 'hit' });
               const killed = damageMob(mob, p.damage, dxN, dzN, isFlaming, false, this.drops, events);
               if (killed) onMobKilledByPlayer(this.player, mob, events);
+              else if (p.onHit === 'poison' && applyVenom(mob)) {
+                events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
+              } else if (p.onHit === 'frost') {
+                mob.slowTimer = Math.max(mob.slowTimer ?? 0, 1.0);
+              }
               // Fireball AoE splash!
               if (p.splashRadius > 0) {
                 events.push({ type: 'aoe_burst', x: p.x, y: p.y, z: p.z, radius: p.splashRadius, color: 0xff6d00 });
@@ -1023,7 +1039,7 @@ export class GameWorld {
           }
         }
 
-        if (collided) {
+        if (collided && !this.ricochet(p, events)) {
           this.projectiles.splice(i, 1);
         }
       } else {
@@ -1034,6 +1050,115 @@ export class GameWorld {
           this.projectiles.splice(i, 1);
         }
       }
+    }
+  }
+
+  /** Ricochet Comet Arrow: retarget to the nearest enemy it has not hit yet. False when the arrow is spent. */
+  private ricochet(p: ProjectileState, events: SimEvent[]): boolean {
+    if (!p.bounces || p.bounces <= 0) return false;
+    let best: MobState | null = null;
+    let bestDist = 9;
+    for (const mob of this.mobs) {
+      if (!mob.alive || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > 3) continue;
+      const d = Math.hypot(mob.x - p.x, mob.z - p.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = mob;
+      }
+    }
+    if (!best) return false;
+    const speed = Math.hypot(p.vx, p.vz) || 18;
+    const dx = best.x - p.x;
+    const dz = best.z - p.z;
+    const len = Math.hypot(dx, dz) || 1;
+    p.vx = (dx / len) * speed;
+    p.vz = (dz / len) * speed;
+    p.life = 0;
+    p.maxLife = len / speed + 0.3;
+    p.bounces -= 1;
+    events.push({ type: 'chain_arc', x1: p.x, y1: p.y, z1: p.z, x2: best.x, y2: best.y + 0.65, z2: best.z, color: 0xffd43b });
+    return true;
+  }
+
+  /** Venom ticks: through damageMob (boss roar invulnerability and shells apply) with normal kill credit. */
+  private stepAfflictions(dt: number, events: SimEvent[]): void {
+    for (const mob of this.mobs) {
+      if (!mob.poisonTimer) continue;
+      if (!mob.alive) {
+        mob.poisonTimer = mob.poisonTick = 0;
+        continue;
+      }
+      const step = Math.min(dt, mob.poisonTimer);
+      mob.poisonTimer -= step;
+      mob.poisonTick = (mob.poisonTick ?? 0) + step;
+      if (mob.poisonTick >= 1 - 1e-6) {
+        mob.poisonTick -= 1;
+        events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
+        const killed = damageMob(mob, venomTickDamage(mob), 0, 0, false, false, this.drops, events, false);
+        if (killed) onMobKilledByPlayer(this.player, mob, events);
+      }
+      if (mob.poisonTimer <= 1e-6) mob.poisonTimer = mob.poisonTick = 0;
+    }
+  }
+
+  /** The Mage's ice spirit: hovers beside the hero and hurls frost bolts at the nearest foe in reach. */
+  private stepSummons(dt: number, events: SimEvent[]): void {
+    const p = this.player;
+    for (let i = this.summons.length - 1; i >= 0; i--) {
+      const s = this.summons[i];
+      s.life -= dt;
+      if (s.life <= 0 || p.dead) {
+        events.push({ type: 'affliction_fx', x: s.x, y: s.y, z: s.z, color: 0x9be7ff });
+        this.summons.splice(i, 1);
+        continue;
+      }
+      // Follow at the hero's shoulder with a gentle bob.
+      const t = s.maxLife - s.life;
+      const tx = p.x + Math.cos(t * 1.3) * 0.9;
+      const tz = p.z + Math.sin(t * 1.3) * 0.9;
+      const follow = 1 - Math.exp(-5 * dt);
+      s.x += (tx - s.x) * follow;
+      s.z += (tz - s.z) * follow;
+      s.y += (p.y + 1.45 + Math.sin(t * 3.1) * 0.12 - s.y) * follow;
+      s.attackTimer -= dt;
+      if (s.attackTimer > 0) continue;
+      let target: MobState | null = null;
+      let bestDist = s.reach;
+      for (const mob of this.mobs) {
+        if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - p.y) > 3) continue;
+        const d = Math.hypot(mob.x - s.x, mob.z - s.z);
+        if (d < bestDist) {
+          bestDist = d;
+          target = mob;
+        }
+      }
+      if (!target) {
+        s.attackTimer = 0.2;
+        continue;
+      }
+      s.attackTimer = ICE_SPIRIT_ATTACK_INTERVAL;
+      const dx = target.x - s.x;
+      const dz = target.z - s.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const speed = 14;
+      this.projectiles.push({
+        id: `${s.id}_bolt_${this.tickCount}`,
+        fromPlayer: true,
+        style: 'frost_shard',
+        x: s.x,
+        y: s.y - 0.3,
+        z: s.z,
+        vx: (dx / len) * speed,
+        vz: (dz / len) * speed,
+        damage: s.min + Math.floor(Math.random() * (s.max - s.min + 1)),
+        radius: 0.34,
+        splashRadius: 0,
+        life: 0,
+        maxLife: len / speed + 0.35,
+        hitIds: new Set(),
+        onHit: 'frost',
+      });
+      events.push({ type: 'sfx', sound: 'magic' });
     }
   }
 
