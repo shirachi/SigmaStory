@@ -975,6 +975,25 @@ try {
     }
   }
   console.log('Verified tier 3 pose clips for all slots and that every tier 3 skill deals 2x its tier 2 counterpart (hit lines and shots included).');
+  {
+    // Minimap / world NPC quest markers: "?" (ready) beats "!" (available).
+    const { QUESTS_BY_NPC } = await vite.ssrLoadModule('/src/data/quests.ts');
+    w.resetForClass('Warrior');
+    const q = w.player;
+    q.level = 99;
+    q.quests = [];
+    const npcId = Object.keys(QUESTS_BY_NPC).find(id => QUESTS_BY_NPC[id].filter(d => !d.prereqQuestId).length >= 2);
+    assert(npcId, 'an NPC with two immediately available quests');
+    const [first, second] = QUESTS_BY_NPC[npcId].filter(d => !d.prereqQuestId);
+    assert.equal(player.getNpcQuestMarker(q, npcId), 'available');
+    q.quests.push({ questId: first.id, status: 'active', count: first.requiredCount });
+    assert.equal(player.getQuestStatus(q, first.id), 'ready');
+    assert.equal(player.getQuestStatus(q, second.id), 'available');
+    assert.equal(player.getNpcQuestMarker(q, npcId), 'ready');
+    q.quests[0].status = 'completed';
+    assert.equal(player.getNpcQuestMarker(q, npcId), 'available');
+    console.log('Verified NPC quest markers: available gives !, ready gives ?, ? wins over !.');
+  }
 } finally {
   await vite.close();
 }

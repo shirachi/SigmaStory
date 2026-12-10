@@ -677,7 +677,15 @@ body {
   text-shadow: -1px -1px 0 #10141c, 1px -1px 0 #10141c, -1px 1px 0 #10141c, 1px 1px 0 #10141c;
 }
 
-.mob-name.npc { color: #ffe066; }
+.mob-name.npc {
+  color: #ffe066;
+  font-size: 20px;
+  line-height: 1.1;
+  margin-top: 2px;
+  text-shadow: -2px -2px 0 #10141c, 2px -2px 0 #10141c, -2px 2px 0 #10141c, 2px 2px 0 #10141c;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
 
 .mob-hp-track {
   width: 54px;
