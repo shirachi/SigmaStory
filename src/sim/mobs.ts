@@ -606,7 +606,9 @@ export function applyVenom(mob: MobState): boolean {
 
 /** One venom tick: 3% max HP, or 0.5% for bosses so a cast can never take more than 2.5% of a boss. */
 export function venomTickDamage(mob: Readonly<MobState>): number {
-  return Math.max(1, Math.round(mob.maxHp * (mob.isBoss ? VENOM_BOSS_HP_PER_SEC : VENOM_HP_PER_SEC)));
+  // Bosses round down so five ticks can never exceed the 2.5% cap.
+  if (mob.isBoss) return Math.max(1, Math.floor(mob.maxHp * VENOM_BOSS_HP_PER_SEC));
+  return Math.max(1, Math.round(mob.maxHp * VENOM_HP_PER_SEC));
 }
 
 /** Clears venom, slow and pending knockback (respawn, death resets). */
