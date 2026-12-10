@@ -116,6 +116,8 @@ interface MobVisual {
   mesh: THREE.Mesh;
   material: THREE.MeshBasicMaterial;
   shadow: THREE.Mesh;
+  /** Enraged-boss ground glow; shares one geometry + material across all bosses. */
+  glow?: THREE.Mesh;
 }
 
 function createSlashArcTexture(): THREE.CanvasTexture {
@@ -223,6 +225,10 @@ export class GameRenderer {
   private readonly laserBeams: Array<{ mesh: THREE.Mesh; life: number; maxLife: number }> = [];
   private readonly dummies = new Map<string, DummyVisual>();
   private readonly mobVisuals = new Map<string, MobVisual>();
+  private readonly enrageGlowGeo = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
+  private readonly enrageGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xff4a1a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
   private readonly dropVisuals = new Map<string, DropVisual>();
   private readonly propChunks = new Map<number, THREE.Group>();
   private readonly terrainChunks = new Map<number, THREE.Group>();
@@ -567,6 +573,8 @@ export class GameRenderer {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       camX += (Math.random() - 0.5) * this.shakeIntensity;
       camZ += (Math.random() - 0.5) * this.shakeIntensity;
+      // Let the next shake start fresh instead of inheriting the strongest one ever triggered.
+      if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
     this.cameraController.update(camX, player.y, camZ, dt);
@@ -653,6 +661,15 @@ export class GameRenderer {
         this.spawnRingVfx(ev.x, ev.y + 0.14, ev.z, ev.radius * 0.62, 0xfff3b0);
         this.spawnBurst(ev.x, ev.y + 0.2, ev.z, 24, ev.color);
         break;
+      case 'boss_phase': {
+        // Phase roar: big shake, double shock ring and a capped burst (spawnBurst respects the cap).
+        const color = ev.enraged ? 0xff4a1a : 0xffd166;
+        this.triggerShake(ev.enraged ? 0.62 : 0.42, ev.final ? 1.15 : 0.9);
+        this.spawnRingVfx(ev.x, ev.y + 0.12, ev.z, ev.final ? 7 : 5.5, color);
+        this.spawnRingVfx(ev.x, ev.y + 0.24, ev.z, 3.2, 0xfff3b0);
+        this.spawnBurst(ev.x, ev.y + 1.2, ev.z, 18, color);
+        break;
+      }
       case 'alien_laser':
         this.triggerShake(0.35, 0.22);
         this.spawnAlienLaserBeam(ev.x1, ev.y1, ev.z1, ev.x2, ev.y2, ev.z2);
@@ -1211,6 +1228,8 @@ export class GameRenderer {
 
   private updateMobs(mobs: readonly Readonly<MobState>[], playerX: number, playerZ: number): void {
     const RENDER_RANGE = 24;
+    const pulse = Math.sin(this.elapsedTime * 7);
+    this.enrageGlowMat.opacity = 0.28 + 0.14 * pulse;
     for (const mob of mobs) {
       const inRange =
         mob.alive &&
@@ -1222,6 +1241,7 @@ export class GameRenderer {
         if (existing) {
           existing.mesh.visible = false;
           existing.shadow.visible = false;
+          if (existing.glow) existing.glow.visible = false;
         }
         continue;
       }
@@ -1245,6 +1265,13 @@ export class GameRenderer {
                 ? 0xb8f2ff
               : 0xffffff;
       vis.material.color.setHex(tintHex);
+      const roaring = (mob.phaseTimer ?? 0) > 0;
+      const enraged = mob.isBoss && Boolean(mob.enraged);
+      if (mob.hitFlashTimer <= 0 && (mob.freezeTimer ?? 0) <= 0) {
+        // Phase roar flashes gold; enraged bosses burn a pulsing red-orange (no new materials).
+        if (roaring) vis.material.color.setHex(0xffc46b);
+        else if (enraged) vis.material.color.setRGB(1, 0.5 + 0.12 * pulse, 0.3 + 0.1 * pulse);
+      }
 
       const flip = mob.facingLeft ? -1 : 1;
       let sx = 1;
@@ -1259,8 +1286,29 @@ export class GameRenderer {
         sx = 0.9;
         sy = 1.12;
       }
+      if (roaring) {
+        sx *= 1.14 + 0.05 * Math.sin(this.elapsedTime * 38);
+        sy *= 1.1;
+      } else if (enraged) {
+        const swell = 1 + 0.05 * pulse;
+        sx *= swell;
+        sy *= swell;
+      }
       vis.mesh.position.set(mob.x, mob.y, mob.z);
       vis.mesh.scale.set(flip * sx, sy, 1);
+      if (enraged || vis.glow) {
+        if (!vis.glow) {
+          vis.glow = new THREE.Mesh(this.enrageGlowGeo, this.enrageGlowMat);
+          vis.glow.renderOrder = 1;
+          this.scene.add(vis.glow);
+        }
+        vis.glow.visible = enraged;
+        if (enraged) {
+          const r = (mob.radius + 0.9) * (1 + 0.1 * pulse);
+          vis.glow.position.set(mob.x, mob.groundY + 0.035, mob.z);
+          vis.glow.scale.set(r, 1, r);
+        }
+      }
 
       const airH = Math.max(0, mob.y - mob.groundY);
       const sScale = Math.max(0.45, 1 - airH * 0.25);
