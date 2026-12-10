@@ -427,6 +427,8 @@ export interface InputState {
   useMpPotionPressed: boolean;
   mountPressed?: boolean;
   aimWorld?: { x: number; z: number } | null;
+  /** The live cursor ground point this tick (aimWorld stays latched to the last skill press); null without a cursor. */
+  cursorAim?: { x: number; z: number } | null;
 }
 
 export interface MapTile {

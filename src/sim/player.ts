@@ -1242,6 +1242,29 @@ function pulseInterval(skill: SkillDef): number {
 
 /** Twin Wing Scissor: seconds of follow-through pose after the swords shear shut. */
 export const WING_FOLLOW_THROUGH = 0.24;
+/**
+ * Twin Wing Scissor: while the swords charge, the attack line tracks the live cursor (or, with no cursor, the hero's
+ * facing). lastAttackAngle drives the hero sprite, the orbiting swords and the strike itself, so the shear and its hit
+ * cone both go where the cursor is on the release tick.
+ */
+function steerWingCharge(player: PlayerState, strike: NonNullable<PlayerState['pendingStrike']>, input: InputState): void {
+  if (player.className !== 'Warrior') return;
+  const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
+  if (skill?.kind !== 'wing_scissor') return;
+  const aim = input.cursorAim;
+  if (!aim) {
+    player.lastAttackAngle = player.facingAngle;
+    return;
+  }
+  const dx = aim.x - player.x;
+  const dz = aim.z - player.z;
+  if (Math.hypot(dx, dz) <= 0.05) return;
+  const angle = Math.atan2(dz, dx);
+  player.lastAttackAngle = angle;
+  player.facingAngle = angle;
+  player.facing = vectorToDirection8((dx - dz) * Math.SQRT1_2, (dx + dz) * Math.SQRT1_2, player.facing);
+}
+
 /** The beam stays lit this long after the last held frame, so multi-tick frames never flicker it. */
 const BEAM_GRACE = 0.12;
 
@@ -2259,6 +2282,7 @@ export function stepPlayer(
   player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
   stepSkyVolley(player, map, mobs, drops, dt, events);
   const strike = player.pendingStrike;
+  if (strike && strike.pulse === undefined) steerWingCharge(player, strike, input);
   if (strike && (strike.delay -= dt) <= 0) {
     if (strike.pulse === undefined) {
       player.pendingStrike = null;
