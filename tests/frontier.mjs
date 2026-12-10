@@ -910,6 +910,13 @@ try {
     newbie.journal = { ...newbie.journal, exploredZones: [], reachedAreas: [], fogSeeded: false, waystones: ['training-meadow', 'havenbrook-town'] };
     w.applySavePayload(newbie);
     assert(w.player.journal.reachedAreas.length === 0 && w.player.journal.exploredZones.length <= 1);
+    // Exploration survives the real save path (exportSavePayload -> JSON -> applySavePayload).
+    {
+      const a=new GameWorld(); a.resetForClass('Archer');
+      a.player.journal.exploredZones.push('east-wilds'); a.player.journal.reachedAreas.push('training-meadow');
+      const b=new GameWorld(); b.applySavePayload(JSON.parse(JSON.stringify(a.exportSavePayload())));
+      assert(b.player.journal.exploredZones.includes('east-wilds')&&b.player.journal.reachedAreas.includes('training-meadow')&&b.player.journal.fogSeeded);
+    }
     console.log('Verified fog of war: centres walkable, exploration and reach tracking, legacy seeding and journal round-trip.');
   }
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);

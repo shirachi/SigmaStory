@@ -36,6 +36,10 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/main.ts` | App bootstrap, input loop (including hold-to-auto-cast), API auth/save wiring, F3 debug formatting |
 | `src/sim/types.ts` | All core types (`PlayerState`, `MobState`, `MapProp`, `PropKind`, `SurfaceType`, `NpcDef`, `SimEvent`, `WorldSnapshot`) |
 | `src/sim/map.ts` | Main world builder (authored in the legacy `854`-wide space, then shifted by `padWest()`), terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
+| `src/sim/trainingGrounds.ts` | Post-pass after `padWest`: clears the Training Meadow deck and dirt road of wild props and furnishes the deck (armor stands, weapon racks, dummies) with stable `training-*` ids |
+| `src/sim/zoneProgression.ts` | `ZONE_PROGRESSION`: the one ordered route of areas (world-space centres, level ranges) shared by the map's recommended area and the Path of Sigma |
+| `src/sim/exploration.ts` | World-map fog of war: `trackExploration` (explored zones, reached area centres, recommended-area toast) and one-time `seedFog` for new and pre-fog saves |
+| `src/data/mainQuests.ts`, `src/sim/mainLine.ts`, `src/sim/mainQuestNpcs.ts` | The Path of Sigma main quest line (96 quests, 2× `payFor` XP), its auto-accept/bracket-start logic and visit objectives, and its NPCs (the Quiet Traveller and rival-creed leaders) |
 | `src/sim/frontierMap.ts` | Upper Sky Archipelago outer wings: **Brineglass Reach (Lv.40–50)** & **Dusk Orrery (Lv.50–60)** + ornate observatory bridges |
 | `src/sim/silkRoad.ts` | Southern Silk Road 5-district corridor (**Reed Lantern Ferry → Nine Bells Monastery**), organic biome feathering (`blendBorders`), road furnishings |
 | `src/sim/interiors.ts` | Enterable town buildings (Inn, Apothecary, Blacksmith, Library/Hall) + door anchor positions |
