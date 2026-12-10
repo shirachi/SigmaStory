@@ -1,0 +1,115 @@
+# AGENTS.md — SigmaStory Engineering & Design Guide
+
+> **Read this file before making any edits.** Also read [`LORE.md`](./LORE.md) before writing NPC dialogue, quests, or storyline items.
+
+---
+
+## 1. Mandatory Workflow & Verification Gate
+
+1. **Git Save-Slot Habit**: Treat Git commits like RPG save slots. Before starting a large refactor or switching coding harnesses, ensure the working tree is committed (or remind the user to run `Save Checkpoint.bat`). Never commit `server/database.sqlite*`, `dist/`, or `node_modules/`.
+2. **Always Verify Before Finishing**:
+   - Run `npm run build` (`tsc --noEmit && vite build`) — MUST exit 0 with zero TypeScript errors.
+   - Run `npm test` (`node tests/frontier.mjs`) — verifies items, quests, gear sets, skill animation phases, interiors, bosses, and walkable routes. Note any test expectations that need updating if map coordinates intentionally moved.
+   - Respect strict `tsconfig.json` flags: `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noFallthroughCasesInSwitch: true`.
+3. **Using User F3 Debug Dumps**:
+   - The in-game **F3 Debug Overlay** has a **Copy** button that outputs exact coordinates, tile surface/height, zone ID, hero stats, nearby mobs, window size, and FPS:
+     ```text
+     Pos: x=206.60, y=0.18, z=143.49 | Tile: (206, 143) town_plaza h=0.18
+     Zone: havenbrook-town ("Havenbrook Town") | ... | FPS=141 | Map=512x476
+     ```
+   - Always cross-reference the pasted `(x, z)` and `Zone` directly against `src/sim/map.ts`, `src/sim/frontierMap.ts`, or `src/sim/silkRoad.ts` rather than guessing locations.
+4. **Launching the App**:
+   - Players run the game via `Play SigmaStory.bat` (which runs `node scripts/launcher.mjs --build-only` and launches the desktop window via `SigmaStory.vbs` + Express-free Node 24 HTTP/SQLite server in `server/index.mjs` on port `3001`).
+
+---
+
+## Game Studios skills
+
+Use the relevant Claude Code Game Studios workflow when changing SigmaStory. Choose balance-check for tuning combat, rewards, and progression, UX review for HUD and interaction changes, and smoke-check for gameplay verification. Use the in-game coordinates and test commands in this guide as the project inputs.
+
+Claude Code discovers the installed workflows in `.claude/skills`. Codex and harnesses that read Agent Skills discover the `ccgs-*` entries in `.agents/skills`. Harnesses that only read project instructions can open the original `SKILL.md` files in [`vendor/Claude-Code-Game-Studios/.claude/skills`](./vendor/Claude-Code-Game-Studios/.claude/skills). The [`toolkit notes`](./vendor/GAME-STUDIOS.md) record the pinned revision.
+
+## 2. Architecture Map
+
+| Directory / File | Responsibility |
+| --- | --- |
+| `src/main.ts` | App bootstrap, input loop (including hold-to-auto-cast), API auth/save wiring, F3 debug formatting |
+| `src/sim/types.ts` | All core types (`PlayerState`, `MobState`, `MapProp`, `PropKind`, `SurfaceType`, `NpcDef`, `SimEvent`, `WorldSnapshot`) |
+| `src/sim/map.ts` | Main `512 × 476` world builder, terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
+| `src/sim/frontierMap.ts` | Upper Sky Archipelago outer wings: **Brineglass Reach (Lv.40–50)** & **Dusk Orrery (Lv.50–60)** + ornate observatory bridges |
+| `src/sim/silkRoad.ts` | Southern Silk Road 5-district corridor (**Reed Lantern Ferry → Nine Bells Monastery**), organic biome feathering (`blendBorders`), road furnishings |
+| `src/sim/interiors.ts` | Enterable town buildings (Inn, Apothecary, Blacksmith, Library/Hall) + door anchor positions |
+| `src/sim/world.ts` | Fixed-timestep (`60 Hz`) simulation loop, doors/signs/chests/healing shrines/bounce shrooms/campfires, alien border guard lasers, projectiles, hazards, drops, save/load |
+| `src/sim/player.ts` | Movement, swimming (water & lava DoT + post-lava burn), debuff ticking (`burn`/`chill`/`poison`/`shock`), Level 1–100 progression, Arch Sigma skills, Double Jump (Lv.10+), death/respawn |
+| `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
+| `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`) |
+| `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st & 2nd Tier Arch Sigma skill tables |
+| `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
+| `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |
+| `src/render/camera.ts` | 45° isometric camera (`CAMERA_YAW`), smooth follow, movement-skill anti-dizzy lock |
+| `src/assets/` | Procedural pixel-art sprite sheets (`playerSprites.ts`, `mobSprites.ts`, `tileTextures.ts`, `heroAnimation.ts`, `courtyardArt.ts`) |
+| `src/ui/hud.ts` & `src/style.css` | Bottom flat Hero HUD, Skills dock, Debuff icon dock + hover tooltips, `[I]` split Equipment/Bag UI with hover Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), Settings + Apply bar, Admin Console |
+| `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
+| `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
+| `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
+
+---
+
+## 3. World Layout (`512 × 476`)
+
+- **Floating Sky Archipelago (`z = 0..84`, `y ≈ 7.65–8.05`)**:
+  - West: **Brineglass Reach** (`Lv.40–50`)
+  - Center: **Aethermoor Ruins** (`Lv.14–18`, abandoned 100-year sky town) & **Storm Sanctuary** (`Lv.18–22`, Stratus Colossus)
+  - East: **Dusk Orrery** (`Lv.50–60`, connected by ornate star-inlay bridges & crystal lamps)
+  - Connected from top-right of Havenbrook via the twisting double-length sky staircase (`z = 77..114`, `x ≈ 252..274`).
+- **Northern Mainland Band (`z = 112..204`)**:
+  - West: **Glacier Ridge** (`Lv.7–11`)
+  - Center: **Havenbrook Town** (Safe Town Hub, `x ≈ 160..280`)
+  - East: **Obsidian Cinderlands** (`Lv.11–15`) & **Caldera of Ignis** (`Lv.14–18`, Ignis Rex)
+- **Central Mainland Band (`z = 204..288`)**:
+  - West: **Frostpeak Mountains** (`Lv.5–10`)
+  - Center: **Training Meadow** (`Lv.1–3`, kept compact & densely decorated around spawn!)
+  - East: **East Wilds** (`Lv.1–5`) & **Whispering Woods** (`Lv.6–10`)
+- **Southern Silk Road (`z = 290..374`)**:
+  - West → East: **Reed Lantern Ferry** (`Lv.16–20`), **Kingfisher Bamboo Grove** (`Lv.20–25`), **Cloudstep Tea Terraces** (`Lv.25–30`), **Vermilion Kilns** (`Lv.30–35`, Pilgrim Ezra's 3-quest Xenon Gate line), **Nine Bells Monastery** (`Lv.35–40`).
+- **Alien Containment Wall (`z = ALIEN_Z = 384`) & Xenon Expanse (`z = 384..476`, `Lv.70–85+`)**:
+  - Wall-top Alien Guards warn players ~10 player sizes away (`"Back up, you are not sigma enough to enter"`) and fire knockback plasma lasers (25% Max HP + Shock debuff) unless the player has unlocked the **Xenon Rift Gate** via `q_xenon_gate_3`.
+
+---
+
+## 4. FPS & Performance Rules (Target: 140–165 FPS)
+
+1. **Chunk Everything Static**: Never add hundreds of unculled individual meshes to the scene root. Static props belong in `this.propChunks` (`32×32`) and static terrain belongs in `this.terrainChunks` (`32×32`).
+2. **Share Materials & Geometries**: Inside `buildProps`, reuse shared `MeshLambertMaterial` / `MeshBasicMaterial` and shared geometries across props. Do not instantiate new materials per loop iteration.
+3. **Batch Repeated Detail Meshes**: `courtyardArt` geometries are merged into 1 single draw call per `32×32` chunk via `mergeGeometries`.
+4. **Cap Dynamic Particles**: Keep `this.particles.length` strictly capped (`<= 74` for ambient particles, `<= 90` for combat bursts). Avoid per-frame heap allocations in hot render loops.
+5. **Avoid HUD DOM Thrashing**: In `src/ui/hud.ts`, always diff strings (`setTxt`, signature caching like `lastDebuffSig`) before touching `.textContent` or `.innerHTML`, and range-cull floating mob/NPC nameplates (`<= 34–38` tiles).
+6. **Pixel Filter Resolution**: Keep `renderer.setPixelRatio(1)` and scale the internal canvas buffer via `pixelScale` (`1x / 2x / 3x`) rather than expensive fullscreen post-processing shaders.
+
+---
+
+## 5. Art, Visual & World-Design Rules
+
+- **32-Bit Pixel Art Identity**: Nearest-neighbor (`THREE.NearestFilter`) pixel textures, chunky low-poly silhouettes, and crisp black outlines (`addBlackOutline`) on 3D world objects.
+- **No Straight Biome Cutoffs**: Always blend adjacent biome borders using multi-frequency sine/cosine curves + deterministic tile jitter (see `blendBorders` in `src/sim/silkRoad.ts`).
+- **Climbable World**: Boulders (`boulder_large`), rock spires (`rock_spire`), rocks, pillars, broken fountains, stalls, food stands, flower carts, hay bales, statues, and chests should stay `standable: true` with climbable heights so players never get trapped and can scale landmarks.
+- **Living RPG World**: Every town and hunting zone should feature interactive landmarks (Healing Shrines, Hidden Treasure Chests, Bounce Shrooms, Campfires, Notice Boards, Animals, Windmills, Biome Particles, Butterflies in lush areas).
+- **Interactive Town Pets**: Dogs say `"Bark! Bark!"` normally with a rare (~12%) chance of deadpan human dialogue before snapping back to barking.
+
+---
+
+## 6. Gameplay & Naming Invariants
+
+- **Class-Exclusive Equipment**: All armor/weapons/accessories (except rare universal storyline relics) MUST define `classReq: 'Warrior' | 'Mage' | 'Archer'` and enforce class-only equipping.
+- **Rare Equipment Drops**: Keep equipment drops rare (~5%) so collecting gear feels rewarding.
+- **Sigma Naming Rule**: Do NOT put `"Sigma"` in generic items or skill names. Only these uses are allowed:
+  1. The rare item **`Sigma Trace`** (`sigma_trace`),
+  2. The **`Arch Sigma Skills`** tab/category title,
+  3. Subtle storyline lore referencing **Traces of Sigma** and the **Master Sigma** (see [`LORE.md`](./LORE.md)).
+- **Progression Milestones**:
+  - Skill slots unlock at **Lv.1 / Lv.4 / Lv.7 / Lv.10** (Slot 4 Ultimate: 15s cooldown, multi-hit, large VFX).
+  - **Double Jump** unlocks at **Lv.10** (single jump only before Lv.10).
+  - **2nd Arch Sigma Job Tier** unlocks at **Lv.15** (evolved, flashier versions of 1st-tier skills).
+- **Swimming & Hazards**: Water allows smooth walking/swimming (never teleports to spawn!). Lava deals 4% Max HP/s while submerged and applies a 3s post-exit Burn debuff (`0.1%–1%` Max HP/s + fire particles).
+- **Debuffs UI**: Active debuffs display as 1 symbol icon each directly above the skills bar with a hover tooltip showing description and remaining time.
+- **Lore Canon**: See [`LORE.md`](./LORE.md) — **Jesus is the true Master Sigma** (on the heroes' side, source of all Traces of Sigma). Keep early-game references subtle and tasteful.

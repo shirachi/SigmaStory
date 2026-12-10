@@ -1,0 +1,1699 @@
+import {
+  CLASS_SKILLS,
+  computeSocialRank,
+  getActiveClassSkills,
+  ITEM_BY_ID,
+  SECOND_JOB_LEVEL,
+  SKILL_UNLOCK_LEVELS,
+} from '../data/items';
+import { QUEST_BY_ID, QUESTS_BY_NPC } from '../data/quests';
+import { equippedSets } from '../data/frontierGear';
+import { getTileAt, getTrainingDummies, getZoneInfoAt, isPositionBlocked, resolveEntityPosition, sampleSupportHeight } from './map';
+import { recordFieldKill, resetUnhurtHunt, restoreJournal } from './fieldJournal';
+import { damageMob } from './mobs';
+import { inBrineglassTown } from './frontierMap';
+import { AP_PER_LEVEL, HP_PER_LEVEL, MAX_LEVEL, MAX_SKILL_LEVEL, MP_PER_LEVEL, SP_PER_LEVEL, levelBudget, startingStats, xpForNextLevel } from './progression';
+export { xpForNextLevel } from './progression';
+import {
+  CharacterAppearance,
+  DEFAULT_APPEARANCE,
+  direction8ToAngle,
+  EquipSlot,
+  GameMap,
+  InputState,
+  ItemStats,
+  MobKind,
+  MobState,
+  PlayerClass,
+  PlayerState,
+  ProjectileState,
+  QuestDef,
+  QuestProgress,
+  SimEvent,
+  SkillDef,
+  StatAllocation,
+  vectorToDirection8,
+  WorldDrop,
+} from './types';
+
+const BASE_MOVE_SPEED = 5.4;
+const GROUND_ACCEL = 52;
+const GROUND_DECEL = 58;
+const AIR_ACCEL = 34;
+const AIR_DECEL = 10;
+const GRAVITY = 26.5;
+const JUMP_VELOCITY = 9.4;
+const DOUBLE_JUMP_VY = 7.9;
+const DOUBLE_JUMP_BOOST = 4.9;
+const COYOTE_TIME = 0.095;
+const JUMP_BUFFER_TIME = 0.115;
+export const AUTO_STEP_HEIGHT = 0.34;
+
+const MAX_WEAPON_STARS = 7;
+export const DOUBLE_JUMP_LEVEL = 10;
+export const SNAIL_MOUNT_LEVEL = 10;
+const RESPAWN_DELAY_MS = 5_000;
+export const SNAIL_MOUNT_ANIM_TIME = 0.85;
+export const SNAIL_DISMOUNT_ANIM_TIME = 0.55;
+export const TOWN_TELEPORT_COOLDOWN_SEC = 180;
+
+let projCounter = 0;
+
+
+export function getCdrPercent(cdrStat: number): number {
+  return Math.min(40, Math.max(0, Math.round(cdrStat * 2.5)));
+}
+
+function isRangedBasicSkill(skill: SkillDef): boolean {
+  return skill.slot === 0 && (skill.classId === 'Mage' || skill.classId === 'Archer');
+}
+
+export function getEffectiveSkillCooldown(skill: SkillDef, skillLevel: number, cdrStat = 0): number {
+  const skillRed = Math.min(0.25, (skillLevel - 1) * 0.025);
+  const statRed = Math.min(0.4, Math.max(0, cdrStat * 0.025));
+  const totalRed = Math.min(0.55, skillRed + statRed);
+  const reduced = Math.max(0.18, Number((skill.cooldown * (1 - totalRed)).toFixed(2)));
+  return isRangedBasicSkill(skill) ? Number((reduced + 0.45).toFixed(2)) : reduced;
+}
+
+/**
+ * Balanced MapleStory-style damage scaling across Levels 1-100:
+ * Combines Level, Primary AP stat (STR/INT/DEX), LUK crit, Weapon ★ Stars,
+ * Equipment ATK, Active Buffs, Social Rank Aura, and Skill Mastery Level (1-10)!
+ */
+export function getMaxJumpsForLevel(level: number): number {
+  return level >= DOUBLE_JUMP_LEVEL ? 2 : 1;
+}
+
+export function isSkillUnlocked(player: Readonly<PlayerState>, slot: number): boolean {
+  const req = SKILL_UNLOCK_LEVELS[slot] ?? 1;
+  return player.level >= req;
+}
+
+export function setPlayerJobTier(player: PlayerState, tier: 1 | 2, events: SimEvent[]): boolean {
+  if (tier === 2 && player.level < SECOND_JOB_LEVEL) {
+    events.push({ type: 'toast', text: `2nd Arch Sigma Skills unlock at Level ${SECOND_JOB_LEVEL}!`, tone: 'warn' });
+    return false;
+  }
+  player.jobTier = tier;
+  events.push({ type: 'sfx', sound: 'equip' });
+  events.push({ type: 'toast', text: `Switched to ${tier === 2 ? '2nd' : '1st'} Arch Sigma Skills!`, tone: 'epic' });
+  return true;
+}
+
+export function getScaledSkillDamage(
+  skill: SkillDef,
+  player: Readonly<PlayerState>,
+): { min: number; max: number } {
+  const lvBonus = Math.max(0, player.level - 1);
+  const skillLv = player.skillLevels[skill.slot] ?? 1;
+  let skillMult = 1 + (skillLv - 1) * 0.12;
+  if (player.activeGearSet === 'parallax' && player.mp >= player.maxMp * 0.75) skillMult *= 1.14;
+  if (player.activeGearSet === 'nightjar' && !player.grounded) skillMult *= 1.2;
+  const levelScale = 1 + lvBonus * 0.16;
+
+  const primaryStat =
+    player.className === 'Warrior'
+      ? player.stats.str
+      : player.className === 'Mage'
+        ? player.stats.int
+        : player.stats.dex;
+  const statAtk = Math.floor(primaryStat * 0.45);
+  const warCryAtk = player.buffTimer > 0 ? 4 : 0;
+  const pillAtk = player.atkBuffTimer > 0 ? 6 : 0;
+  const starAtk = player.weaponStars * 3;
+
+  const totalAtk = player.bonusAtk + statAtk + warCryAtk + pillAtk + starAtk;
+  const atkWeight = skill.slot === 0 ? 0.65 : 1.15;
+  const atkAdd = Math.round(totalAtk * atkWeight);
+  // Global 1/3 damage reduction across all characters (× 2/3)
+  const damageScale = 2 / 3;
+
+  return {
+    min: Math.max(1, Math.round((skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * damageScale)),
+    max: Math.max(1, Math.round((skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * damageScale)),
+  };
+}
+
+export function recalcPlayerDerivedStats(player: PlayerState): void {
+  let atk = 0;
+  let def = 0;
+  let extraHp = player.stats.str * 2;
+  let extraMp = player.stats.int * 2;
+  let crit = (player.className === 'Archer' ? 0.1 : 0.05) + player.stats.luk * 0.008 + player.stats.dex * 0.003;
+  let speed = player.stats.dex * 0.02 + (player.speedBuffTimer > 0 ? 1.3 : 0);
+
+  const rank = computeSocialRank(player.level, player.bossKills);
+  player.socialRank = rank.name;
+  atk += rank.bonusAtk;
+
+  const slots: EquipSlot[] = ['weapon', 'helmet', 'armor', 'boots', 'accessory'];
+  for (const s of slots) {
+    const id = player.equipped[s];
+    if (!id) continue;
+    const item = ITEM_BY_ID[id];
+    if (!item?.stats) continue;
+    atk += item.stats.atk ?? 0;
+    def += item.stats.def ?? 0;
+    extraHp += item.stats.maxHp ?? 0;
+    extraMp += item.stats.maxMp ?? 0;
+    crit += item.stats.critChance ?? 0;
+    speed += item.stats.moveSpeed ?? 0;
+  }
+
+  player.activeGearSet = undefined;
+  for (const [set, count] of equippedSets(player.equipped)) {
+    if (count < 2) continue;
+    atk += set.twoPiece.atk ?? 0;
+    def += set.twoPiece.def ?? 0;
+    extraHp += set.twoPiece.maxHp ?? 0;
+    extraMp += set.twoPiece.maxMp ?? 0;
+    crit += set.twoPiece.critChance ?? 0;
+    speed += set.twoPiece.moveSpeed ?? 0;
+    if (count >= 4) player.activeGearSet = set.id;
+  }
+  player.bonusAtk = atk;
+  player.bonusDef = def + Math.floor(player.stats.str * 0.25);
+  player.critChance = Math.min(0.75, crit);
+  player.moveSpeedBonus = speed;
+  player.maxHp = player.baseMaxHp + extraHp;
+  player.maxMp = player.baseMaxMp + extraMp;
+  player.hp = Math.min(player.hp, player.maxHp);
+  player.mp = Math.min(player.mp, player.maxMp);
+  player.maxJumps = player.mountState === 'riding' ? 3 : getMaxJumpsForLevel(player.level);
+  player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
+  if (player.level < SECOND_JOB_LEVEL) player.jobTier = 1;
+}
+
+export function isMountCombatLocked(player: Readonly<PlayerState>): boolean {
+  return player.mountState === 'summoning' || player.mountState === 'riding';
+}
+
+export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void {
+  if (player.dead) return;
+  if (player.level < SNAIL_MOUNT_LEVEL) {
+    events.push({ type: 'toast', text: `Giant Snail Mount unlocks at Level ${SNAIL_MOUNT_LEVEL}.`, tone: 'warn' });
+    return;
+  }
+  if (player.mountState === 'summoning' || player.mountState === 'dismissing') return;
+  if (player.mountState === 'none') {
+    player.mountState = 'summoning';
+    player.mountAnimTimer = SNAIL_MOUNT_ANIM_TIME;
+    player.pendingStrike = player.bufferedSkill = player.travelAttack = player.leapSlamAttack = null;
+    player.attackAnimTimer = 0;
+    events.push({ type: 'sfx', sound: 'mount_whistle' });
+    events.push({ type: 'mount_changed', state: 'summoning' });
+    events.push({ type: 'toast', text: '🐌 Summoning Giant Snail Mount!', tone: 'info' });
+  } else {
+    player.mountState = 'dismissing';
+    player.mountAnimTimer = SNAIL_DISMOUNT_ANIM_TIME;
+    player.maxJumps = getMaxJumpsForLevel(player.level);
+    player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
+    player.vy = Math.max(player.vy, 6.4);
+    player.grounded = false;
+    events.push({ type: 'sfx', sound: 'jump' });
+    events.push({ type: 'mount_changed', state: 'dismissing' });
+    events.push({ type: 'toast', text: '🐌 Hopped off Giant Snail Mount!', tone: 'info' });
+  }
+}
+
+export function allocateStatPoint(
+  player: PlayerState,
+  stat: keyof StatAllocation,
+  events: SimEvent[],
+  count = 1,
+): boolean {
+  const spend = Math.min(Math.max(1, Math.floor(count)), player.ap);
+  if (spend <= 0) return false;
+  player.ap -= spend;
+  player.stats[stat] += spend;
+  recalcPlayerDerivedStats(player);
+  events.push({ type: 'sfx', sound: 'ui_click' });
+  return true;
+}
+
+export function upgradeSkillLevel(
+  player: PlayerState,
+  slot: 0 | 1 | 2 | 3,
+  events: SimEvent[],
+  count = 1,
+): boolean {
+  const room = MAX_SKILL_LEVEL - player.skillLevels[slot];
+  const spend = Math.min(Math.max(1, Math.floor(count)), player.sp, room);
+  if (spend <= 0) return false;
+  player.sp -= spend;
+  player.skillLevels[slot] += spend;
+  const skills = getActiveClassSkills(player.className, player.jobTier);
+  const skill = skills[slot];
+  events.push({ type: 'sfx', sound: 'equip' });
+  events.push({ type: 'toast', text: `${skill.name} upgraded to Lv.${player.skillLevels[slot]}!`, tone: 'epic' });
+  return true;
+}
+
+export function addItemToInventory(player: PlayerState, itemId: string, qty = 1): void {
+  const existing = player.inventory.find((e) => e.itemId === itemId);
+  if (existing) existing.qty += qty;
+  else player.inventory.push({ itemId, qty });
+}
+
+export function removeItemFromInventory(player: PlayerState, itemId: string, qty = 1): boolean {
+  const idx = player.inventory.findIndex((e) => e.itemId === itemId);
+  if (idx < 0 || player.inventory[idx].qty < qty) return false;
+  player.inventory[idx].qty -= qty;
+  if (player.inventory[idx].qty <= 0) {
+    player.inventory.splice(idx, 1);
+  }
+  return true;
+}
+
+export function isItemEquipped(player: Readonly<PlayerState>, itemId: string): boolean {
+  return (
+    player.equipped.weapon === itemId ||
+    player.equipped.helmet === itemId ||
+    player.equipped.armor === itemId ||
+    player.equipped.boots === itemId ||
+    player.equipped.accessory === itemId
+  );
+}
+
+export function equipInventoryItem(player: PlayerState, itemId: string, events: SimEvent[]): boolean {
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.category !== 'equipment' || !item.slot) return false;
+  if (item.classReq && item.classReq !== player.className) {
+    events.push({ type: 'toast', text: `${item.name} is exclusive to ${item.classReq}!`, tone: 'warn' });
+    return false;
+  }
+  if (player.level < item.levelReq) {
+    events.push({ type: 'toast', text: `Requires Lv.${item.levelReq} to equip ${item.name}`, tone: 'warn' });
+    return false;
+  }
+  if (player.equipped[item.slot] === itemId) {
+    return unequipSlot(player, item.slot, events);
+  }
+  if (!player.inventory.some((e) => e.itemId === itemId)) return false;
+
+  // Keep equipped item in inventory list so the Equipment tab shows the `*` equipped badge cleanly!
+  player.equipped[item.slot] = itemId;
+  if (item.slot === 'weapon') {
+    player.weaponStars = Math.min(player.weaponStars, MAX_WEAPON_STARS);
+  }
+  recalcPlayerDerivedStats(player);
+  events.push({ type: 'sfx', sound: 'equip' });
+  events.push({ type: 'toast', text: `Equipped ${item.name}`, tone: 'info' });
+  return true;
+}
+
+export function unequipSlot(player: PlayerState, slot: EquipSlot, events: SimEvent[]): boolean {
+  const prev = player.equipped[slot];
+  if (!prev) return false;
+  player.equipped[slot] = null;
+  recalcPlayerDerivedStats(player);
+  events.push({ type: 'sfx', sound: 'equip' });
+  return true;
+}
+
+export function useConsumableItem(
+  player: PlayerState,
+  itemId: string,
+  map: GameMap,
+  events: SimEvent[],
+): boolean {
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.category !== 'consumable' || !item.stats) return false;
+  if (player.level < item.levelReq) {
+    events.push({ type: 'toast', text: `Requires Lv.${item.levelReq} to use ${item.name}`, tone: 'warn' });
+    return false;
+  }
+  const st = item.stats;
+  if (st.cooldownRelief) {
+    const { slot, seconds } = st.cooldownRelief;
+    if (player.skillCooldowns[slot] <= 0) {
+      events.push({ type: 'toast', text: `${CLASS_SKILLS[player.className][slot].name} is already ready.`, tone: 'info' });
+      return false;
+    }
+    if (!removeItemFromInventory(player, itemId)) return false;
+    player.skillCooldowns[slot] = Math.max(0, player.skillCooldowns[slot] - seconds);
+    events.push({ type: 'sfx', sound: 'potion' }, { type: 'toast', text: `Used ${item.name}`, tone: 'info' });
+    return true;
+  }
+
+  // Town Return Scroll
+  if (st.teleportTown) {
+    if (!removeItemFromInventory(player, itemId, 1)) return false;
+    player.travelAttack = player.pendingStrike = player.bufferedSkill = null;
+    player.attackAnimTimer = 0;
+    player.x = map.townSpawn.x;
+    player.y = map.townSpawn.y + 0.1;
+    player.z = map.townSpawn.z;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    events.push({ type: 'sfx', sound: 'magic' });
+    events.push({ type: 'toast', text: 'Returned to Havenbrook Town!', tone: 'info' });
+    return true;
+  }
+
+  // MapleStory-style Weapon Enhancement Scroll!
+  if (st.scrollChance !== undefined) {
+    if (!player.equipped.weapon) {
+      events.push({ type: 'toast', text: 'Equip a weapon first before scrolling!', tone: 'warn' });
+      return false;
+    }
+    if (player.weaponStars >= MAX_WEAPON_STARS) {
+      events.push({ type: 'toast', text: `Weapon is already max ★+${MAX_WEAPON_STARS}!`, tone: 'warn' });
+      return false;
+    }
+    if (!removeItemFromInventory(player, itemId, 1)) return false;
+    if (Math.random() < st.scrollChance) {
+      player.weaponStars += 1;
+      events.push({ type: 'sfx', sound: 'level_up' });
+      events.push({ type: 'toast', text: `Scroll Succeeded! Weapon is now ★+${player.weaponStars}!`, tone: 'epic' });
+    } else {
+      events.push({ type: 'sfx', sound: 'player_hit' });
+      events.push({ type: 'toast', text: 'Scroll fizzled in a puff of smoke... weapon safe!', tone: 'warn' });
+    }
+    return true;
+  }
+
+  // Buff Pills & 2x EXP Coupon
+  if (st.buffDuration) {
+    if (!removeItemFromInventory(player, itemId, 1)) return false;
+    if (st.buffAtk) player.atkBuffTimer = Math.max(player.atkBuffTimer, st.buffDuration);
+    if (st.buffDef) player.defBuffTimer = Math.max(player.defBuffTimer, st.buffDuration);
+    if (st.buffSpeed) player.speedBuffTimer = Math.max(player.speedBuffTimer, st.buffDuration);
+    if (st.buffExpMult) player.expBuffTimer = Math.max(player.expBuffTimer, st.buffDuration);
+    recalcPlayerDerivedStats(player);
+    events.push({ type: 'sfx', sound: 'potion' });
+    events.push({ type: 'toast', text: `Activated ${item.name}!`, tone: 'epic' });
+    return true;
+  }
+
+  // HP/MP Healing Potions & Snacks
+  const hp = potionHealing(st, player.maxHp, 'hp');
+  const mp = potionHealing(st, player.maxMp, 'mp');
+  const needHp = hp > 0 && player.hp < player.maxHp;
+  const needMp = mp > 0 && player.mp < player.maxMp;
+  if (!needHp && !needMp) {
+    events.push({ type: 'toast', text: 'HP & MP are already full!', tone: 'info' });
+    return false;
+  }
+  if (!removeItemFromInventory(player, itemId, 1)) return false;
+  player.hp = Math.min(player.maxHp, player.hp + hp);
+  player.mp = Math.min(player.maxMp, player.mp + mp);
+  events.push({ type: 'sfx', sound: 'potion' });
+  events.push({ type: 'toast', text: `Used ${item.name}`, tone: 'info' });
+  return true;
+}
+
+function potionHealing(stats: ItemStats, maximum: number, resource: 'hp' | 'mp'): number {
+  if (resource === 'hp') return (stats.healHp ?? 0) + Math.round((stats.healHpFraction ?? 0) * maximum);
+  return (stats.healMp ?? 0) + Math.round((stats.healMpFraction ?? 0) * maximum);
+}
+
+function quickPotion(player: PlayerState, map: GameMap, resource: 'hp' | 'mp', events: SimEvent[]): void {
+  const maximum = resource === 'hp' ? player.maxHp : player.maxMp;
+  const missing = maximum - player[resource];
+  if (missing <= 0) return;
+  let bestId: string | undefined;
+  let bestHeal = 0;
+  let bestPrice = Infinity;
+  for (const entry of player.inventory) {
+    const item = ITEM_BY_ID[entry.itemId];
+    if (item?.category !== 'consumable' || !item.stats || item.levelReq > player.level) continue;
+    const heal = potionHealing(item.stats, maximum, resource);
+    if (heal <= 0) continue;
+    const improves = bestHeal < missing ? heal > bestHeal : heal >= missing && heal < bestHeal;
+    if (improves || (heal === bestHeal && item.price < bestPrice)) {
+      bestId = item.id;
+      bestHeal = heal;
+      bestPrice = item.price;
+    }
+  }
+  if (bestId) useConsumableItem(player, bestId, map, events);
+  else events.push({ type: 'toast', text: `No usable ${resource.toUpperCase()} potions in your bag.`, tone: 'warn' });
+}
+
+export function buyShopItem(player: PlayerState, itemId: string, events: SimEvent[]): boolean {
+  const item = ITEM_BY_ID[itemId];
+  if (!item) return false;
+  if (player.gold < item.price) {
+    events.push({ type: 'toast', text: `Need ${item.price}G (have ${player.gold}G)`, tone: 'warn' });
+    return false;
+  }
+  player.gold -= item.price;
+  addItemToInventory(player, itemId, 1);
+  events.push({ type: 'sfx', sound: 'coin' });
+  events.push({ type: 'toast', text: `Bought ${item.name} (-${item.price}G)`, tone: 'loot' });
+  return true;
+}
+
+export function sellInventoryItem(player: PlayerState, itemId: string, events: SimEvent[]): boolean {
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.category === 'quest') return false;
+  if (isItemEquipped(player, itemId)) {
+    const entry = player.inventory.find((e) => e.itemId === itemId);
+    if (!entry || entry.qty <= 1) {
+      events.push({ type: 'toast', text: 'Unequip item before selling!', tone: 'warn' });
+      return false;
+    }
+  }
+  if (!removeItemFromInventory(player, itemId, 1)) return false;
+  player.gold += item.sellValue;
+  events.push({ type: 'sfx', sound: 'coin' });
+  events.push({ type: 'toast', text: `Sold ${item.name} (+${item.sellValue}G)`, tone: 'info' });
+  return true;
+}
+
+// ============================================================================
+// MAPLESTORY QUEST SYSTEM HELPERS
+// ============================================================================
+export function getQuestCount(player: Readonly<PlayerState>, def: QuestDef, progress?: QuestProgress): number {
+  if (progress?.status === 'completed') return def.requiredCount;
+  if (def.objectiveType === 'equip_level') return Math.min(player.level, def.requiredCount);
+  if (def.deliveryItemId) {
+    const held = player.inventory.find(entry => entry.itemId === def.deliveryItemId)?.qty ?? 0;
+    return Math.min(held, def.requiredCount);
+  }
+  return progress?.count ?? 0;
+}
+
+export function getQuestRewards(def: QuestDef, className: PlayerClass) {
+  const classItem = def.rewardByClass?.[className];
+  return classItem ? [...(def.rewardItems ?? []), { itemId: classItem, qty: 1 }] : def.rewardItems ?? [];
+}
+
+export function getQuestStatus(player: Readonly<PlayerState>, questId: string): 'available' | 'active' | 'ready' | 'completed' | 'locked' {
+  const def = QUEST_BY_ID[questId];
+  if (!def) return 'locked';
+  const prog = player.quests.find((q) => q.questId === questId);
+  if (prog) {
+    if (prog.status === 'completed') return 'completed';
+    return getQuestCount(player, def, prog) >= def.requiredCount ? 'ready' : 'active';
+  }
+  if (player.level < def.minLevel) return 'locked';
+  if (def.prereqQuestId) {
+    const pre = player.quests.find((q) => q.questId === def.prereqQuestId);
+    if (!pre || pre.status !== 'completed') return 'locked';
+  }
+  return 'available';
+}
+
+export function getNpcQuestMarker(player: Readonly<PlayerState>, npcId: string): 'ready' | 'available' | 'active' | null {
+  let hasAvail = false;
+  let hasActive = false;
+  for (const q of QUESTS_BY_NPC[npcId] ?? []) {
+    const st = getQuestStatus(player, q.id);
+    if (st === 'ready') return 'ready';
+    if (st === 'available') hasAvail = true;
+    if (st === 'active') hasActive = true;
+  }
+  return hasAvail ? 'available' : hasActive ? 'active' : null;
+}
+
+export function acceptQuest(player: PlayerState, questId: string, events: SimEvent[]): boolean {
+  if (getQuestStatus(player, questId) !== 'available') return false;
+  const def = QUEST_BY_ID[questId];
+  player.quests.push({
+    questId,
+    status: 'active',
+    count: def.objectiveType === 'talk' ? 1 : 0,
+  });
+  events.push({ type: 'sfx', sound: 'npc_talk' });
+  events.push({ type: 'toast', text: `Quest Accepted: ${def.title}`, tone: 'info' });
+  return true;
+}
+
+export function completeQuest(player: PlayerState, questId: string, events: SimEvent[]): boolean {
+  if (getQuestStatus(player, questId) !== 'ready') return false;
+  const def = QUEST_BY_ID[questId];
+  const prog = player.quests.find((q) => q.questId === questId);
+  if (!prog) return false;
+  if (def.deliveryItemId && !removeItemFromInventory(player, def.deliveryItemId, def.requiredCount)) return false;
+
+  prog.count = def.requiredCount;
+  prog.status = 'completed';
+  player.gold += def.rewardGold;
+  for (const reward of getQuestRewards(def, player.className)) {
+    addItemToInventory(player, reward.itemId, reward.qty);
+  }
+  grantPlayerXp(player, def.rewardXp, events);
+  events.push({ type: 'sfx', sound: 'level_up' });
+  events.push({ type: 'toast', text: `Quest Complete: ${def.title}! (+${def.rewardXp} XP, +${def.rewardGold}G)`, tone: 'epic' });
+  return true;
+}
+
+export function recordQuestKill(player: PlayerState, mobKind: MobKind, events: SimEvent[]): void {
+  for (const prog of player.quests) {
+    if (prog.status !== 'active') continue;
+    const def = QUEST_BY_ID[prog.questId];
+    if (!def || def.objectiveType !== 'kill' || def.targetMob !== mobKind) continue;
+    if (prog.count < def.requiredCount) {
+      prog.count += 1;
+      if (prog.count === def.requiredCount) {
+        events.push({ type: 'toast', text: `${def.title} complete. Return to the quest giver.`, tone: 'epic' });
+      }
+    }
+  }
+}
+
+export function createInitialPlayer(
+  map: GameMap,
+  className: PlayerClass = 'Warrior',
+  appearance: CharacterAppearance = DEFAULT_APPEARANCE,
+): PlayerState {
+  const { ap, sp, baseMaxHp: startHp, baseMaxMp: startMp } = levelBudget(1, className);
+  const starterWeapon =
+    className === 'Warrior' ? 'rusty_blade' : className === 'Mage' ? 'oak_wand' : 'hunting_bow';
+  const starterRags =
+    className === 'Warrior' ? 'warrior_rags' : className === 'Mage' ? 'mage_rags' : 'archer_rags';
+  const starterWraps =
+    className === 'Warrior' ? 'warrior_rag_wraps' : className === 'Mage' ? 'mage_rag_wraps' : 'archer_rag_wraps';
+
+  const player: PlayerState = {
+    journal: restoreJournal(),
+    id: 'local-hero',
+    className,
+    appearance: { ...appearance },
+    socialRank: 'Unranked',
+    bossKills: 0,
+    totalKills: 0,
+    gold: 60,
+    level: 1,
+    maxLevel: MAX_LEVEL,
+    xp: 0,
+    xpToNext: xpForNextLevel(1),
+    ap,
+    sp,
+    stats: startingStats(className),
+    skillLevels: [1, 1, 1, 1],
+    jobTier: 1,
+    dead: false,
+    deathCause: '',
+    respawnAvailableAt: 0,
+    inWater: false,
+    inLava: false,
+    lavaTickTimer: 0,
+    burnTimer: 0,
+    burnTickTimer: 0,
+    chillTimer: 0,
+    poisonTimer: 0,
+    poisonTickTimer: 0,
+    shockTimer: 0,
+    weaponStars: 0,
+    comboCount: 0,
+    comboTimer: 0,
+    expBuffTimer: 0,
+    atkBuffTimer: 0,
+    defBuffTimer: 0,
+    speedBuffTimer: 0,
+    hp: startHp,
+    maxHp: startHp,
+    baseMaxHp: startHp,
+    mp: startMp,
+    maxMp: startMp,
+    baseMaxMp: startMp,
+    bonusAtk: 0,
+    bonusDef: 0,
+    critChance: 0.05,
+    moveSpeedBonus: 0,
+    buffTimer: 0,
+    regenTimer: 0,
+    invulnTimer: 0,
+    hitFlashTimer: 0,
+    x: map.spawn.x,
+    y: map.spawn.y,
+    z: map.spawn.z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    radius: 0.32,
+    facing: 'S',
+    facingAngle: direction8ToAngle('S'),
+    grounded: true,
+    groundY: map.spawn.y,
+    jumpsRemaining: 1,
+    maxJumps: 1,
+    doubleJumpAnimTimer: 0,
+    animState: 'idle',
+    animTime: 0,
+    coyoteTimer: COYOTE_TIME,
+    jumpBufferTimer: 0,
+    skillCooldowns: [0, 0, 0, 0],
+    attackAnimTimer: 0,
+    attackAnimDuration: 0.18,
+    lastSkillSlot: 0,
+    pendingStrike: null,
+    bufferedSkill: null,
+    travelAttack: null,
+    leapSlamAttack: null,
+    mountState: 'none',
+    mountAnimTimer: 0,
+    townTeleportCooldown: 0,
+    lastAttackStyle: 'normal',
+    lastAttackAngle: direction8ToAngle('S'),
+    cameraLockTimer: 0,
+    inventory: [
+      { itemId: starterWeapon, qty: 1 },
+      { itemId: starterRags, qty: 1 },
+      { itemId: starterWraps, qty: 1 },
+      { itemId: 'hp_pot_s', qty: 3 },
+      { itemId: 'mp_pot_s', qty: 2 },
+      { itemId: 'apple_snack', qty: 3 },
+      { itemId: 'return_scroll', qty: 2 },
+      { itemId: 'q_elder_seal', qty: 1 },
+    ],
+    equipped: {
+      weapon: starterWeapon,
+      helmet: null,
+      armor: starterRags,
+      boots: starterWraps,
+      accessory: null,
+    },
+    quests: [{ questId: 'q_first_steps', status: 'active', count: 1 }],
+  };
+  recalcPlayerDerivedStats(player);
+  player.hp = player.maxHp;
+  player.mp = player.maxMp;
+  return player;
+}
+
+export function grantPlayerXp(player: PlayerState, rawAmount: number, events: SimEvent[]): void {
+  if (player.level >= player.maxLevel || rawAmount <= 0) return;
+  const expMult = (player.expBuffTimer > 0 ? 2 : 1) * (1 + Math.min(0.5, Math.floor(player.comboCount / 3) * 0.1));
+  const amount = Math.round(rawAmount * expMult);
+  player.xp += amount;
+  const oldRank = player.socialRank;
+  while (player.level < player.maxLevel && player.xp >= player.xpToNext) {
+    player.xp -= player.xpToNext;
+    player.level += 1;
+    player.ap += AP_PER_LEVEL;
+    player.sp += SP_PER_LEVEL;
+    player.baseMaxHp += HP_PER_LEVEL;
+    player.baseMaxMp += MP_PER_LEVEL;
+    recalcPlayerDerivedStats(player);
+    player.hp = player.maxHp;
+    player.mp = player.maxMp;
+    player.xpToNext = xpForNextLevel(player.level);
+    events.push({ type: 'sfx', sound: 'level_up' });
+    events.push({ type: 'level_up', level: player.level, x: player.x, y: player.y + 1.4, z: player.z });
+    events.push({ type: 'toast', text: `LEVEL ${player.level}! +${AP_PER_LEVEL} AP, +${SP_PER_LEVEL} SP!`, tone: 'epic' });
+    if (player.level === 4) {
+      events.push({ type: 'toast', text: 'Skill 2 Unlocked! Press [L / RMB] to unleash your Special Attack!', tone: 'epic' });
+    }
+    if (player.level === 7) {
+      events.push({ type: 'toast', text: 'Skill 3 Unlocked! Press [2] for your Mobility Skill!', tone: 'epic' });
+    }
+    if (player.level === DOUBLE_JUMP_LEVEL) {
+      events.push({ type: 'toast', text: 'Double Jump & 4th Ultimate Skill [3] Unlocked!', tone: 'epic' });
+    }
+    if (player.level === SECOND_JOB_LEVEL) {
+      player.jobTier = 2;
+      events.push({ type: 'toast', text: '2nd Arch Sigma Skills Unlocked & Activated! Check [K]!', tone: 'epic' });
+    }
+  }
+  if (player.level >= player.maxLevel) player.xp = 0;
+  recalcPlayerDerivedStats(player);
+  if (player.socialRank !== oldRank) {
+    events.push({ type: 'rank_up', rank: player.socialRank, x: player.x, y: player.y + 1.8, z: player.z });
+    events.push({ type: 'toast', text: `Social Hierarchy Rank Up: ${player.socialRank}!`, tone: 'epic' });
+  }
+}
+
+export function respawnSecondsRemaining(player: Readonly<PlayerState>, now = performance.now()): number {
+  return player.dead ? Math.max(0, Math.ceil((player.respawnAvailableAt - now) / 1000)) : 0;
+}
+
+export function triggerPlayerDeath(player: PlayerState, cause: string, events: SimEvent[]): void {
+  if (player.dead) return;
+  player.hp = 0;
+  player.dead = true;
+  player.deathCause = cause;
+  player.respawnAvailableAt = performance.now() + RESPAWN_DELAY_MS;
+  player.vx = 0;
+  player.vy = 0;
+  player.vz = 0;
+  player.pendingStrike = null;
+  player.bufferedSkill = null;
+  player.travelAttack = null;
+  player.leapSlamAttack = null;
+  player.mountState = 'none';
+  player.mountAnimTimer = 0;
+  player.comboCount = 0;
+  player.burnTimer = 0;
+  player.chillTimer = 0;
+  player.poisonTimer = 0;
+  player.poisonTickTimer = 0;
+  player.shockTimer = 0;
+  player.inLava = false;
+  events.push({ type: 'player_died', cause });
+}
+
+export function respawnPlayer(player: PlayerState, map: GameMap, events: SimEvent[]): void {
+  player.dead = false;
+  player.deathCause = '';
+  player.respawnAvailableAt = 0;
+  player.pendingStrike = player.bufferedSkill = null;
+  player.travelAttack = null;
+  player.leapSlamAttack = null;
+  player.mountState = 'none';
+  player.mountAnimTimer = 0;
+  player.maxJumps = getMaxJumpsForLevel(player.level);
+  player.jumpsRemaining = player.maxJumps;
+  player.x = map.spawn.x;
+  player.y = map.spawn.y + 0.2;
+  player.z = map.spawn.z;
+  player.vx = 0;
+  player.vy = 0;
+  player.vz = 0;
+  player.hp = player.maxHp;
+  player.mp = player.maxMp;
+  player.comboCount = 0;
+  player.burnTimer = 0;
+  player.chillTimer = 0;
+  player.poisonTimer = 0;
+  player.poisonTickTimer = 0;
+  player.shockTimer = 0;
+  player.inLava = false;
+  player.inWater = false;
+  player.invulnTimer = 1.6;
+  events.push({ type: 'sfx', sound: 'magic' });
+  events.push({ type: 'toast', text: 'Respawned in Training Meadow!', tone: 'info' });
+}
+
+export function applyHazardDamage(
+  player: PlayerState,
+  amount: number,
+  cause: string,
+  events: SimEvent[],
+): void {
+  if (player.dead) return;
+  const dmg = Math.max(1, Math.round(amount));
+  player.hp = Math.max(0, player.hp - dmg);
+  player.hitFlashTimer = 0.16;
+  events.push({ type: 'sfx', sound: 'player_hit' });
+  events.push({ type: 'player_hit', x: player.x, y: player.y + 1.15, z: player.z, damage: dmg, respawned: player.hp <= 0 });
+  if (player.hp <= 0) {
+    triggerPlayerDeath(player, cause, events);
+  }
+}
+
+export function applyLaserKnockback(
+  player: PlayerState,
+  map: GameMap,
+  guardX: number,
+  guardY: number,
+  guardZ: number,
+  events: SimEvent[],
+): void {
+  if (player.dead) return;
+  // Direction opposite to the laser beam (from guard toward player -> pushes player away!)
+  const dx = player.x - guardX;
+  const dz = player.z - guardZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const pushX = dx / len;
+  const pushZ = dz / len;
+
+  events.push({ type: 'sfx', sound: 'lightning' });
+  events.push({
+    type: 'alien_laser',
+    x1: guardX,
+    y1: guardY,
+    z1: guardZ,
+    x2: player.x,
+    y2: player.y + 0.85,
+    z2: player.z,
+  });
+  events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.7, z: player.z, radius: 1.8, color: 0xff3df2 });
+
+  // 25% of player's Max HP damage + Plasma Shock debuff!
+  const dmg = Math.max(1, Math.round(player.maxHp * 0.25));
+  player.shockTimer = Math.max(player.shockTimer, 4.0);
+  applyHazardDamage(player, dmg, 'Blasted by Xenon Border Laser Guard', events);
+  if (player.dead) return;
+
+  // Knock player back ~5 player sizes (~3.4 world units) smoothly in the opposite direction!
+  const pushDist = 3.4;
+  const steps = 10;
+  for (let i = 0; i < steps; i++) {
+    const nx = player.x + pushX * (pushDist / steps);
+    const nz = player.z + pushZ * (pushDist / steps);
+    const res = resolveEntityPosition(map, nx, nz, player.y + 0.2, player.radius, AUTO_STEP_HEIGHT, true);
+    player.x = res.x;
+    player.z = res.z;
+  }
+  player.vx = pushX * 7.5;
+  player.vz = pushZ * 7.5;
+  player.vy = 4.2;
+  player.grounded = false;
+  events.push({ type: 'toast', text: '⚡ Xenon Border Guard Laser! (-25% HP · Keep Back!)', tone: 'warn' });
+}
+
+export function damagePlayer(
+  player: PlayerState,
+  _map: GameMap,
+  rawDamage: number,
+  knockDirX: number,
+  knockDirZ: number,
+  events: SimEvent[],
+  cause = 'Slain in combat',
+  debuff?: 'chill' | 'poison' | 'burn' | 'shock',
+): void {
+  if (player.dead || player.invulnTimer > 0 || (!player.journal.roomId && inBrineglassTown(player.x, player.z))) return;
+  resetUnhurtHunt(player.journal);
+
+  const rawDef = player.bonusDef + (player.buffTimer > 0 ? 3 : 0) + (player.defBuffTimer > 0 ? 5 : 0);
+  const totalDef = player.shockTimer > 0 ? Math.floor(rawDef * 0.8) : rawDef;
+  // Smooth MapleStory-style armor mitigation curve
+  const footing = player.activeGearSet === 'breakwater' && player.grounded ? 0.82 : 1;
+  const mitigated = Math.max(1, Math.round(rawDamage * footing * (100 / (100 + totalDef * 7))));
+  player.hp = Math.max(0, player.hp - mitigated);
+  player.invulnTimer = 0.62;
+  player.hitFlashTimer = 0.22;
+  if (debuff === 'chill') player.chillTimer = Math.max(player.chillTimer, 3.5);
+  else if (debuff === 'poison') player.poisonTimer = Math.max(player.poisonTimer, 4.0);
+  else if (debuff === 'burn') player.burnTimer = Math.max(player.burnTimer, 3.0);
+  else if (debuff === 'shock') player.shockTimer = Math.max(player.shockTimer, 4.0);
+  player.vx = knockDirX * 4.0;
+  player.vz = knockDirZ * 4.0;
+  if (player.grounded) {
+    player.vy = 2.4;
+    player.grounded = false;
+  }
+
+  const died = player.hp <= 0;
+  events.push({ type: 'sfx', sound: 'player_hit' });
+  events.push({ type: 'player_hit', x: player.x, y: player.y + 1.15, z: player.z, damage: mitigated, respawned: died });
+
+  if (died) {
+    triggerPlayerDeath(player, cause, events);
+  }
+}
+
+function rollDamage(player: PlayerState, min: number, max: number): { dmg: number; isCrit: boolean } {
+  let dmg = min + Math.floor(Math.random() * (max - min + 1));
+  const isCrit = Math.random() < player.critChance;
+  if (isCrit) dmg = Math.round(dmg * 1.45);
+  return { dmg, isCrit };
+}
+
+function approach(current: number, target: number, maxDelta: number): number {
+  if (current < target) return Math.min(current + maxDelta, target);
+  if (current > target) return Math.max(current - maxDelta, target);
+  return target;
+}
+
+export function onMobKilledByPlayer(player: PlayerState, mob: MobState, events: SimEvent[]): void {
+  if (mob.kind === 'healing_pillar') return;
+  player.totalKills += 1;
+  player.comboCount += 1;
+  recordFieldKill(player, mob, getZoneInfoAt(mob.x, mob.z).id, events);
+  player.comboTimer = 6.5;
+  recordQuestKill(player, mob.kind, events);
+  if (mob.isBoss) {
+    player.bossKills += 1;
+    const prevRank = player.socialRank;
+    recalcPlayerDerivedStats(player);
+    if (player.socialRank !== prevRank) {
+      events.push({ type: 'rank_up', rank: player.socialRank, x: player.x, y: player.y + 1.8, z: player.z });
+    }
+  }
+}
+
+function applyConeHit(
+  player: PlayerState,
+  map: GameMap,
+  mobs: MobState[],
+  drops: WorldDrop[],
+  slashAngle: number,
+  reach: number,
+  halfArc: number,
+  minDmg: number,
+  maxDmg: number,
+  isFlaming: boolean,
+  events: SimEvent[],
+  hitLines = 1,
+): void {
+  const dirX = Math.cos(slashAngle);
+  const dirZ = Math.sin(slashAngle);
+
+  for (const prop of getTrainingDummies(map)) {
+    const dx = prop.x - player.x;
+    const dz = prop.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= reach + prop.halfWidth * 0.35 && Math.abs(prop.baseY - player.y) < 1.35) {
+      if (dist < 0.4 || (dx * dirX + dz * dirZ) / dist >= Math.cos(halfArc)) {
+        const nx = dist > 0.001 ? dx / dist : dirX;
+        const nz = dist > 0.001 ? dz / dist : dirZ;
+        for (let line = 0; line < hitLines; line++) {
+          const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
+          if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+          events.push({
+            type: 'dummy_hit',
+            propId: prop.id,
+            x: prop.x + (line - (hitLines - 1) / 2) * 0.14,
+            y: prop.baseY + prop.height + line * 0.28,
+            z: prop.z,
+            damage: dmg,
+            hitDirX: nx,
+            hitDirZ: nz,
+            isCrit,
+            isFlaming,
+          });
+        }
+      }
+    }
+  }
+
+  for (const mob of mobs) {
+    if (!mob.alive) continue;
+    const dx = mob.x - player.x;
+    const dz = mob.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= reach + mob.radius * 0.35 && Math.abs(mob.y - player.y) < 1.5) {
+      if (dist < 0.42 || (dx * dirX + dz * dirZ) / dist >= Math.cos(halfArc)) {
+        const nx = dist > 0.001 ? dx / dist : dirX;
+        const nz = dist > 0.001 ? dz / dist : dirZ;
+        for (let line = 0; line < hitLines; line++) {
+          if (!mob.alive) break;
+          const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
+          if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+          const prevLen = events.length;
+          const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events);
+          // Stagger multi-line floating damage vertically so all lines read cleanly!
+          if (line > 0) {
+            for (let ei = prevLen; ei < events.length; ei++) {
+              const ev = events[ei];
+              if (ev.type === 'mob_hit') {
+                ev.y += line * 0.32;
+                ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
+              }
+            }
+          }
+          if (killed) onMobKilledByPlayer(player, mob, events);
+        }
+      }
+    }
+  }
+}
+
+function beginSkill(player: PlayerState, skill: SkillDef, angle: number): void {
+  const { min, max } = getScaledSkillDamage(skill, player);
+
+  player.mp -= skill.mpCost;
+  if (player.activeGearSet === 'sounding' && skill.kind === 'blink') {
+    player.mp = Math.min(player.maxMp, player.mp + Math.round(player.maxMp * 0.06));
+  }
+  if (player.activeGearSet === 'meridian' && skill.kind === 'warcry_aoe') {
+    player.skillCooldowns[1] = Math.max(0, player.skillCooldowns[1] - 2);
+    player.skillCooldowns[2] = Math.max(0, player.skillCooldowns[2] - 2);
+  }
+  player.skillCooldowns[skill.slot] = getEffectiveSkillCooldown(skill, player.skillLevels[skill.slot], player.stats.cdr);
+  player.lastSkillSlot = skill.slot;
+  const triple = skill.id === 'w2_solar_cleave';
+  player.attackAnimTimer = triple ? .45 : skill.slot === 0 ? .24 : .38;
+  player.attackAnimDuration = player.attackAnimTimer;
+  player.lastAttackAngle = angle;
+  const contact = player.className === 'Archer' ? 0.56 : 0.32;
+  player.pendingStrike = { min, max, delay: triple ? .085 : player.attackAnimDuration * contact, pulse: triple ? 0 : undefined };
+}
+
+function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[],
+  projectiles: ProjectileState[], min: number, max: number, events: SimEvent[]): void {
+  const skill = getActiveClassSkills(player.className, player.jobTier)[player.lastSkillSlot];
+  const evolved = skill.tier === 2;
+  const hitLines = skill.hitLines ?? 1;
+  const angle = player.lastAttackAngle;
+  const dirX = Math.cos(angle), dirZ = Math.sin(angle);
+  switch (skill.kind) {
+    case 'melee':
+      player.lastAttackStyle = evolved ? 'flaming' : 'normal';
+      events.push({ type: 'sfx', sound: 'slash' });
+      events.push({ type: 'slash', x: player.x, y: player.y + 0.65, z: player.z, angle, reach: skill.reach });
+      if (evolved) {
+        events.push({ type: 'aoe_burst', x: player.x + dirX * 1.4, y: player.y + 0.55, z: player.z + dirZ * 1.4, radius: 1.5, color: 0xff6b6b });
+      }
+      applyConeHit(player, map, mobs, drops, angle, skill.reach, ((evolved ? 64 : 56) * Math.PI) / 180, min, max, evolved, events, hitLines);
+      break;
+    case 'flaming_melee':
+      player.lastAttackStyle = 'flaming';
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      events.push({ type: 'flaming_slash', x: player.x, y: player.y + 0.65, z: player.z, angle, reach: skill.reach });
+      if (evolved) {
+        events.push({ type: 'aoe_burst', x: player.x + dirX * 2.3, y: player.y + 0.5, z: player.z + dirZ * 2.3, radius: 2.6, color: 0xff922b });
+      }
+      applyConeHit(player, map, mobs, drops, angle, skill.reach, ((evolved ? 78 : 68) * Math.PI) / 180, min, max, true, events, hitLines);
+      break;
+    case 'dash_melee': {
+      // Modified Warrior Leap-Slash: high-arc jump toward cursor, unleashing a massive circular slash upon landing!
+      player.lastAttackStyle = 'flaming';
+      player.travelAttack = null;
+      const leapVy = evolved ? 10.6 : 9.4;
+      const leapSpeed = evolved ? 12.2 : 10.4;
+      player.vy = leapVy;
+      player.vx = dirX * leapSpeed;
+      player.vz = dirZ * leapSpeed;
+      player.grounded = false;
+      player.leapSlamAttack = {
+        dx: dirX,
+        dz: dirZ,
+        angle,
+        min,
+        max,
+        radius: evolved ? 4.4 : 3.4,
+        hitLines: evolved ? 2 : 1,
+        evolved,
+        speed: leapSpeed,
+      };
+      events.push({ type: 'sfx', sound: 'jump' });
+      events.push({ type: 'jumped', x: player.x, y: player.y, z: player.z });
+      break;
+    }
+    case 'warcry_aoe':
+      player.lastAttackStyle = 'flaming';
+      player.buffTimer = evolved ? 10.0 : 8.0;
+      events.push({ type: 'sfx', sound: 'boss_roar' });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.35, z: player.z, radius: skill.reach, color: evolved ? 0xff4500 : 0xffd166 });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.55, z: player.z, radius: skill.reach * 0.65, color: 0xfff3b0 });
+      events.push({ type: 'flaming_slash', x: player.x, y: player.y + 0.65, z: player.z, angle, reach: skill.reach * 0.85 });
+      events.push({ type: 'toast', text: `${skill.name}! +4 ATK & +3 DEF for ${evolved ? 10 : 8}s`, tone: 'epic' });
+      applyConeHit(player, map, mobs, drops, angle, skill.reach, Math.PI, min, max, true, events, hitLines);
+      break;
+    case 'projectile':
+    case 'fireball': {
+      const isFire = skill.kind === 'fireball';
+      player.lastAttackStyle = isFire ? 'flaming' : 'magic';
+      events.push({ type: 'sfx', sound: isFire ? 'flaming_slash' : 'magic' });
+      const speed = isFire ? (evolved ? 12.2 : 10.5) : evolved ? 15.5 : 13.5;
+      const spreadAngles = !isFire && evolved ? [-0.08, 0.08] : [0];
+      for (const off of spreadAngles) {
+        const a = angle + off;
+        const { dmg } = rollDamage(player, min, max);
+        projectiles.push({
+          id: `proj_${projCounter++}`,
+          fromPlayer: true,
+          style: isFire ? 'fireball' : 'arcane_bolt',
+          x: player.x + Math.cos(a) * 0.55,
+          y: player.y + 0.72,
+          z: player.z + Math.sin(a) * 0.55,
+          vx: Math.cos(a) * speed,
+          vz: Math.sin(a) * speed,
+          damage: dmg,
+          radius: isFire ? (evolved ? 0.64 : 0.48) : evolved ? 0.4 : 0.32,
+          splashRadius: isFire ? (evolved ? 3.5 : 2.2) : evolved ? 1.1 : 0,
+          life: 0,
+          maxLife: (evolved ? 1.0 : 0.85) * (isRangedBasicSkill(skill) ? 0.6 : 1),
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+    case 'blink': {
+      // Mage Cursor Blink: teleports toward cursor and emanates a freezing frost aura wave at arrival (1s freeze/slow)!
+      player.lastAttackStyle = 'magic';
+      const fromX = player.x;
+      const fromZ = player.z;
+      events.push({ type: 'sfx', sound: 'magic' });
+      events.push({ type: 'camera_lock', duration: 0.24 });
+      for (let i = 0; i < 12; i++) {
+        const nx = player.x + dirX * (skill.reach / 12);
+        const nz = player.z + dirZ * (skill.reach / 12);
+        if (!isPositionBlocked(map, nx, nz, player.y + 0.2, player.radius, AUTO_STEP_HEIGHT, true)) {
+          player.x = nx;
+          player.z = nz;
+        } else break;
+      }
+      const freezeRadius = evolved ? 4.4 : 3.4;
+      events.push({ type: 'dash_blink', fromX, fromZ, toX: player.x, toZ: player.z, y: player.y + 0.5, color: 0x74d7ff });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.35, z: player.z, radius: freezeRadius, color: 0x64dfdf });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.5, z: player.z, radius: freezeRadius * 0.65, color: 0xe0fbff });
+      // Freeze & slow all surrounding mobs for 1.0 second + deal frost wave damage!
+      for (const mob of mobs) {
+        if (!mob.alive) continue;
+        const dist = Math.hypot(mob.x - player.x, mob.z - player.z);
+        if (dist <= freezeRadius + mob.radius * 0.35 && Math.abs(mob.y - player.y) < 2.2) {
+          mob.freezeTimer = Math.max(mob.freezeTimer ?? 0, 1.0);
+        }
+      }
+      applyConeHit(player, map, mobs, drops, angle, freezeRadius, Math.PI, min, max, false, events, hitLines);
+      break;
+    }
+    case 'chain_lightning': {
+      player.lastAttackStyle = 'magic';
+      events.push({ type: 'sfx', sound: 'lightning' });
+      events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.5, z: player.z, radius: evolved ? 4.4 : 3.2, color: 0x74d7ff });
+      const candidates = mobs
+        .filter((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) <= skill.reach)
+        .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))
+        .slice(0, evolved ? 6 : 5);
+      let prevX = player.x;
+      let prevY = player.y + 0.85;
+      let prevZ = player.z;
+      if (candidates.length === 0) {
+        events.push({ type: 'chain_arc', x1: prevX, y1: prevY, z1: prevZ, x2: prevX + dirX * 4.5, y2: prevY, z2: prevZ + dirZ * 4.5 });
+      }
+      for (const target of candidates) {
+        events.push({ type: 'chain_arc', x1: prevX, y1: prevY, z1: prevZ, x2: target.x, y2: target.y + 0.65, z2: target.z });
+        events.push({ type: 'aoe_burst', x: target.x, y: target.y + 0.4, z: target.z, radius: evolved ? 2.0 : 1.4, color: 0x3ef7ff });
+        const dx = target.x - prevX;
+        const dz = target.z - prevZ;
+        const d = Math.hypot(dx, dz) || 1;
+        for (let line = 0; line < hitLines; line++) {
+          if (!target.alive) break;
+          const { dmg, isCrit } = rollDamage(player, min, max);
+          const prevLen = events.length;
+          const killed = damageMob(target, dmg, dx / d, dz / d, true, isCrit, drops, events);
+          if (line > 0) {
+            for (let ei = prevLen; ei < events.length; ei++) {
+              const ev = events[ei];
+              if (ev.type === 'mob_hit') {
+                ev.y += line * 0.32;
+                ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
+              }
+            }
+          }
+          if (killed) onMobKilledByPlayer(player, target, events);
+        }
+        prevX = target.x;
+        prevY = target.y + 0.65;
+        prevZ = target.z;
+      }
+      break;
+    }
+    case 'arrow':
+    case 'volley': {
+      const isVolley = skill.kind === 'volley';
+      player.lastAttackStyle = isVolley || evolved ? 'flaming' : 'arrow';
+      events.push({ type: 'sfx', sound: isVolley ? 'flaming_slash' : 'arrow' });
+      const offsets = isVolley
+        ? evolved
+          ? [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45]
+          : [-0.34, -0.17, 0, 0.17, 0.34]
+        : evolved
+          ? [-0.06, 0.06]
+          : [0];
+      for (const off of offsets) {
+        const a = angle + off;
+        const { dmg } = rollDamage(player, min, max);
+        projectiles.push({
+          id: `proj_${projCounter++}`,
+          fromPlayer: true,
+          style: isVolley || evolved ? 'flame_arrow' : 'arrow',
+          x: player.x + Math.cos(a) * 0.5,
+          y: player.y + 0.72,
+          z: player.z + Math.sin(a) * 0.5,
+          vx: Math.cos(a) * (evolved ? 17.0 : 15.5),
+          vz: Math.sin(a) * (evolved ? 17.0 : 15.5),
+          damage: dmg,
+          radius: evolved ? 0.36 : 0.3,
+          splashRadius: isVolley && evolved ? 1.2 : 0,
+          life: 0,
+          maxLife: (evolved ? 0.85 : 0.75) * (isRangedBasicSkill(skill) ? 0.6 : 1),
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+    case 'vault_shot': {
+      // Archer Cursor Backstep Volley: leaps BACKWARDS away from cursor while firing an arrow volley FORWARD!
+      player.lastAttackStyle = 'arrow';
+      events.push({ type: 'sfx', sound: 'dash' });
+      events.push({ type: 'sfx', sound: 'arrow' });
+      events.push({ type: 'camera_lock', duration: 0.22 });
+      const fan = evolved ? [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36] : [-0.28, -0.14, 0, 0.14, 0.28];
+      for (const off of fan) {
+        const a = angle + off;
+        const { dmg } = rollDamage(player, min, max);
+        projectiles.push({
+          id: `proj_${projCounter++}`,
+          fromPlayer: true,
+          style: evolved ? 'flame_arrow' : 'arrow',
+          x: player.x + Math.cos(a) * 0.5,
+          y: player.y + 0.72,
+          z: player.z + Math.sin(a) * 0.5,
+          vx: Math.cos(a) * (evolved ? 17.0 : 15.5),
+          vz: Math.sin(a) * (evolved ? 17.0 : 15.5),
+          damage: dmg,
+          radius: evolved ? 0.36 : 0.3,
+          splashRadius: evolved ? 1.0 : 0,
+          life: 0,
+          maxLife: 0.78,
+          hitIds: new Set(),
+        });
+      }
+      player.travelAttack = { dx: -dirX, dz: -dirZ, remaining: evolved ? 4.2 : 3.3, angle, min, max, strike: false };
+      player.vy = Math.max(evolved ? 6.6 : 5.8, player.vy);
+      player.grounded = false;
+      break;
+    }
+    case 'arrow_rain': {
+      player.lastAttackStyle = 'flaming';
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      const cx = player.x + dirX * 3.6;
+      const cz = player.z + dirZ * 3.6;
+      const blastR = evolved ? 4.8 : 3.8;
+      events.push({ type: 'aoe_burst', x: cx, y: player.y + 0.4, z: cz, radius: blastR, color: evolved ? 0xff922b : 0xffe066 });
+      events.push({ type: 'aoe_burst', x: cx, y: player.y + 0.8, z: cz, radius: blastR * 0.62, color: 0xffffff });
+      for (const mob of mobs) {
+        if (!mob.alive) continue;
+        if (Math.hypot(mob.x - cx, mob.z - cz) <= blastR + 0.3) {
+          for (let line = 0; line < hitLines; line++) {
+            if (!mob.alive) break;
+            const { dmg, isCrit } = rollDamage(player, min, max);
+            if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+            const prevLen = events.length;
+            const killed = damageMob(mob, dmg, dirX, dirZ, true, isCrit, drops, events);
+            if (line > 0) {
+              for (let ei = prevLen; ei < events.length; ei++) {
+                const ev = events[ei];
+                if (ev.type === 'mob_hit') {
+                  ev.y += line * 0.32;
+                  ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
+                }
+              }
+            }
+            if (killed) onMobKilledByPlayer(player, mob, events);
+          }
+        }
+      }
+      break;
+    }
+  }
+}
+
+let lastSkillWarnTime = 0;
+
+function pushSkillWarn(events: SimEvent[], text: string): void {
+  const now = performance.now();
+  if (now - lastSkillWarnTime < 1200) return;
+  lastSkillWarnTime = now;
+  events.push({ type: 'toast', text, tone: 'warn' });
+}
+
+export function stepPlayer(
+  player: PlayerState,
+  input: InputState,
+  map: GameMap,
+  mobs: MobState[],
+  drops: WorldDrop[],
+  projectiles: ProjectileState[],
+  dt: number,
+  events: SimEvent[],
+): void {
+  if (player.dead) return;
+
+  // 0. Passive regen, buff timers & combo timer
+  player.regenTimer += dt;
+  if (player.regenTimer >= 1.0) {
+    player.regenTimer -= 1.0;
+    if (player.hp < player.maxHp && !player.inLava && player.burnTimer <= 0) {
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+    }
+    if (player.mp < player.maxMp) player.mp = Math.min(player.maxMp, player.mp + 1);
+  }
+  player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+  player.hitFlashTimer = Math.max(0, player.hitFlashTimer - dt);
+  player.buffTimer = Math.max(0, player.buffTimer - dt);
+  player.expBuffTimer = Math.max(0, player.expBuffTimer - dt);
+  player.atkBuffTimer = Math.max(0, player.atkBuffTimer - dt);
+  player.defBuffTimer = Math.max(0, player.defBuffTimer - dt);
+  const hadSpeedBuff = player.speedBuffTimer > 0;
+  player.speedBuffTimer = Math.max(0, player.speedBuffTimer - dt);
+  if (hadSpeedBuff && player.speedBuffTimer === 0) recalcPlayerDerivedStats(player);
+
+  player.doubleJumpAnimTimer = Math.max(0, player.doubleJumpAnimTimer - dt);
+  if (player.comboTimer > 0) {
+    player.comboTimer = Math.max(0, player.comboTimer - dt);
+    if (player.comboTimer === 0) player.comboCount = 0;
+  }
+
+  // Quick-use HP / MP Potions ([Q] / [R]) & Giant Snail Mount ([N])
+  if (input.useHpPotionPressed) quickPotion(player, map, 'hp', events);
+  if (input.useMpPotionPressed) quickPotion(player, map, 'mp', events);
+  if (input.mountPressed) toggleSnailMount(player, events);
+
+  // Tick the town travel cooldown and advance the mount transition.
+  player.townTeleportCooldown = Math.max(0, player.townTeleportCooldown - dt);
+  if (player.mountState === 'summoning' || player.mountState === 'dismissing') {
+    player.mountAnimTimer = Math.max(0, player.mountAnimTimer - dt);
+    if (player.mountAnimTimer === 0) {
+      if (player.mountState === 'summoning') {
+        player.mountState = 'riding';
+        player.maxJumps = 3;
+        if (player.grounded) player.jumpsRemaining = 3;
+        events.push({ type: 'sfx', sound: 'jump' });
+        events.push({ type: 'mount_changed', state: 'riding' });
+      } else {
+        player.mountState = 'none';
+        player.maxJumps = getMaxJumpsForLevel(player.level);
+        player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
+        events.push({ type: 'mount_changed', state: 'none' });
+      }
+    }
+  }
+
+  // 1. 45-degree screen-aligned 8-way movement
+  let sx = input.moveX;
+  let sz = input.moveZ;
+  const slen = Math.hypot(sx, sz);
+  let ix = 0;
+  let iz = 0;
+  if (slen > 0.001) {
+    sx /= slen;
+    sz /= slen;
+    player.facing = vectorToDirection8(sx, sz, player.facing);
+    const c = Math.SQRT1_2;
+    ix = (sx + sz) * c;
+    iz = (-sx + sz) * c;
+    player.facingAngle = Math.atan2(iz, ix);
+  }
+
+  player.chillTimer = Math.max(0, player.chillTimer - dt);
+  player.shockTimer = Math.max(0, player.shockTimer - dt);
+  if (player.poisonTimer > 0) {
+    player.poisonTimer = Math.max(0, player.poisonTimer - dt);
+    player.poisonTickTimer += dt;
+    if (player.poisonTickTimer >= 1.0) {
+      player.poisonTickTimer -= 1.0;
+      const poisonDmg = Math.max(1, Math.round(player.maxHp * 0.015));
+      applyHazardDamage(player, poisonDmg, 'Succumbed to toxic spores', events);
+      if (player.dead) return;
+    }
+  } else {
+    player.poisonTickTimer = 0;
+  }
+
+  const swimFactor = player.inWater || player.inLava ? 0.68 : 1.0;
+  const chillFactor = player.chillTimer > 0 ? 0.78 : 1.0;
+  const mountSpeedMult = player.mountState === 'riding' ? 2.0 : 1.0;
+  const moveSpeed = (BASE_MOVE_SPEED + player.moveSpeedBonus) * swimFactor * chillFactor * mountSpeedMult;
+  const targetVx = ix * moveSpeed;
+  const targetVz = iz * moveSpeed;
+
+  const accel = player.grounded ? GROUND_ACCEL : AIR_ACCEL;
+  const decel = player.grounded ? GROUND_DECEL : AIR_DECEL;
+  // Preserve forward momentum during Double Jump or Warrior Leap-Slash!
+  if (player.leapSlamAttack) {
+    player.vx = player.leapSlamAttack.dx * player.leapSlamAttack.speed;
+    player.vz = player.leapSlamAttack.dz * player.leapSlamAttack.speed;
+  } else if (player.doubleJumpAnimTimer <= 0.08) {
+    player.vx = approach(player.vx, targetVx, (Math.abs(targetVx) > 0.01 ? accel : decel) * dt);
+    player.vz = approach(player.vz, targetVz, (Math.abs(targetVz) > 0.01 ? accel : decel) * dt);
+  }
+
+  // 2. Normal Jump + Double Jump + Giant Snail Triple Jump (+50% Jump Height!)
+  const jumpHeightScale = player.mountState === 'riding' ? 1.225 : 1.0; // sqrt(1.5) => +50% peak jump height!
+  if (player.grounded) {
+    player.coyoteTimer = COYOTE_TIME;
+    player.jumpsRemaining = player.maxJumps;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
+  if (input.jumpPressedThisTick) {
+    player.jumpBufferTimer = JUMP_BUFFER_TIME;
+  } else {
+    player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+  }
+
+  if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+    // 1st Jump
+    player.vy = JUMP_VELOCITY * jumpHeightScale;
+    player.grounded = false;
+    player.coyoteTimer = 0;
+    player.jumpBufferTimer = 0;
+    player.jumpsRemaining = Math.max(0, player.maxJumps - 1);
+    events.push({ type: 'sfx', sound: 'jump' });
+    events.push({ type: 'jumped', x: player.x, y: player.y, z: player.z });
+  } else if (input.jumpPressedThisTick && !player.grounded && player.jumpsRemaining > 0) {
+    // 2nd Jump (or 3rd Jump on Giant Snail Mount!)
+    player.jumpsRemaining -= 1;
+    if (player.activeGearSet === 'foamrunner') player.skillCooldowns[1] = Math.max(0, player.skillCooldowns[1] - 1);
+    player.jumpBufferTimer = 0;
+    player.doubleJumpAnimTimer = 0.28;
+    const boostDirX = slen > 0.001 ? ix : Math.cos(player.facingAngle);
+    const boostDirZ = slen > 0.001 ? iz : Math.sin(player.facingAngle);
+    player.vy = Math.max(player.vy * 0.25, 0) + DOUBLE_JUMP_VY * jumpHeightScale;
+    player.vx = boostDirX * (moveSpeed + DOUBLE_JUMP_BOOST);
+    player.vz = boostDirZ * (moveSpeed + DOUBLE_JUMP_BOOST);
+    events.push({ type: 'sfx', sound: 'dash' });
+    events.push({
+      type: 'double_jumped',
+      x: player.x,
+      y: player.y + 0.35,
+      z: player.z,
+      dirX: boostDirX,
+      dirZ: boostDirZ,
+      className: player.className,
+    });
+  }
+
+  if (!input.jumpHeld && player.vy > 3.5 && player.doubleJumpAnimTimer <= 0) {
+    player.vy -= GRAVITY * 0.85 * dt;
+  }
+
+  // 3. Smooth sliding horizontal movement + bulletproof anti-stuck depenetration (allows swimming in water/lava!)
+  const travel = player.travelAttack;
+  if (travel) {
+    const distance = Math.min(travel.remaining, dt * 17);
+    const x = player.x + travel.dx * distance;
+    const z = player.z + travel.dz * distance;
+    if (isPositionBlocked(map, x, z, player.y, player.radius, AUTO_STEP_HEIGHT, true)) travel.remaining = 0;
+    else {
+      player.x = x;
+      player.z = z;
+      travel.remaining -= distance;
+    }
+    player.vx = player.vz = 0;
+    if (travel.remaining <= 0.001) {
+      player.travelAttack = null;
+      if (travel.strike) {
+        const activeSkill = getActiveClassSkills(player.className, player.jobTier)[player.lastSkillSlot];
+        events.push({ type: 'slash', x: player.x, y: player.y + 0.65, z: player.z, angle: travel.angle, reach: activeSkill.tier === 2 ? 2.6 : 1.85 });
+        if (activeSkill.tier === 2) {
+          events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.4, z: player.z, radius: 2.5, color: 0xff6b1a });
+        }
+        applyConeHit(player, map, mobs, drops, travel.angle, activeSkill.tier === 2 ? 2.6 : 1.85, Math.PI * 0.75, travel.min, travel.max, true, events, activeSkill.hitLines ?? 1);
+      }
+    }
+  }
+  const desiredX = player.x + player.vx * dt;
+  const desiredZ = player.z + player.vz * dt;
+  const resolved = resolveEntityPosition(map, desiredX, desiredZ, player.y, player.radius, AUTO_STEP_HEIGHT, true);
+  // Zero velocity along an axis only if completely blocked on that axis
+  if (Math.abs(resolved.x - desiredX) > 0.015 && Math.abs(resolved.x - player.x) < 0.002) {
+    player.vx = 0;
+  }
+  if (Math.abs(resolved.z - desiredZ) > 0.015 && Math.abs(resolved.z - player.z) < 0.002) {
+    player.vz = 0;
+  }
+  player.x = resolved.x;
+  player.z = resolved.z;
+
+  // 4. Vertical gravity & support (swimmable water & lava!)
+  player.vy -= GRAVITY * dt;
+  const prevY = player.y;
+  player.y += player.vy * dt;
+
+  const reachY = Math.max(prevY, player.y) + (player.grounded ? AUTO_STEP_HEIGHT + 0.2 : 0.06);
+  const supportY = sampleSupportHeight(map, player.x, player.z, player.radius, reachY, true);
+  player.groundY = supportY > -100 ? supportY : 0;
+
+  if (supportY > -100 && player.y <= supportY && player.vy <= 0) {
+    const impactSpeed = Math.abs(player.vy);
+    const wasAirborne = !player.grounded;
+    player.y = supportY;
+    player.vy = 0;
+    player.grounded = true;
+    player.jumpsRemaining = player.maxJumps;
+    if (wasAirborne && impactSpeed > 2.2) {
+      events.push({ type: 'landed', x: player.x, y: player.y, z: player.z, impactSpeed });
+    }
+    // Trigger Warrior's Big Circular Leap-Slash right in front of him upon landing!
+    if (player.leapSlamAttack) {
+      const slam = player.leapSlamAttack;
+      player.leapSlamAttack = null;
+      const slamX = player.x + slam.dx * 1.45;
+      const slamZ = player.z + slam.dz * 1.45;
+      events.push({ type: 'sfx', sound: 'flaming_slash' });
+      events.push({ type: 'flaming_slash', x: slamX, y: player.y + 0.65, z: slamZ, angle: slam.angle, reach: slam.radius });
+      events.push({ type: 'ground_slam', x: slamX, y: player.y + 0.16, z: slamZ, radius: slam.radius, color: slam.evolved ? 0xff5400 : 0xffbe0b });
+      // Hit all enemies inside the circular slash area in front of the Warrior!
+      for (const mob of mobs) {
+        if (!mob.alive) continue;
+        const dist = Math.hypot(mob.x - slamX, mob.z - slamZ);
+        if (dist <= slam.radius + mob.radius * 0.4 && Math.abs(mob.y - player.y) < 2.2) {
+          const nx = dist > 0.01 ? (mob.x - slamX) / dist : slam.dx;
+          const nz = dist > 0.01 ? (mob.z - slamZ) / dist : slam.dz;
+          for (let line = 0; line < slam.hitLines; line++) {
+            if (!mob.alive) break;
+            const { dmg, isCrit } = rollDamage(player, slam.min, slam.max);
+            if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+            const killed = damageMob(mob, dmg, nx, nz, true, isCrit, drops, events);
+            if (killed) onMobKilledByPlayer(player, mob, events);
+          }
+        }
+      }
+      for (const prop of getTrainingDummies(map)) {
+        if (Math.hypot(prop.x - slamX, prop.z - slamZ) <= slam.radius + prop.halfWidth) {
+          const { dmg, isCrit } = rollDamage(player, slam.min, slam.max);
+          events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
+          events.push({
+            type: 'dummy_hit',
+            propId: prop.id,
+            x: prop.x,
+            y: prop.baseY + prop.height,
+            z: prop.z,
+            damage: dmg,
+            hitDirX: slam.dx,
+            hitDirZ: slam.dz,
+            isCrit,
+            isFlaming: true,
+          });
+        }
+      }
+    }
+  } else if (supportY > -100 && player.grounded && Math.abs(player.y - supportY) <= AUTO_STEP_HEIGHT + 0.2) {
+    player.y = supportY;
+    player.vy = 0;
+    player.grounded = true;
+  } else {
+    player.grounded = false;
+  }
+
+  // Re-run depenetration after landing/descending so falling onto a non-standable prop NEVER traps the player!
+  const postVertical = resolveEntityPosition(map, player.x, player.z, player.y, player.radius, AUTO_STEP_HEIGHT, true);
+  player.x = postVertical.x;
+  player.z = postVertical.z;
+
+  // Detect Swimming in Water/Rivers or Lava + 4% HP/s Lava Tick + 3s Post-Lava Burn Debuff (0.1%-1% HP/s)!
+  const underTile = getTileAt(map, Math.floor(player.x), Math.floor(player.z));
+  const inWaterNow = Boolean(
+    underTile &&
+      (underTile.surface === 'water' || underTile.surface === 'river_jade') &&
+      player.y <= underTile.height + 0.12,
+  );
+  const inLavaNow = Boolean(underTile && underTile.surface === 'lava' && player.y <= underTile.height + 0.12);
+  const movingFast = Math.hypot(player.vx, player.vz) > 0.35;
+
+  if ((inWaterNow || inLavaNow) && movingFast && Math.random() < dt * 7.5) {
+    events.push({ type: 'swim_splash', x: player.x, y: (underTile?.height ?? player.y) + 0.08, z: player.z, lava: inLavaNow });
+  }
+  player.inWater = inWaterNow;
+  player.inLava = inLavaNow;
+
+  if (inLavaNow) {
+    // Swimming in lava: constant 4% Max HP/s ticking damage + keeps 3s fire burn primed for exit!
+    player.burnTimer = 3.0;
+    player.burnTickTimer = 0;
+    player.lavaTickTimer += dt;
+    if (Math.random() < dt * 9) {
+      events.push({ type: 'player_burn_fx', x: player.x, y: player.y + 0.5, z: player.z });
+    }
+    if (player.lavaTickTimer >= 1.0) {
+      player.lavaTickTimer -= 1.0;
+      const lavaDmg = Math.max(1, Math.round(player.maxHp * 0.04));
+      applyHazardDamage(player, lavaDmg, 'Tried to swim in lava', events);
+      if (player.dead) return;
+    }
+  } else {
+    player.lavaTickTimer = 0;
+    if (player.burnTimer > 0) {
+      // On fire for 3 seconds after leaving lava: fire particles + 0.1%-1.0% Max HP/s burn debuff!
+      player.burnTimer = Math.max(0, player.burnTimer - dt);
+      player.burnTickTimer += dt;
+      if (Math.random() < dt * 10) {
+        events.push({ type: 'player_burn_fx', x: player.x, y: player.y + 0.65, z: player.z });
+      }
+      if (player.burnTickTimer >= 1.0) {
+        player.burnTickTimer -= 1.0;
+        const pct = 0.001 + Math.random() * 0.009; // 0.1% to 1.0% Max HP
+        const burnDmg = Math.max(1, Math.round(player.maxHp * pct));
+        applyHazardDamage(player, burnDmg, 'Burned to a crisp after leaving lava', events);
+        if (player.dead) return;
+      }
+    } else {
+      player.burnTickTimer = 0;
+    }
+  }
+
+  if (player.y < -1.5) {
+    // Only true sky-void falls return safely to nearest ledge/spawn
+    player.x = map.spawn.x;
+    player.y = map.spawn.y + 0.4;
+    player.z = map.spawn.z;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+  }
+
+  // 5. Animation state
+  const horizSpeed = Math.hypot(player.vx, player.vz);
+  let nextAnim = player.animState;
+  if (!player.grounded) nextAnim = player.vy >= 0 ? 'jump' : 'fall';
+  else if (horizSpeed > 0.25) nextAnim = 'walk';
+  else nextAnim = 'idle';
+
+  if (nextAnim !== player.animState) {
+    player.animState = nextAnim;
+    player.animTime = 0;
+  } else {
+    player.animTime += dt;
+  }
+
+  // 6. Skill Cooldowns & Triggering
+  for (let i = 0; i < 4; i++) {
+    player.skillCooldowns[i] = Math.max(0, player.skillCooldowns[i] - dt);
+  }
+  player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
+  const strike = player.pendingStrike;
+  if (strike && (strike.delay -= dt) <= 0) {
+    if (strike.pulse === undefined) {
+      player.pendingStrike = null;
+      releaseSkill(player,map,mobs,drops,projectiles,strike.min,strike.max,events);
+    } else {
+      const pulse = strike.pulse;
+      const angle = player.lastAttackAngle + [0,-.12,.12][pulse];
+      player.lastAttackStyle = 'flaming';
+      events.push({type:'sfx',sound:'flaming_slash'});
+      const reach = getActiveClassSkills(player.className,2)[1].reach;
+      events.push({type:'flaming_slash',x:player.x,y:player.y+.54+pulse*.12,z:player.z,angle,reach});
+      applyConeHit(player,map,mobs,drops,angle,reach,68*Math.PI/180,strike.min,strike.max,true,events,1);
+      player.pendingStrike = pulse<2 ? {...strike,pulse:pulse+1,delay:.115+strike.delay} : null;
+    }
+  }
+
+  if (!isMountCombatLocked(player) && input.skillSlotPressed !== null) {
+    // ALL skills aim directly toward the screen cursor whenever cursor coordinates are available!
+    player.bufferedSkill = { slot: input.skillSlotPressed, aim: input.aimWorld ?? null };
+  }
+  if (player.bufferedSkill && !player.pendingStrike) {
+    const { slot, aim } = player.bufferedSkill;
+    player.bufferedSkill = null;
+    const skills = getActiveClassSkills(player.className, player.jobTier);
+    const skill = skills[slot];
+    if (skill) {
+      if (!isSkillUnlocked(player, slot)) {
+        const reqLv = SKILL_UNLOCK_LEVELS[slot] ?? 1;
+        pushSkillWarn(events, `${skill.name} unlocks at Level ${reqLv}!`);
+      } else if (player.skillCooldowns[skill.slot] <= 0) {
+        if (player.mp < skill.mpCost) {
+          pushSkillWarn(events, `Need ${skill.mpCost} MP for ${skill.name}!`);
+        } else {
+          let angle = player.facingAngle;
+          if (aim) {
+            const adx = aim.x - player.x;
+            const adz = aim.z - player.z;
+            if (Math.hypot(adx, adz) > 0.05) {
+              angle = Math.atan2(adz, adx);
+              const screenDx = (adx - adz) * Math.SQRT1_2;
+              const screenDz = (adx + adz) * Math.SQRT1_2;
+              player.facing = vectorToDirection8(screenDx, screenDz, player.facing);
+              player.facingAngle = angle;
+            }
+          }
+          beginSkill(player, skill, angle);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+// Use the game's TypeScript entry points and an in-memory save slot.
+const values = new Map();
+globalThis.window = { localStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) } };
+const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+try {
+  const [{ GameWorld }, player, map, { FRONTIER_ITEMS, FRONTIER_LOOT, FRONTIER_SETS }, { FRONTIER_QUESTS },
+    { ITEM_BY_ID }, combat, animation] = await Promise.all([
+    'sim/world', 'sim/player', 'sim/map', 'data/frontierGear', 'data/frontierQuests', 'data/items',
+    'sim/frontierCombat', 'assets/heroAnimation',
+  ].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const w = new GameWorld();
+  const idle = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressedThisTick: false, skillSlotPressed: null,
+    skillFromMouse: false, interactPressed: false, useHpPotionPressed: false, useMpPotionPressed: false };
+  const sources = new Set(w.map.npcs.flatMap(n => n.shopItemIds ?? []));
+  for (const [kind, drops] of Object.entries(FRONTIER_LOOT)) {
+    assert(w.mobs.some(m => m.kind === kind), kind);
+    for (const drop of drops) { assert(ITEM_BY_ID[drop.itemId] && drop.chance > 0); sources.add(drop.itemId); }
+  }
+  for (const cls of ['Warrior', 'Mage', 'Archer']) {
+    w.resetForClass(cls);
+    const p = w.player;
+    p.level = 60;
+    p.xpToNext = player.xpForNextLevel(60);
+    for (const quest of FRONTIER_QUESTS) {
+      assert(w.map.npcs.some(n => n.id === quest.giverNpcId));
+      assert(w.acceptQuest(quest.id), quest.id);
+      if (quest.deliveryItemId) player.addItemToInventory(p, quest.deliveryItemId, quest.requiredCount);
+      if (quest.targetMob) for (let i = 0; i < quest.requiredCount; i++) player.recordQuestKill(p, quest.targetMob, []);
+      assert(w.completeQuest(quest.id), quest.id);
+      assert(!w.completeQuest(quest.id));
+      for (const r of player.getQuestRewards(quest, cls)) {
+        assert(p.inventory.some(i => i.itemId === r.itemId));
+        sources.add(r.itemId);
+      }
+    }
+    for (const set of FRONTIER_SETS.filter(s => s.classReq === cls)) {
+      for (const slot of Object.keys(set.pieces)) assert(w.equipItem(set.id + '_' + slot));
+      assert.equal(p.activeGearSet, set.id);
+    }
+    for (let slot = 0; slot < 4; slot++) {
+      p.mp = p.maxMp;
+      w.update(1/60, { ...idle, skillSlotPressed: slot });
+      assert.equal(p.lastSkillSlot, slot);
+      assert.equal(animation.currentHeroPose(p, 0, false), 20 + (p.grounded ? 0 : 20) + slot * 5);
+      const phases = new Set();
+      for (let i = 0; i < 30; i++) {
+        if (p.attackAnimTimer > 0) phases.add(animation.currentHeroPose(p, 0, false) % 5);
+        w.update(1/60, idle);
+      }
+      assert.equal(phases.size, 5);
+    }
+    for (let i = 0; i < 90; i++) w.update(1/60, idle);
+    const poses = new Set();
+    for (let i = 0; i < 90; i++) {
+      w.update(1/60, { ...idle, jumpPressedThisTick: i === 0 || i === 12, jumpHeld: true });
+      poses.add(animation.currentHeroPose(p, 0, false));
+    }
+    for (const pose of [11,13,14,15,16]) assert(poses.has(pose), 'Missing airborne pose ' + pose);
+    assert(p.grounded);
+  }
+  for (const item of FRONTIER_ITEMS) assert(sources.has(item.id), item.id);
+  function walkableRoute(start, end, climbHeight = 0.34) {
+    const { width, depth } = w.map;
+    const id = (x, z) => Math.floor(x) + Math.floor(z) * width;
+    const queue = [id(start.x, start.z)], seen = new Set(queue);
+    for (let i = 0; i < queue.length; i++) {
+      const tile = w.map.tiles[queue[i]];
+      if (queue[i] === id(end.x, end.z)) return true;
+      for (const [dx, dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+        const x = tile.tx + dx, z = tile.tz + dz, key = id(x,z);
+        if (x < 0 || x >= width || z < 0 || z >= depth || seen.has(key)) continue;
+        const next = w.map.tiles[key];
+        if (next.walkable && Math.abs(next.height - tile.height) <= climbHeight &&
+          !map.isPositionBlocked(w.map, x + 0.5, z + 0.5, next.height, 0.32)) {
+          queue.push(key); seen.add(key);
+        }
+      }
+    }
+    return false;
+  }
+  for (const [zone, kind, level] of [['brineglass-reach','pearl_regent',40], ['dusk-orrery','last_astronomer',50]]) {
+    w.teleportToTown(true);
+    w.player.level = level - 1;
+    assert(!w.travelToWaystone(zone));
+    w.player.level++;
+    assert(w.travelToWaystone(zone));
+    assert.equal(map.getZoneInfoAt(w.player.x,w.player.z).id, zone);
+    const boss = w.mobs.find(m => m.kind === kind);
+    assert(walkableRoute(w.player, boss), 'Route to ' + kind);
+    const arena = w.map.fastTravelPoints.find(pt => pt.id === 'aethermoor-ruins');
+    assert(walkableRoute(w.player, arena), 'Bridge to ' + zone);
+    for (const hp of [boss.maxHp, boss.maxHp / 2]) {
+      boss.hp = hp;
+      for (let n = 0; n < 2; n++) {
+        const hazards = [], shots = [];
+        combat.startFrontierCast(boss, w.player, hazards, []);
+        combat.finishFrontierCast(boss, shots);
+        assert(hazards.length + shots.length > 0);
+      }
+    }
+    Object.assign(w.player, {x: boss.x, y: boss.y, z: boss.z - 0.7, grounded: true});
+    boss.specialCooldown = 0;
+    boss.state = 'idle';
+    const encounter = w.update(1/60, idle);
+    assert.equal(encounter.activeBoss?.kind, kind);
+    assert(encounter.hazards.length > 0);
+    boss.hp = 1;
+    w.player.skillCooldowns[0] = 0;
+    w.update(1/60, { ...idle, skillSlotPressed: 0, skillFromMouse: true, aimWorld: {x: boss.x, z: boss.z} });
+    for (let i = 0; i < 18; i++) w.update(1/60, idle);
+    assert(!boss.alive && w.player.journal.defeats[kind] === 1);
+    assert(w.drops.some(d => d.kind === 'item'));
+  }
+  const { districts } = await vite.ssrLoadModule('/src/sim/silkRoad.ts');
+  const { outsideDoor, insideDoor, houseResidents } = await vite.ssrLoadModule('/src/sim/interiors.ts');
+  const interact = { ...idle, interactPressed: true };
+  w.resetForClass('Warrior');
+  for (const house of w.map.houses) {
+    const door = outsideDoor(house);
+    assert(!map.isPositionBlocked(w.map,door.x,door.z,door.y,.32),house.id);
+    if (house.townName === 'Havenbrook Town' && !house.id.startsWith('interior-')) {
+      assert(walkableRoute(w.map.townSpawn, door), house.name);
+    }
+    Object.assign(w.player, door);
+    assert.equal(w.update(0, idle).doorway, house.name);
+    const arrival = w.update(1/60, interact);
+    assert.equal(arrival.room.id, house.id);
+    assert.equal(arrival.room.width, house.width);
+    assert.equal(arrival.mobs.length, 0);
+    assert(w.loadFromStorage());
+    assert.equal(w.update(0, idle).room.id, house.id);
+    const target = house.fixtures.find(f => f.type === ({'willow-inn':'bed','copper-forge':'anvil','paper-hall':'table'})[house.id]);
+    if (houseResidents(house).length) {
+      const npc = houseResidents(house)[0];
+      Object.assign(w.player,{x:npc.x,z:npc.z});
+      assert(w.update(1/60,interact).events.some(e=>e.type==='interact_npc' && e.npcId===npc.id),house.name);
+    } else if (target) {
+      Object.assign(w.player, { x: target.x, z: target.z + target.d + .48, hp: 1 });
+      assert(w.update(1/60, interact).events.some(e => e.type === 'toast' && e.text === house.note));
+      if (house.id === 'willow-inn') assert.equal(w.player.hp, w.player.maxHp);
+    }
+    Object.assign(w.player, insideDoor(house));
+    assert.equal(w.update(1/60, interact).room, null);
+    assert(Math.hypot(w.player.x-door.x, w.player.z-door.z) < .1);
+  }
+  const { worldX, authoredX, worldZ, authoredZ } = await vite.ssrLoadModule('/src/sim/worldLayout.ts');
+  assert.equal(w.map.depth,563);
+  assert(Math.abs(w.map.width*w.map.depth/(1536*1010)-.31)<.002);
+  assert.equal(worldZ(206)-worldZ(110),96);
+  assert.equal(worldZ(280)-worldZ(206),74);
+  assert.equal(w.map.houses.length,w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).length);
+  const occupancy=w.map.houses.filter(h=>houseResidents(h).length).length/w.map.houses.length;
+  assert(occupancy>=.70 && occupancy<=.80);
+  assert.equal(w.map.settlements.length,15);
+  const species=new Set(w.map.houses.flatMap(houseResidents).map(n=>n.resident));
+  for(const kind of ['human','elder','golem','skeleton','goblin','alien'])assert(species.has(kind),kind);
+  const {inSettlement} = await vite.ssrLoadModule('/src/sim/landmarks.ts');
+  for(const settlement of w.map.settlements){
+    const buildings=w.map.props.filter(p=>p.settlementId===settlement.id);
+    assert(buildings.length>=3 && buildings.length<=7,settlement.id);
+    assert(w.map.npcs.some(n=>n.id==='hamlet-host-'+settlement.id));
+    assert(!w.map.fastTravelPoints.some(p=>p.id===settlement.id));
+    const zone=map.getZoneInfoAt(settlement.x,settlement.z).id;
+    const anchor=w.map.fastTravelPoints.find(p=>p.id===zone);
+    assert(walkableRoute(anchor,{x:settlement.x+2.5,z:settlement.z+1.5},settlement.id==='frostfold'?.68:.34),settlement.id);
+  }
+  assert(!w.mobs.some(m=>inSettlement(w.map,m.spawnX,m.spawnZ)));
+  assert(w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).every(p=>p.architecture));
+  const residentList = [...w.map.npcs,...w.map.houses.flatMap(houseResidents)];
+  const residentLines=residentList.filter(n=>n.resident).map(n=>n.greeting);
+  assert.equal(new Set(residentLines).size,residentLines.length);
+  assert(residentList.every(n=>n.dialogueZone && n.lines.length),residentList.filter(n=>!n.lines.length).map(n=>n.id).join());
+  const cottage=w.map.props.find(p=>p.id==='hamlet-frostfold-1');
+  const theta=cottage.rotationY;
+  const sample=distance=>({x:cottage.x+Math.cos(theta)*(cottage.halfWidth+distance),
+    z:cottage.z-Math.sin(theta)*(cottage.halfWidth+distance)});
+  const before=sample(.4), blocked=sample(.12);
+  assert(!map.isPositionBlocked(w.map,before.x,before.z,cottage.baseY,.32));
+  assert(map.isPositionBlocked(w.map,blocked.x,blocked.z,cottage.baseY,.32));
+  assert.deepEqual(map.resolveEntityPosition(w.map,before.x,before.z,cottage.baseY,.32),before);
+  const xenon=w.map.fastTravelPoints.find(p=>p.id==='xenon-expanse');
+  const { XENON_CRATERS }=await vite.ssrLoadModule('/src/sim/xenonTerrain.ts');
+  assert(walkableRoute({x:604.59,z:471.62},xenon),'reported Xenon basin');
+  for(const [x,z] of XENON_CRATERS){
+    const example={x:worldX(x,z)+1.5,z:worldZ(z)+1.5};
+    assert(walkableRoute(example,xenon),'crater '+x+','+z);
+  }
+  const exits=w.map.props.filter(p=>p.kind==='xenon_escape');
+  assert(exits.length>=10);
+  const guards=w.map.props.filter(p=>p.kind==='alien_guard').sort((a,b)=>a.x-b.x);
+  assert.equal(guards.length,89);
+  const gate=worldX(map.XENON_GATE_X,map.ALIEN_Z);
+  const interval=guards[1].x-guards[0].x;
+  for (let i=1;i<guards.length;i++) {
+    if(guards[i-1].x<gate && guards[i].x>gate)continue;
+    assert(Math.abs(guards[i].x-guards[i-1].x-interval)<1e-8);
+  }
+  const sizesByKind = new Map();
+  for(const m of w.mobs.filter(m=>!m.isBoss&&!m.ownerId)){
+    const sizes=sizesByKind.get(m.kind)??new Set();
+    sizes.add(m.size);sizesByKind.set(m.kind,sizes);
+  }
+  assert([...sizesByKind.values()].every(sizes=>sizes.size===4));
+  const slimes=w.mobs.filter(m=>m.kind==='slime');
+  assert(slimes.filter(m=>m.size==='Extra Large').length<slimes.filter(m=>m.size==='Large').length);
+  assert.equal(w.mobs.filter(m=>m.kind==='slime').length,21);
+  assert(w.map.tiles.some(t=>t.surface==='alien_crater' && t.height>6));
+  assert(worldX(325,248)-worldX(315,248)<30);
+  assert(Math.abs(worldX(44,241)-worldX(34,241)-30)<1e-8);
+  assert(Math.abs(worldX(240,246)-worldX(230,246)-10)<1e-8);
+  assert(Math.abs(worldX(245,155)-worldX(235,155)-10)<1e-8);
+  for (const [x,z] of [[34,52],[316,45],[468,48],[452,158],[358,354],[454,352]]) {
+    assert(Math.abs(worldX(x+5,z)-worldX(x-5,z)-7.5)<1e-8);
+  }
+  const scenery = new Map();
+  for (const prop of w.map.props.filter(prop=>prop.id.startsWith('scenery-'))) {
+    const {id} = map.getZoneInfoAt(prop.x,prop.z);
+    scenery.set(id,(scenery.get(id)??0)+1);
+  }
+  assert.equal(scenery.size,18);
+  assert([...scenery.values()].every(count=>count===32));
+  const { worldTime } = await vite.ssrLoadModule('/src/sim/worldClock.ts');
+  assert(worldTime(550,'east-wilds',false).raining);
+  assert(worldTime(609.99,'east-wilds',false).raining);
+  assert(!worldTime(610,'east-wilds',false).raining);
+  assert(!worldTime(570,'east-wilds',true).raining);
+  assert(!worldTime(570,'vermilion-kilns',false).raining);
+  assert.equal(worldTime(720,'training-meadow',false).daylight,1);
+  assert.equal(worldTime(1439,'training-meadow',false).daylight,0);
+  assert.equal(worldTime(1440,'training-meadow',false).minute,0);
+  const oldMapSave = w.exportSavePayload();
+  delete oldMapSave.journal.worldLayout;
+  oldMapSave.x = 304;
+  oldMapSave.z = 246;
+  oldMapSave.y = 0;
+  oldMapSave.inventory.push({itemId:'weapon_scroll_100',qty:3},{itemId:'weapon_scroll_70',qty:2});
+  w.applySavePayload(oldMapSave);
+  assert.equal(authoredX(w.player.x,authoredZ(w.player.z)),304);
+  assert.equal(w.player.inventory.find(i=>i.itemId==='weapon_scroll_70').qty,5);
+  assert(!w.player.inventory.some(i=>i.itemId==='weapon_scroll_100'));
+  assert.deepEqual(Object.values(ITEM_BY_ID).filter(i=>i.stats?.scrollChance !== undefined)
+    .map(i=>i.stats.scrollChance).sort(),[.3,.6,.7]);
+  const restored = w.exportSavePayload();
+  const prior = {...restored,journal:{...restored.journal,worldLayout:2},x:830,z:246};
+  w.applySavePayload(prior);
+  assert.equal(w.player.z,worldZ(246));
+  assert.equal(w.player.x,restored.x);
+  w.applySavePayload({...prior,journal:{...prior.journal,worldLayout:3},z:298});
+  assert.equal(w.player.z,worldZ(246));
+  assert.equal(w.player.x,restored.x);
+  w.applySavePayload(restored);
+  assert.equal(authoredX(w.player.x,authoredZ(w.player.z)),304);
+  const south = { x: worldX(215.5,288.5), z: worldZ(288.5) };
+  assert(walkableRoute(w.map.spawn, south));
+  for (const district of districts) {
+    const point = w.map.fastTravelPoints.find(p => p.id === district.id);
+    assert.equal(map.getZoneInfoAt(point.x, point.z).id, district.id);
+    assert(walkableRoute(south, point), district.name);
+    assert(w.mobs.some(m => m.kind === district.fauna && map.getZoneInfoAt(m.x,m.z).id === district.id));
+  }
+  for (const [id, kind] of [['vermilion-kilns','kilnmaster'], ['nine-bells','bell_keeper']]) {
+    const boss = w.mobs.find(m => m.kind === kind);
+    const point = w.map.fastTravelPoints.find(p => p.id === id);
+    assert(walkableRoute(point, boss), kind);
+    assert(boss.isBoss && boss.maxHp < w.mobs.find(m => m.kind === 'pearl_regent').maxHp);
+    const phase = hp => {
+      boss.hp = hp;
+      boss.specialCount = 0;
+      const patterns = [];
+      for (let turn = 0; turn < 2; turn++) {
+        const hazards = [], events = [];
+        combat.startFrontierCast(boss, w.player, hazards, events);
+        assert(events.some(e => e.type === 'toast'));
+        assert(hazards.every(h => h.damage === boss.maxDmg && h.timer > .7));
+        assert(new Set(hazards.map(h => h.timer)).size > 1);
+        patterns.push(hazards);
+      }
+      return patterns;
+    };
+    const calm = phase(boss.maxHp), critical = phase(boss.maxHp / 2);
+    assert(critical[1].length > calm[1].length);
+    assert(calm.flat().some(h => h.innerRadius > 0));
+  }
+  const { damageMob, stepMobs } = await vite.ssrLoadModule('/src/sim/mobs.ts');
+  w.resetForClass('Warrior');
+  for (const [kind,count] of [['kilnmaster',2],['bell_keeper',3],['last_astronomer',4]]) {
+    const boss=w.mobs.find(m=>m.kind===kind);
+    const pillars=w.mobs.filter(m=>m.ownerId===boss.id);
+    assert.equal(pillars.length,count);
+    Object.assign(w.player,{x:boss.x,y:boss.y,z:boss.z});
+    boss.specialCooldown=10;
+    boss.hp=Math.round(boss.maxHp/2);
+    const before=boss.hp;
+    boss.healingTimer=0;
+    stepMobs(w.mobs,w.player,w.map,[],[],1/60,[]);
+    assert(boss.hp>before);
+    for(const pillar of pillars)assert(damageMob(pillar,pillar.hp,0,0,false,false,[],[]));
+    boss.healingTimer=0;
+    const now=boss.hp;
+    stepMobs(w.mobs,w.player,w.map,[],[],1/60,[]);
+    assert.equal(boss.hp,now);
+  }
+  const skills=await vite.ssrLoadModule('/src/data/items.ts');
+  w.resetForClass('Warrior');
+  w.player.level=16;
+  player.setPlayerJobTier(w.player,2,[]);
+  w.player.mp=100;
+  const slashes=[];
+  for(let i=0;i<30;i++){
+    const s=w.update(1/60,{...idle,skillSlotPressed:i===0?1:null});
+    slashes.push(...s.events.filter(e=>e.type==='flaming_slash').map(e=>({reach:e.reach,frame:i})));
+  }
+  assert.equal(slashes.length,3);
+  assert(slashes.every((e,i)=>Math.abs(e.reach-skills.getActiveClassSkills('Warrior',1)[1].reach*1.25)<1e-6 && (!i || e.frame>slashes[i-1].frame)));
+  console.log('Verified '+w.map.houses.length+' enterable buildings, all settlements and their exclusion zones, healing pillars, and the Warrior triple slash.');
+  w.player.level = 60;
+  console.log('Verified map widths, 576 regional objects, six arena widths, local rainfall and clock rollover, and migration of world positions and enhancement scrolls.');
+  const old = w.exportSavePayload();
+  delete old.journal;
+  w.applySavePayload(old);
+  assert.equal(w.player.journal.hunt, null);
+  assert(w.manageHunt('watch', 'start'));
+  const skeleton = w.mobs.find(m => m.kind === 'skeleton');
+  for (let i = 0; i < 12; i++) player.onMobKilledByPlayer(w.player, skeleton, []);
+  w.saveToStorage();
+  w.resetForClass('Mage');
+  assert(w.loadFromStorage());
+  assert(w.manageHunt('watch','collect'));
+  assert(!w.manageHunt('watch','collect'));
+  assert(w.claimSeal('streak'));
+  assert(!w.claimSeal('streak'));
+  console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
+} finally {
+  await vite.close();
+}

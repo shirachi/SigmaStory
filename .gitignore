@@ -1,0 +1,27 @@
+# Dependencies & Build Output
+node_modules/
+dist/
+.vite/
+
+# Local SQLite Database (player accounts & saves — do not overwrite in Git!)
+server/database.sqlite
+server/database.sqlite-shm
+server/database.sqlite-wal
+*.sqlite
+*.sqlite3
+
+# Logs & Temp Files
+*.log
+npm-debug.log*
+.env
+.env.local
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Launcher browser profile (cache, cookies, session data)
+.sigmastory-profile/

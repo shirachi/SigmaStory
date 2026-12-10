@@ -1,0 +1,16 @@
+{
+  "name": "SigmaStory",
+  "short_name": "SigmaStory",
+  "description": "SigmaStory — 2.5D Pixel RPG",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141926",
+  "theme_color": "#141926",
+  "icons": [
+    {
+      "src": "/sigmastory-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
