@@ -407,6 +407,72 @@ body {
   transition: transform 100ms ease-out;
 }
 
+/* Boss phases: 70/50/30% tick marks, phase label and the ENRAGE pulse. */
+.boss-bar-track { position: relative; }
+.boss-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff3b0;
+  box-shadow: 0 0 0 1px var(--hud-ink);
+}
+.boss-tick.passed { background: #ff6b3d; opacity: 0.6; }
+.boss-phase-label {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffe8a3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.boss-bar-wrap.enraged {
+  border-color: #ff4b2b;
+  animation: boss-enrage-pulse 0.8s ease-in-out infinite alternate;
+}
+.boss-bar-wrap.enraged .boss-bar-header,
+.boss-bar-wrap.enraged .boss-phase-label { color: #ff8a65; }
+.boss-bar-wrap.enraged .boss-bar-fill { background: linear-gradient(90deg, #9e0f0f, #ff2b2b, #ff7b00); }
+@keyframes boss-enrage-pulse {
+  from { box-shadow: 0 0 6px rgba(255, 60, 30, 0.45); }
+  to { box-shadow: 0 0 22px rgba(255, 60, 30, 0.95); }
+}
+
+/* Big centred banner announcing each boss phase. */
+.boss-phase-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 22vh;
+}
+.boss-phase-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 26px;
+  background: rgba(20, 10, 8, 0.92);
+  border: 3px solid #ffd43b;
+  color: #fff3d6;
+  font-size: 12px;
+  text-align: center;
+  animation: boss-phase-in 0.35s ease-out;
+}
+.boss-phase-card em { font-style: normal; font-size: 11px; letter-spacing: 0.2em; color: #ffd43b; }
+.boss-phase-card strong { font-size: 28px; letter-spacing: 0.08em; text-shadow: 2px 2px 0 #000; }
+.boss-phase-banner.enraged .boss-phase-card { border-color: #ff3b1f; box-shadow: 0 0 34px rgba(255, 59, 31, 0.8); }
+.boss-phase-banner.enraged .boss-phase-card strong { color: #ff6b3d; }
+.boss-phase-banner.final .boss-phase-card { background: rgba(40, 4, 4, 0.94); }
+@keyframes boss-phase-in {
+  from { transform: scale(1.35); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
 /* --- BOTTOM SKILL DOCK (Perched cleanly above the Flat Bottom Hero Bar!) --- */
 .hud-skill-dock {
   position: absolute;
@@ -2256,7 +2322,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .damage-number,
   .toast-item,
-  .upgrade-alert-bang {
+  .upgrade-alert-bang,
+  .boss-bar-wrap.enraged,
+  .boss-phase-card {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

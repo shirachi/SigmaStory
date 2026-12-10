@@ -373,6 +373,9 @@ function frame(now: number): void {
       case 'boss_fullscreen_warn':
         hud.showBossCataclysmAlert(ev.bossName, false, `COSMIC CATACLYSM IN ${ev.seconds}s — 75% MAX HP UNAVOIDABLE!`);
         break;
+      case 'boss_phase':
+        hud.showBossPhaseBanner(ev.bossName, ev.phaseName, ev.banner, ev.enraged, ev.final);
+        break;
       case 'boss_fullscreen_blast':
         hud.showBossCataclysmAlert(ev.bossName, true, `COSMIC CATACLYSM HIT FOR -${ev.damage.toLocaleString()} HP!`);
         break;

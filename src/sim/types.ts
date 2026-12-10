@@ -525,6 +525,14 @@ export interface MobState {
   cosmicWarned?: boolean;
   flightPhase?: number;
   roamBounds: RoamBounds;
+  /** Boss phase index (0 = opening). Bosses only; see src/sim/bossPhases.ts. */
+  phaseIndex?: number;
+  /** Seconds left in the invulnerable phase-transition roar. Bosses only. */
+  phaseTimer?: number;
+  /** True while the boss is in an ENRAGE phase (50% / 30%). */
+  enraged?: boolean;
+  /** Set on adds summoned by a boss phase. Adds never respawn on their own. */
+  summonerId?: string;
 }
 
 export interface PlayerState {
@@ -695,6 +703,20 @@ export type SimEvent =
   | { type: 'alien_laser'; x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }
   | { type: 'boss_fullscreen_warn'; bossName: string; seconds: number }
   | { type: 'boss_fullscreen_blast'; bossName: string; damage: number }
+  | {
+      type: 'boss_phase';
+      mobId: string;
+      kind: MobKind;
+      bossName: string;
+      phaseIndex: number;
+      phaseName: string;
+      banner: string;
+      enraged: boolean;
+      final: boolean;
+      x: number;
+      y: number;
+      z: number;
+    }
   | { type: 'mount_changed'; state: 'summoning' | 'riding' | 'dismissing' | 'none' }
   | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic' };
 

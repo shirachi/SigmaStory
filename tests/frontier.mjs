@@ -114,6 +114,113 @@ try {
     assert(!boss.alive && w.player.journal.defeats[kind] === 1);
     assert(w.drops.some(d => d.kind === 'item'));
   }
+  // Boss revamp: HP = 7x the region's toughest regular monster, and 70/50/30% phases.
+  const bossPhases = await vite.ssrLoadModule('/src/sim/bossPhases.ts');
+  const { damageMob, stepMobs, mobBaseMaxHp, resetAllMobsOnPlayerDeath } = await vite.ssrLoadModule('/src/sim/mobs.ts');
+  w.resetForClass('Warrior');
+  const bosses = w.mobs.filter(m => m.isBoss);
+  for (const kind of ['ignis_rex', 'cloud_colossus', 'pearl_regent', 'last_astronomer', 'kilnmaster', 'bell_keeper', 'xenon_octopus']) {
+    assert(bosses.some(b => b.kind === kind), kind);
+  }
+  for (const boss of bosses) {
+    const region = bossPhases.BOSS_REGION_MOBS[boss.kind];
+    assert(region && region.length > 0, 'Region row for ' + boss.kind);
+    for (const kind of region) assert(w.mobs.some(m => m.kind === kind && !m.isBoss && !m.ownerId), kind + ' spawns');
+    assert.equal(boss.maxHp, 7 * Math.max(...region.map(kind => mobBaseMaxHp(kind))), boss.kind + ' HP');
+    const phases = bossPhases.bossEncounter(boss.kind).phases;
+    assert(phases.length >= 4 && phases[2].enraged && phases[3].enraged);
+    assert.deepEqual(bossPhases.bossPhaseMarks(boss.kind), [0.7, 0.5, 0.3]);
+    Object.assign(w.player, { x: boss.x + 1.2, y: boss.y, z: boss.z, dead: false, hp: w.player.maxHp });
+    const events = [];
+    const baseMax = boss.maxDmg;
+    let hazardTotal = 0, shotTotal = 0, phaseHazards = [];
+    const run = seconds => {
+      const hazards = [], shots = [];
+      for (let i = 0; i < seconds * 60; i++) {
+        // Stand beside the boss on the arena-centre side so the player stays inside its zone.
+        const side = boss.x < (boss.roamBounds.minX + boss.roamBounds.maxX) / 2 ? 1.2 : -1.2;
+        // Grounded player: the Xenon Octopus hovers well above boss.groundY.
+        Object.assign(w.player, { x: boss.x + side, z: boss.z, y: boss.groundY, dead: false });
+        stepMobs(w.mobs, w.player, w.map, shots, hazards, 1/60, events);
+        hazardTotal += hazards.length; shotTotal += shots.length;
+        phaseHazards.push(...hazards.filter(h => h.id.startsWith('boss_phase_')));
+        hazards.length = 0; shots.length = 0;
+      }
+    };
+    const hitTo = frac => {
+      boss.phaseTimer = 0;
+      damageMob(boss, boss.hp - Math.floor(boss.maxHp * frac), 0, 0, false, false, [], events);
+    };
+    assert.equal(boss.phaseIndex ?? 0, 0);
+    hitTo(0.69);
+    assert.equal(boss.phaseIndex, 1, boss.kind + ' 70%');
+    assert(boss.phaseTimer > 0 && !boss.enraged);
+    const roarHp = boss.hp;
+    damageMob(boss, 50, 0, 0, false, false, [], events);
+    assert.equal(boss.hp, roarHp, 'Invulnerable during the roar');
+    run(1.2);
+    assert.equal(boss.phaseTimer, 0);
+    hazardTotal = shotTotal = 0;
+    run(9);
+    assert(hazardTotal + shotTotal > 0, boss.kind + ' phase 1 mechanic');
+    hitTo(0.49);
+    assert.equal(boss.phaseIndex, 2, boss.kind + ' 50%');
+    assert(boss.enraged && boss.maxDmg > baseMax);
+    run(1.2);
+    if (boss.kind === 'xenon_octopus') {
+      phaseHazards = [];
+      run(9);
+      // Tentacle Storm: 4 lines x 5 slam steps must all land even while the octopus hovers.
+      assert(phaseHazards.filter(h => h.color === 0xff3df2).length >= 16, 'Tentacle slams');
+    }
+    if (boss.kind === 'pearl_regent') {
+      run(0.1);
+      assert(bossPhases.isBossShielded(boss), 'Pearl Shell up');
+      const lancers = w.mobs.filter(m => m.summonerId === boss.id && m.alive);
+      assert.equal(lancers.length, 2);
+      const before = boss.hp;
+      damageMob(boss, 1000, 0, 0, false, false, [], events);
+      assert.equal(before - boss.hp, 150, 'Pearl Shell reduces damage');
+      for (const lancer of lancers) damageMob(lancer, lancer.hp, 0, 0, false, false, [], events);
+      run(0.1);
+      assert(!bossPhases.isBossShielded(boss), 'Pearl Shell breaks');
+    }
+    if (boss.kind === 'frank_king') {
+      // Royal Guard: two Elite Knights shield the King until they fall.
+      run(0.1);
+      assert(bossPhases.isBossShielded(boss), 'Royal Guard up');
+      const guards = w.mobs.filter(m => m.summonerId === boss.id && m.alive && m.kind === 'hotdog_knight');
+      assert.equal(guards.length, 2);
+      for (const guard of guards) damageMob(guard, guard.hp, 0, 0, false, false, [], events);
+      run(0.1);
+      assert(!bossPhases.isBossShielded(boss), 'Royal Guard breaks');
+    }
+    hitTo(0.29);
+    assert.equal(boss.phaseIndex, 3, boss.kind + ' 30%');
+    run(1.3);
+    hazardTotal = shotTotal = 0;
+    run(12);
+    assert(hazardTotal + shotTotal > 0, boss.kind + ' phase 3 mechanic');
+    const phaseEvents = events.filter(e => e.type === 'boss_phase' && e.mobId === boss.id);
+    assert.deepEqual(phaseEvents.map(e => e.phaseIndex), [1, 2, 3]);
+    assert(phaseEvents[2].final && phaseEvents[1].enraged && !phaseEvents[0].enraged);
+    if (boss.kind === 'ignis_rex' || boss.kind === 'cloud_colossus') {
+      assert(w.mobs.some(m => m.summonerId === boss.id && m.alive), boss.kind + ' summons adds');
+    }
+    resetAllMobsOnPlayerDeath(w.mobs);
+    assert.equal(boss.phaseIndex, 0);
+    assert(!boss.enraged && boss.hp === boss.maxHp && boss.maxDmg === baseMax);
+    assert(!w.mobs.some(m => m.summonerId === boss.id && m.alive), 'Adds removed on reset');
+    // A single lethal hit kills without a roar, and adds never respawn.
+    hitTo(0.6);
+    run(1.2);
+    boss.phaseTimer = 0;
+    damageMob(boss, boss.hp, 0, 0, false, false, [], events);
+    assert(!boss.alive);
+    run(0.5);
+    assert(!w.mobs.some(m => m.summonerId === boss.id && m.alive));
+  }
+  console.log('Verified boss HP (7x region), 70/50/30% phases, roar invulnerability, Pearl Shell, adds and phase resets for ' + bosses.length + ' bosses.');
   const { districts } = await vite.ssrLoadModule('/src/sim/silkRoad.ts');
   const { outsideDoor, insideDoor, houseResidents } = await vite.ssrLoadModule('/src/sim/interiors.ts');
   const interact = { ...idle, interactPressed: true };
@@ -307,7 +414,6 @@ try {
     assert(critical[1].length > calm[1].length);
     assert(calm.flat().some(h => h.innerRadius > 0));
   }
-  const { damageMob, stepMobs } = await vite.ssrLoadModule('/src/sim/mobs.ts');
   w.resetForClass('Warrior');
   for (const [kind,count] of [['kilnmaster',2],['bell_keeper',3],['last_astronomer',4]]) {
     const boss=w.mobs.find(m=>m.kind===kind);

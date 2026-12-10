@@ -25,6 +25,7 @@ import {
   KeybindMap,
 } from '../input/keybinds';
 import { getTileAt, getZoneInfoAt } from '../sim/map';
+import { bossPhaseMarks, bossPhaseName, isBossShielded } from '../sim/bossPhases';
 import {
   DOUBLE_JUMP_LEVEL,
   SNAIL_MOUNT_LEVEL,
@@ -182,6 +183,10 @@ export class HudController {
   private activeNpc: NpcDef | null = null;
   private damageWindow: Array<{ time: number; dmg: number }> = [];
   private bossFlashTimer = 0;
+  private bossPhaseBannerTimer = 0;
+  private lastBossKind: MobState['kind'] | null = null;
+  private lastBossPhase = -1;
+  private lastBossEnraged = false;
   private authUser: AuthUser | null = null;
   private keybinds: KeybindMap;
   private listeningKeybindAction: KeybindAction | null = null;
@@ -229,6 +234,9 @@ export class HudController {
   private readonly bossName: HTMLElement;
   private readonly bossHpText: HTMLElement;
   private readonly bossFill: HTMLElement;
+  private readonly bossPhaseLabel: HTMLElement;
+  private readonly bossTicks: HTMLElement[];
+  private readonly bossPhaseBanner: HTMLElement;
   private readonly npcPrompt: HTMLElement;
   private readonly guardBubble: HTMLElement;
   private readonly playerPinArrow: HTMLElement;
@@ -334,6 +342,7 @@ export class HudController {
       <div class="mob-hud-layer" data-role="mob-hud-layer"></div>
       <div class="damage-layer" data-role="damage-layer"></div>
       <div class="boss-cataclysm-overlay hidden" data-role="boss-cataclysm-banner"></div>
+      <div class="boss-phase-banner hidden" data-role="boss-phase-banner" aria-live="assertive"></div>
       <div class="pickup-feed" data-role="pickup-feed" aria-live="polite"></div>
       <div class="guard-speech-bubble hidden" data-role="guard-bubble"></div>
       <div class="player-pin-arrow hidden" data-role="player-pin-arrow" aria-hidden="true">
@@ -354,7 +363,8 @@ export class HudController {
           <span data-role="boss-name">🔥 IGNIS REX · INFERNO OVERLORD</span>
           <span data-role="boss-hp-text">420 / 420</span>
         </div>
-        <div class="boss-bar-track"><div class="boss-bar-fill" data-role="boss-fill"></div></div>
+        <div class="boss-bar-track"><div class="boss-bar-fill" data-role="boss-fill"></div><i class="boss-tick" data-role="boss-tick"></i><i class="boss-tick" data-role="boss-tick"></i><i class="boss-tick" data-role="boss-tick"></i></div>
+        <div class="boss-phase-label" data-role="boss-phase">Opening</div>
       </div>
       <div class="pixel-panel combo-pill hidden" data-role="combo-pill">2x COMBO (+10% XP)</div>
 
@@ -737,6 +747,9 @@ export class HudController {
     this.bossName = container.querySelector('[data-role="boss-name"]')!;
     this.bossHpText = container.querySelector('[data-role="boss-hp-text"]')!;
     this.bossFill = container.querySelector('[data-role="boss-fill"]')!;
+    this.bossPhaseLabel = container.querySelector('[data-role="boss-phase"]')!;
+    this.bossTicks = Array.from(container.querySelectorAll<HTMLElement>('[data-role="boss-tick"]'));
+    this.bossPhaseBanner = container.querySelector('[data-role="boss-phase-banner"]')!;
     this.npcPrompt = container.querySelector('[data-role="npc-prompt"]')!;
     this.guardBubble = container.querySelector('[data-role="guard-bubble"]')!;
     this.playerPinArrow = container.querySelector('[data-role="player-pin-arrow"]')!;
@@ -1941,6 +1954,54 @@ export class HudController {
     this.damageWindow.push({ time: performance.now(), dmg });
   }
 
+  /** Phase label, 70/50/30% tick marks and the enrage pulse; every DOM write is diffed. */
+  private updateBossPhaseBar(boss: Readonly<MobState>): void {
+    const phaseIndex = boss.phaseIndex ?? 0;
+    const enraged = Boolean(boss.enraged);
+    if (boss.kind !== this.lastBossKind) {
+      this.lastBossKind = boss.kind;
+      this.lastBossPhase = -1;
+      const marks = bossPhaseMarks(boss.kind);
+      this.bossTicks.forEach((tick, i) => {
+        tick.style.display = i < marks.length ? '' : 'none';
+        if (i < marks.length) tick.style.left = `${marks[i] * 100}%`;
+      });
+    }
+    if (phaseIndex !== this.lastBossPhase) {
+      this.lastBossPhase = phaseIndex;
+      this.bossTicks.forEach((tick, i) => tick.classList.toggle('passed', phaseIndex > i));
+    }
+    if (enraged !== this.lastBossEnraged) {
+      this.lastBossEnraged = enraged;
+      this.bossWrap.classList.toggle('enraged', enraged);
+    }
+    const roar = (boss.phaseTimer ?? 0) > 0 ? ' · ROAR' : '';
+    const shell = isBossShielded(boss) ? ' · Shelled' : '';
+    this.setTxt(this.bossPhaseLabel, `${enraged ? 'ENRAGED · ' : 'Phase · '}${bossPhaseName(boss)}${shell}${roar}`);
+    const fill = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
+    if (this.textCache.get(this.bossFill) !== fill) {
+      this.textCache.set(this.bossFill, fill);
+      this.bossFill.style.transform = fill;
+    }
+  }
+
+  showBossPhaseBanner(bossName: string, phaseName: string, banner: string, enraged: boolean, final: boolean): void {
+    this.bossPhaseBannerTimer = 2.8;
+    const card = document.createElement('div');
+    card.className = 'boss-phase-card';
+    const title = document.createElement('strong');
+    title.textContent = phaseName;
+    const who = document.createElement('em');
+    who.textContent = bossName;
+    const detail = document.createElement('span');
+    detail.textContent = banner;
+    card.append(who, title, detail);
+    this.bossPhaseBanner.replaceChildren(card);
+    this.bossPhaseBanner.classList.remove('hidden', 'enraged', 'final');
+    if (enraged) this.bossPhaseBanner.classList.add('enraged');
+    if (final) this.bossPhaseBanner.classList.add('final');
+  }
+
   showBossCataclysmAlert(bossName: string, isBlast: boolean, detail: string): void {
     this.bossFlashTimer = isBlast ? 1.4 : 4.0;
     this.bossCataclysmBanner.classList.remove('hidden', 'warn-mode', 'blast-mode');
@@ -3117,6 +3178,10 @@ export class HudController {
         this.bossCataclysmBanner.classList.add('hidden');
       }
     }
+    if (this.bossPhaseBannerTimer > 0) {
+      this.bossPhaseBannerTimer = Math.max(0, this.bossPhaseBannerTimer - dt);
+      if (this.bossPhaseBannerTimer === 0) this.bossPhaseBanner.classList.add('hidden');
+    }
 
     // Alien Border Guard Floating Speech Bubble (~10 player sizes away!)
     if (guardAlert && this.activeModal === null) {
@@ -3314,10 +3379,9 @@ export class HudController {
     if (activeBoss) {
       this.bossWrap.classList.remove('hidden');
       const pillars=activeBoss.healingTimer===undefined ? 0 : this.latestMobsRef.filter(m=>m.ownerId===activeBoss.id&&m.alive).length;
-      const phase=activeBoss.hp<=activeBoss.maxHp/2 && ['pearl_regent','last_astronomer','kilnmaster','bell_keeper'].includes(activeBoss.kind) ? ' · Enraged' : '';
-      this.setTxt(this.bossName,`LV.${activeBoss.level} ${activeBoss.name}` + phase + (pillars ? ' · Healing pillars '+pillars : ''));
-      this.bossHpText.textContent = `${activeBoss.hp} / ${activeBoss.maxHp}`;
-      this.bossFill.style.transform = `scaleX(${Math.max(0, activeBoss.hp / activeBoss.maxHp)})`;
+      this.setTxt(this.bossName,`LV.${activeBoss.level} ${activeBoss.name}` + (pillars ? ' · Healing pillars '+pillars : ''));
+      this.setTxt(this.bossHpText, `${activeBoss.hp} / ${activeBoss.maxHp}`);
+      this.updateBossPhaseBar(activeBoss);
     } else {
       this.bossWrap.classList.add('hidden');
     }

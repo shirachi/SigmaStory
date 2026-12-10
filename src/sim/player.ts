@@ -903,7 +903,8 @@ function approach(current: number, target: number, maxDelta: number): number {
 }
 
 export function onMobKilledByPlayer(player: PlayerState, mob: MobState, events: SimEvent[]): void {
-  if (mob.kind === 'healing_pillar') return;
+  // Healing pillars and boss-summoned adds give no kill credit (adds can be re-summoned).
+  if (mob.kind === 'healing_pillar' || mob.summonerId) return;
   player.totalKills += 1;
   player.comboCount += 1;
   recordFieldKill(player, mob, getZoneInfoAt(mob.x, mob.z).id, events);
