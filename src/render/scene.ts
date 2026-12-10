@@ -1,4 +1,5 @@
 import { regionalBuildingGeometry } from './regionalBuildings';
+import { isTallLandmark, placeLandmarkGeometry } from './placeLandmarks';
 import { monsterSizes } from '../sim/mobSizes';
 import { createTerrainAtlas } from './terrainAtlas';
 import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
@@ -244,6 +245,12 @@ export class GameRenderer {
   private readonly terrainRoot = new THREE.Group();
   private readonly activeTerrainChunks = new Set<THREE.Group>();
   private readonly activePropChunks = new Set<THREE.Group>();
+  /** Landmarks too tall for the chunk window (the Mason's Tower): mounted while within TALL_RANGE. */
+  private readonly tallLandmarks: THREE.Group[] = [];
+  private lastMobList: readonly Readonly<MobState>[] | null = null;
+  private lastMobCount = 0;
+  /** Which residents of the shown room are standing (an encounter swaps them), as an id list. */
+  private lastRoomNpcs = '';
   private lastVisibilityX = -1;
   private lastVisibilityZ = -1;
   private shadowAnchorX = Infinity;
@@ -480,6 +487,18 @@ export class GameRenderer {
       this.cameraController.snap(snapshot.player.x,snapshot.player.y,snapshot.player.z);
       this.renderer.shadowMap.needsUpdate = true;
       this.activeRoom = roomId;
+      this.lastRoomNpcs = '';
+    }
+    if (snapshot.room) {
+      const present = snapshot.room.npcs.map(n => n.id).join(',');
+      if (present !== this.lastRoomNpcs) {
+        this.lastRoomNpcs = present;
+        const ids = new Set(snapshot.room.npcs.map(n => n.id));
+        this.roomScenes.get(snapshot.room.id)?.traverse(o => {
+          if (o.userData.npcId) o.visible = ids.has(o.userData.npcId);
+        });
+        this.renderer.shadowMap.needsUpdate = true;
+      }
     }
     this.elapsedTime += dt;
     const { player, events } = snapshot;
@@ -1229,6 +1248,7 @@ export class GameRenderer {
       hotdog_knight: [1.8, 48 / 40],
       hotdog_dragon: [2.6, 52 / 60],
       frank_king: [4.0, 64 / 64],
+      rimebound_yaroslav: [2.75, 56 / 48],
     };
     const [baseWidth, aspect] = sizes[mob.kind];
     const w=baseWidth*monsterSizes[mob.size].scale;
@@ -1277,10 +1297,27 @@ export class GameRenderer {
     };
     mountNearby(this.propChunks,this.activePropChunks,this.outdoors,PROP_CHUNK);
     mountNearby(this.terrainChunks,this.activeTerrainChunks,this.terrainRoot,TERRAIN_CHUNK);
+    // A tall tower's top projects far up-screen of its base, so it stays mounted well past the chunk window.
+    const TALL_RANGE=64;
+    for(const tall of this.tallLandmarks){
+      const near=Math.abs(tall.userData.x-qx)<=TALL_RANGE && Math.abs(tall.userData.z-qz)<=TALL_RANGE;
+      if(near&&!tall.parent)this.outdoors.add(tall);
+      else if(!near&&tall.parent)tall.removeFromParent();
+    }
   }
 
   private updateMobs(mobs: readonly Readonly<MobState>[], playerX: number, playerZ: number): void {
     const RENDER_RANGE = 24;
+    // Switching between the outdoor and a room's monster list, or a room fight ending, leaves visuals
+    // whose mobs are no longer listed: hide them all; the loop below shows the listed ones again.
+    if (mobs !== this.lastMobList || mobs.length < this.lastMobCount) {
+      for (const vis of this.mobVisuals.values()) {
+        vis.mesh.visible = vis.shadow.visible = false;
+        if (vis.glow) vis.glow.visible = false;
+      }
+    }
+    this.lastMobList = mobs;
+    this.lastMobCount = mobs.length;
     const pulse = Math.sin(this.elapsedTime * 7);
     this.enrageGlowMat.opacity = 0.28 + 0.14 * pulse;
     for (const mob of mobs) {
@@ -2258,7 +2295,21 @@ export class GameRenderer {
     for (let pi = 0; pi < map.props.length; pi++) {
       const prop = map.props[pi];
       const propsGroup = getChunkGroup(prop.x, prop.z);
-      const courtyardGeo = regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop);
+      const landmarkGeo = placeLandmarkGeometry(prop);
+      if (landmarkGeo && isTallLandmark(prop)) {
+        const tall = new THREE.Group();
+        tall.userData = { x: prop.x, z: prop.z };
+        // Local to its base, so the outline shell scales about the tower's own axis.
+        const body = new THREE.Mesh(landmarkGeo.translate(-prop.x, -prop.baseY, -prop.z), COURTYARD_MATERIAL);
+        body.position.set(prop.x, prop.baseY, prop.z);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tall.add(body);
+        addBlackOutline(body, 1.06, 1.012, 1.06);
+        this.tallLandmarks.push(tall);
+        continue;
+      }
+      const courtyardGeo = landmarkGeo ?? regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop);
       if (courtyardGeo) {
         const cx = Math.floor(prop.x / PROP_CHUNK);
         const cz = Math.floor(prop.z / PROP_CHUNK);

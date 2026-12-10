@@ -139,6 +139,8 @@ export interface FieldJournal {
   hunt: { id: string; progress: number; xp: number; gold: number } | null;
   seals: string[];
   openedChests: string[];
+  /** One-time room encounters this hero has won (boss mob kinds, e.g. 'rimebound_yaroslav'). They never return. */
+  clearedEncounters: string[];
   /** getZoneInfoAt() zone ids the hero has walked into (kept for compatibility; the map fog uses `revealed`). */
   exploredZones: string[];
   /** ZONE_PROGRESSION area ids whose centre the hero has reached (drives the recommended area). */
@@ -171,6 +173,7 @@ export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
     hunt: hunt && def ? { ...hunt, progress: Math.min(def.count, Math.max(0, hunt.progress)) } : null,
     seals: [...(saved?.seals ?? [])],
     openedChests: [...new Set(saved?.openedChests ?? [])],
+    clearedEncounters: [...new Set((saved?.clearedEncounters ?? []).filter((id): id is string => typeof id === 'string'))],
     exploredZones: [...new Set(saved?.exploredZones ?? [])],
     reachedAreas: [...new Set(saved?.reachedAreas ?? [])],
     fogSeeded: saved?.fogSeeded ?? false,

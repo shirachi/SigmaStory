@@ -529,6 +529,10 @@ export function getQuestCount(player: Readonly<PlayerState>, def: QuestDef, prog
     const held = player.inventory.find(entry => entry.itemId === def.deliveryItemId)?.qty ?? 0;
     return Math.min(held, def.requiredCount);
   }
+  // A one-time room boss can only die once: a hero who won that fight before taking the quest is credited.
+  if (def.objectiveType === 'kill' && def.targetMob && player.journal?.clearedEncounters?.includes(def.targetMob)) {
+    return def.requiredCount;
+  }
   return progress?.count ?? 0;
 }
 
@@ -994,7 +998,7 @@ export function onMobKilledByPlayer(player: PlayerState, mob: MobState, events: 
   if (mob.kind === 'healing_pillar' || mob.summonerId) return;
   player.totalKills += 1;
   player.comboCount += 1;
-  recordFieldKill(player, mob, getZoneInfoAt(mob.x, mob.z).id, events);
+  recordFieldKill(player, mob, mob.fieldZoneId ?? getZoneInfoAt(mob.x, mob.z).id, events);
   player.comboTimer = 6.5;
   recordQuestKill(player, mob.kind, events);
   if (mob.isBoss) {

@@ -1,9 +1,11 @@
 import { localDialogue } from './regionalDialogue';
 import { worldX, worldZ } from './worldLayout';
 import { BUILDING_KINDS, getTileAt, getZoneInfoAt, isPositionBlocked } from './map';
-import type { GameMap, MapProp, NpcDef, SurfaceType, Vec3, ZoneInfo } from './types';
+import { placeHouse } from './placeHouses';
+import type { FieldJournal } from './fieldJournal';
+import type { GameMap, MapProp, MobKind, NpcDef, RoamBounds, SurfaceType, Vec3, ZoneInfo } from './types';
 
-type Furnishing = 'bed' | 'table' | 'rack' | 'hearth' | 'shelf' | 'anvil';
+type Furnishing = 'bed' | 'table' | 'rack' | 'hearth' | 'shelf' | 'anvil' | 'pillar' | 'altar' | 'wall' | 'stair';
 export interface Fixture {
   type: Furnishing;
   x: number;
@@ -29,6 +31,27 @@ export interface House {
   residents?: NpcDef[];
   door?: Vec3;
   facade?: Vec3;
+  /** Hand-built interiors drawn by src/render/placeInteriors.ts instead of the generic cottage room. */
+  style?: 'ice_shrine' | 'cobble_tower';
+  /** A room that hosts a one-time fight. Only rooms with an encounter ever step mobs. */
+  encounter?: RoomEncounter;
+}
+
+/**
+ * A resident who turns into a boss when spoken to. Winning saves `boss` in journal.clearedEncounters,
+ * after which the resident's freed form stands in the room for good. Leaving mid-fight resets it.
+ */
+export interface RoomEncounter {
+  boss: MobKind;
+  triggerNpcId: string;
+  freedNpcId: string;
+  /** Room coordinates. */
+  spawn: { x: number; z: number };
+  arena: RoamBounds;
+  /** Seconds between the plea and the transformation (the sim is paused while the dialogue is open). */
+  wakeDelay: number;
+  wakeText: string;
+  winText: string;
 }
 
 const fixture = (type: Furnishing, x: number, z: number, w: number, d: number): Fixture => ({ type, x, z, w, d });
@@ -370,14 +393,27 @@ export const insideDoor = (h: House): Vec3 => ({
   z: h.depth - 2,
 });
 
-export const roomZone = (h: House): ZoneInfo => ({
-  id: h.id,
-  name: h.name,
-  region: h.townName,
-  subtitle: h.interiorNpc ? `${h.interiorNpc.title} · Safe Interior` : 'Safe Interior',
-  bgmTheme: 'town',
-  safeZone: true,
-});
+/** `settled`: the room's encounter was won, so it is an ordinary safe interior again. */
+export const roomZone = (h: House, settled = false): ZoneInfo => {
+  const wild = Boolean(h.encounter) && !settled;
+  return {
+    id: h.id,
+    name: h.name,
+    region: h.townName,
+    subtitle: wild ? 'Something stirs beneath the ice' : h.interiorNpc ? `${h.interiorNpc.title} · Safe Interior` : 'Safe Interior',
+    bgmTheme: wild ? 'snow' : 'town',
+    safeZone: !wild,
+  };
+};
+
+/** Residents standing in the room right now: an encounter swaps its trigger for the freed form once won. */
+export function presentResidents(h: House, journal: Pick<FieldJournal, 'clearedEncounters'>, fighting = false): NpcDef[] {
+  const all = houseResidents(h);
+  const e = h.encounter;
+  if (!e) return all;
+  const won = journal.clearedEncounters.includes(e.boss);
+  return all.filter(n => n.id === e.triggerNpcId ? !won && !fighting : n.id === e.freedNpcId ? won : true);
+}
 
 export function buildRoom(h: House, world: GameMap): GameMap {
   const tiles = Array.from({ length: h.width * h.depth }, (_, i) => {
@@ -427,6 +463,7 @@ export function roomAction(
   h: House,
   x: number,
   z: number,
+  residents: readonly NpcDef[] = houseResidents(h),
 ): { label: string; anchor: Vec3; kind: 'exit' | 'npc' | 'fixture'; npc?: NpcDef } | null {
   const exit = insideDoor(h);
   if (Math.hypot(x - exit.x, z - exit.z) < 1.85) {
@@ -434,7 +471,7 @@ export function roomAction(
   }
   let nearest: NpcDef | undefined;
   let range = 2.4;
-  for (const npc of houseResidents(h)) {
+  for (const npc of residents) {
     const distance = Math.hypot(x-npc.x,z-npc.z);
     if (distance < range) { range=distance; nearest=npc; }
   }
@@ -488,8 +525,12 @@ export function catalogHouses(map:GameMap):House[] {
     return {...h,...doorFor(prop,map)};
   });
   const generated:House[]=[];
+  // Landmark places (ice shrine, cinder tower) bring their own rooms and stay out of the occupancy quota.
+  const places:House[]=[];
   for(const prop of buildings){
     if(assigned.has(prop.id))continue;
+    const place=placeHouse(prop);
+    if(place){places.push({...place,...doorFor(prop,map)});continue;}
     if(prop.id==='hollowvale-cult-basement-house'){
       // SECRET HOLLOWVALE CULT BASEMENT — Holding the 8 villagers tricked & cursed into Hollow Goblins!
       const captiveNames = [
@@ -579,7 +620,7 @@ export function catalogHouses(map:GameMap):House[] {
     if(h.id==='cult-basement')continue;
     if(Math.floor((i+1)*occupied/lived.length)===Math.floor(i*occupied/lived.length))h.residents=[];
   }
-  return [...originals,...generated];
+  return [...originals,...generated,...places];
 }
 
 function doorFor(prop:MapProp,map:GameMap):Pick<House,'door'|'facade'> {

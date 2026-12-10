@@ -4,6 +4,9 @@ import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
 import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { dressWorld } from './worldDressing';
 import { furnishTrainingGrounds } from './trainingGrounds';
+import { buildIceShrine } from './iceShrine';
+import { buildCinderTower } from './cinderTower';
+import { buildSaltwatch } from './saltwatch';
 import { addLandmarks } from './landmarks';
 import { addTownQuestNpcs } from './townQuestNpcs';
 import { addMainQuestNpcs } from './mainQuestNpcs';
@@ -51,6 +54,9 @@ export const BUILDING_KINDS = new Set<PropKind>([
   'ruined_house',
   'ruined_castle',
   'ruined_hut',
+  // Landmark places with hand-built rooms (src/sim/placeHouses.ts).
+  'ice_shrine',
+  'cobble_tower',
 ]);
 
 /**
@@ -86,6 +92,21 @@ function localPropAxes(prop:MapProp):readonly [number,number] {
 // Fast spatial hash for O(1) prop queries across the 512×476 world!
 const PROP_CELL = 10;
 const trainingDummies = new WeakMap<GameMap, MapProp[]>();
+
+const spawnSurveyProps = new WeakMap<GameMap, MapProp[]>();
+const spawnSurveys = new WeakMap<GameMap, GameMap>();
+
+/** The world before the landmark places were built: what monster spawn sampling tests footing against. */
+export function spawnSurvey(map: GameMap): GameMap {
+  const props = spawnSurveyProps.get(map);
+  if (!props) return map;
+  let survey = spawnSurveys.get(map);
+  if (!survey) {
+    survey = { ...map, props };
+    spawnSurveys.set(map, survey);
+  }
+  return survey;
+}
 
 export function getTrainingDummies(map: GameMap): MapProp[] {
   let dummies = trainingDummies.get(map);
@@ -2767,6 +2788,12 @@ export function createTrainingMeadowMap(): GameMap {
   padWest(world);
   buildHotDogKingdom(world);
   furnishTrainingGrounds(world, getZoneInfoAt);
+  // Monster spawn sampling sees the world as it was before the landmark places, so their props never
+  // shift the shared spawn seed for other regions (createInitialMobs, spawnSurvey).
+  spawnSurveyProps.set(world, world.props.slice());
+  buildIceShrine(world, getZoneInfoAt);
+  buildCinderTower(world, getZoneInfoAt);
+  buildSaltwatch(world, getZoneInfoAt);
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);
   trainingDummies.delete(world);

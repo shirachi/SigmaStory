@@ -1,7 +1,7 @@
 import type { House } from './interiors';
 import { authoredX, authoredZ, migrateWorldPosition, WEST_PAD, WORLD_LAYOUT, worldZ } from './worldLayout';
 import { START_TIME, worldTime } from './worldClock';
-import { buildRoom, insideDoor, outsideDoor, roomAction, roomZone } from './interiors';
+import { buildRoom, insideDoor, outsideDoor, presentResidents, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
 import {
   ICE_SPIRIT_ATTACK_INTERVAL, ITEM_BY_ID, RICOCHET_LEG_TIME, RICOCHET_SEEK_RANGE, RICOCHET_SPEED, RICOCHET_TURN_ACCEL,
@@ -18,7 +18,7 @@ import {
   sampleSupportHeight,
   XENON_GATE_X,
 } from './map';
-import { applyVenom, createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
+import { applyVenom, createInitialMobs, createRoomMob, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
 import { activeMainQuest, MAIN_GATE_QUEST_ID, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
@@ -96,6 +96,60 @@ export class GameWorld {
   private readonly rooms = new Map<string,GameMap>();
   private room: GameMap | null = null;
   private get house() { return this.map.houses.find(h => h.id === this.room?.id); }
+  /**
+   * Monsters and loot of the current room. Always empty outside rooms with an encounter, so ordinary
+   * interiors keep their no-combat step. Owned here, not by the cached room map, so a reload or a new
+   * hero never inherits a half-finished fight.
+   */
+  private readonly roomMobs: MobState[] = [];
+  private readonly roomDrops: WorldDrop[] = [];
+  /** Seconds until the encounter's resident turns (0 = not waking). */
+  private wakeTimer = 0;
+  private get liveMobs(): MobState[] { return this.room ? this.roomMobs : this.mobs; }
+  private get liveMap(): GameMap { return this.room ?? this.map; }
+  private get liveDrops(): WorldDrop[] { return this.room ? this.roomDrops : this.drops; }
+
+  /** Ends any room fight and stands the encounter's resident in the form the hero's journal calls for. */
+  private resetRoomEncounter(): void {
+    this.roomMobs.length = 0;
+    this.roomDrops.length = 0;
+    this.wakeTimer = 0;
+    const h = this.house;
+    if (this.room && h?.encounter) this.room.npcs = presentResidents(h, this.player.journal);
+  }
+
+  /** The cursed resident turns: the boss rises where they stood, with a slow opening so the hero can react. */
+  private wakeRoomBoss(events: SimEvent[]): void {
+    const h = this.house, e = h?.encounter, room = this.room;
+    if (!h || !e || !room || this.roomMobs.length || this.player.journal.clearedEncounters.includes(e.boss)) return;
+    const boss = createRoomMob(`room_${e.boss}`, e.boss, e.spawn.x, e.spawn.z, room, e.arena);
+    boss.fieldZoneId = getZoneInfoAt(h.x, h.z).id;
+    Object.assign(boss, { state: 'special', stateTimer: 1.6, attackCooldown: 2.4, rangedCooldown: 3.2,
+      specialCooldown: 5, dashCooldown: 3.5, jumpCooldown: 3 });
+    this.roomMobs.push(boss);
+    room.npcs = presentResidents(h, this.player.journal, true);
+    events.push({ type: 'sfx', sound: 'boss_roar' });
+    events.push({ type: 'aoe_burst', x: boss.x, y: 1, z: boss.z, radius: 3.2, color: 0x9be7ff });
+    events.push({ type: 'toast', text: e.wakeText, tone: 'warn' });
+  }
+
+  /** After every room tick: a fallen encounter boss is saved for good and the freed resident appears. */
+  private settleRoomEncounter(events: SimEvent[]): void {
+    const h = this.house, e = h?.encounter, room = this.room;
+    if (!h || !e || !room) return;
+    const boss = this.roomMobs.find(m => m.kind === e.boss);
+    if (!boss || boss.alive) return;
+    const journal = this.player.journal;
+    if (!journal.clearedEncounters.includes(e.boss)) journal.clearedEncounters.push(e.boss);
+    // Its adds already despawned (onBossDefeated); hostile shots and telegraphs end with the fight.
+    this.roomMobs.length = 0;
+    this.hazards.length = 0;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) if (!this.projectiles[i].fromPlayer) this.projectiles.splice(i, 1);
+    room.npcs = presentResidents(h, journal);
+    events.push({ type: 'aoe_burst', x: boss.x, y: 1, z: boss.z, radius: 3.6, color: 0xfff3b0 });
+    events.push({ type: 'toast', text: e.winText, tone: 'epic' });
+    this.saveToStorage();
+  }
 
   private roomFor(h:House): GameMap {
     let room=this.rooms.get(h.id);
@@ -128,18 +182,23 @@ export class GameWorld {
     Object.assign(this.player,at,{y:floor+.05,groundY:floor,vx:0,vy:0,vz:0,grounded:false,
       travelAttack:null,pendingStrike:null,bufferedSkill:null,skyVolley:null,beamTimer:0,attackAnimTimer:0,doubleJumpAnimTimer:0});
     this.projectiles.length=this.hazards.length=this.summons.length=0;
+    this.resetRoomEncounter();
   }
 
   private interactWithHouse(events: SimEvent[]): boolean {
     const h = this.house;
     if (h) {
-      const action = roomAction(h, this.player.x, this.player.z);
+      const action = roomAction(h, this.player.x, this.player.z, this.room?.npcs);
       if (!action) return false;
       if (action.kind === 'exit') {
         this.changeRoom();
       } else if (action.kind === 'npc' && action.npc) {
         events.push({ type: 'sfx', sound: 'npc_talk' });
         events.push({ type: 'interact_npc', npcId: action.npc.id });
+        // The plea is the last thing the cursed resident says before the frost takes over.
+        if (h.encounter?.triggerNpcId === action.npc.id && !this.wakeTimer && !this.roomMobs.length) {
+          this.wakeTimer = h.encounter.wakeDelay;
+        }
         return true;
       } else {
         if (h.id === 'willow-inn') {
@@ -360,6 +419,7 @@ export class GameWorld {
     syncMainLine(p, mainLineEvents);
     this.player = p;
     this.resetEncounter();
+    this.resetRoomEncounter();
     this.pendingEvents.push(...mainLineEvents);
   }
 
@@ -387,6 +447,7 @@ export class GameWorld {
 
   resetForClass(cls: PlayerClass, appearance: CharacterAppearance = DEFAULT_APPEARANCE): void {
     this.room = null;
+    this.resetRoomEncounter();
     this.clockSeconds = START_TIME;
     this.player = createInitialPlayer(this.map, cls, appearance);
     seedFog(this.player, this.map);
@@ -582,6 +643,7 @@ export class GameWorld {
     const used=useConsumableItem(this.player,itemId,this.map,this.pendingEvents);
     if(used && this.room && ITEM_BY_ID[itemId]?.stats?.teleportTown) {
       this.room=null; this.player.journal.roomId=undefined;
+      this.resetRoomEncounter();
     }
     return used;
   }
@@ -802,7 +864,25 @@ export class GameWorld {
       }
 
       if(this.room){
-        stepPlayer(this.player,{...tickInput,skillSlotPressed:null},this.room,[],[],[],FIXED_DT,frameEvents);
+        if (this.wakeTimer > 0) {
+          this.wakeTimer = Math.max(0, this.wakeTimer - FIXED_DT);
+          if (this.wakeTimer === 0) this.wakeRoomBoss(frameEvents);
+        }
+        if (this.roomMobs.length) {
+          // A room fight: the room map, its own monsters and loot, and the shared projectiles and telegraphs.
+          stepPlayer(this.player, tickInput, this.room, this.roomMobs, this.roomDrops, this.projectiles, FIXED_DT, frameEvents, this.summons);
+          stepMobs(this.roomMobs, this.player, this.room, this.projectiles, this.hazards, FIXED_DT, frameEvents);
+          this.stepAfflictions(FIXED_DT, frameEvents);
+          this.stepSummons(FIXED_DT, frameEvents);
+          this.stepProjectiles(FIXED_DT, frameEvents);
+          this.stepHazards(FIXED_DT, frameEvents);
+          this.stepDrops(FIXED_DT, frameEvents);
+          this.settleRoomEncounter(frameEvents);
+        } else {
+          stepPlayer(this.player,{...tickInput,skillSlotPressed:null},this.room,[],[],[],FIXED_DT,frameEvents);
+          // Spoils left on the floor after a room fight can still be picked up.
+          if (this.roomDrops.length) this.stepDrops(FIXED_DT, frameEvents);
+        }
       } else {
         stepPlayer(this.player, tickInput, this.map, this.mobs, this.drops, this.projectiles, FIXED_DT, frameEvents, this.summons);
         stepMobs(this.mobs, this.player, this.map, this.projectiles, this.hazards, FIXED_DT, frameEvents);
@@ -837,6 +917,7 @@ export class GameWorld {
       // Restore ALL alive monsters & bosses to full HP whenever the player dies!
       if (!wasDead && this.player.dead) {
         resetAllMobsOnPlayerDeath(this.mobs);
+        resetAllMobsOnPlayerDeath(this.roomMobs);
         this.summons.length = 0;
       }
 
@@ -854,10 +935,10 @@ export class GameWorld {
     const house = this.house;
     const exterior=house ? outsideDoor(house) : this.player;
     const outdoorZone=getZoneInfoAt(exterior.x,exterior.z);
-    const zone = house ? roomZone(house) : outdoorZone;
+    const zone = house ? roomZone(house, Boolean(house.encounter && this.player.journal.clearedEncounters.includes(house.encounter.boss))) : outdoorZone;
     let activeBoss: MobState | null = null;
     let bestBossDist = 18;
-    for (const m of this.mobs) {
+    for (const m of this.liveMobs) {
       if (!m.isBoss || !m.alive) continue;
       const d = Math.hypot(m.x - this.player.x, m.z - this.player.z);
       if (d < bestBossDist && Math.abs(m.y - this.player.y) < 3.0) {
@@ -866,7 +947,7 @@ export class GameWorld {
       }
     }
 
-    const insideAct = house ? roomAction(house, this.player.x, this.player.z) : null;
+    const insideAct = house ? roomAction(house, this.player.x, this.player.z, this.room?.npcs) : null;
     const outsideEntry = !house ? this.entrance() : undefined;
     const nearbyChest = !house && !outsideEntry ? this.findNearbyChest() : null;
     const nearbyShrine = !house && !outsideEntry && !nearbyChest ? this.findNearbyShrine() : null;
@@ -931,14 +1012,14 @@ export class GameWorld {
       doorAnchor,
       tick: this.tickCount,
       player: this.player,
-      mobs: this.room?[]:this.mobs,
-      drops: this.room?[]:this.drops,
+      mobs: this.liveMobs,
+      drops: this.liveDrops,
       projectiles: this.projectiles,
-      summons: this.room ? [] : this.summons,
+      summons: this.room && !this.roomMobs.length ? [] : this.summons,
       hazards: this.hazards,
       zone,
       time: worldTime(this.clockSeconds,outdoorZone.id,Boolean(this.room)),
-      activeBoss:this.room?null:activeBoss,
+      activeBoss,
       nearbyNpc: this.findNearbyNpc(),
       xenonGateUnlocked,
       guardAlert,
@@ -992,7 +1073,8 @@ export class GameWorld {
       p.x += p.vx * dt;
       p.z += p.vz * dt;
 
-      if (p.life >= p.maxLife || p.x < 1 || p.x > this.map.width - 1 || p.z < 1 || p.z > this.map.depth - 1) {
+      const field = this.liveMap;
+      if (p.life >= p.maxLife || p.x < 1 || p.x > field.width - 1 || p.z < 1 || p.z > field.depth - 1) {
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1004,7 +1086,7 @@ export class GameWorld {
       if (p.fromPlayer) {
         let collided = false;
         // Check training dummies
-        for (const prop of getTrainingDummies(this.map)) {
+        for (const prop of getTrainingDummies(field)) {
           if (p.hitIds.has(prop.id)) continue;
           if (Math.hypot(prop.x - p.x, prop.z - p.z) <= prop.halfWidth + p.radius) {
             p.hitIds.add(prop.id);
@@ -1027,14 +1109,14 @@ export class GameWorld {
 
         // Check mobs
         if (!collided) {
-          for (const mob of this.mobs) {
+          for (const mob of this.liveMobs) {
             if (!mob.alive || p.hitIds.has(mob.id)) continue;
             if (Math.hypot(mob.x - p.x, mob.z - p.z) <= mob.radius + p.radius + 0.15) {
               p.hitIds.add(mob.id);
               collided = true;
               const isFlaming = p.style === 'fireball' || p.style === 'flame_arrow' || p.style === 'comet_arrow';
               events.push({ type: 'sfx', sound: 'hit' });
-              const killed = damageMob(mob, p.damage, dxN, dzN, isFlaming, false, this.drops, events);
+              const killed = damageMob(mob, p.damage, dxN, dzN, isFlaming, false, this.liveDrops, events);
               if (killed) onMobKilledByPlayer(this.player, mob, events);
               else if (p.onHit === 'poison' && applyVenom(mob)) {
                 events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
@@ -1044,7 +1126,7 @@ export class GameWorld {
               // Fireball AoE splash!
               if (p.splashRadius > 0) {
                 events.push({ type: 'aoe_burst', x: p.x, y: p.y, z: p.z, radius: p.splashRadius, color: 0xff6d00 });
-                for (const other of this.mobs) {
+                for (const other of this.liveMobs) {
                   if (!other.alive || other.id === mob.id) continue;
                   if (Math.hypot(other.x - p.x, other.z - p.z) <= p.splashRadius) {
                     const splashKill = damageMob(
@@ -1054,7 +1136,7 @@ export class GameWorld {
                       dzN,
                       true,
                       false,
-                      this.drops,
+                      this.liveDrops,
                       events,
                     );
                     if (splashKill) onMobKilledByPlayer(this.player, other, events);
@@ -1073,7 +1155,7 @@ export class GameWorld {
         // Boss projectile hitting player
         if (p.y + p.radius >= this.player.y && p.y - p.radius <= this.player.y + 1.5 &&
           Math.hypot(this.player.x - p.x, this.player.z - p.z) <= this.player.radius + p.radius) {
-          damagePlayer(this.player, this.map, p.damage, dxN, dzN, events);
+          damagePlayer(this.player, field, p.damage, dxN, dzN, events);
           this.projectiles.splice(i, 1);
         }
       }
@@ -1084,7 +1166,7 @@ export class GameWorld {
   private freshTarget(p: ProjectileState): MobState | null {
     let best: MobState | null = null;
     let bestDist = RICOCHET_SEEK_RANGE;
-    for (const mob of this.mobs) {
+    for (const mob of this.liveMobs) {
       if (!mob.alive || mob.kind === 'healing_pillar' || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > 3) continue;
       const d = Math.hypot(mob.x - p.x, mob.z - p.z);
       if (d < bestDist) {
@@ -1143,7 +1225,7 @@ export class GameWorld {
 
   /** Venom ticks: through damageMob (boss roar invulnerability and shells apply) with normal kill credit. */
   private stepAfflictions(dt: number, events: SimEvent[]): void {
-    for (const mob of this.mobs) {
+    for (const mob of this.liveMobs) {
       if (!mob.poisonTimer) continue;
       if (!mob.alive) {
         mob.poisonTimer = mob.poisonTick = 0;
@@ -1155,7 +1237,7 @@ export class GameWorld {
       if (mob.poisonTick >= 1 - 1e-6) {
         mob.poisonTick -= 1;
         events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
-        const killed = damageMob(mob, venomTickDamage(mob), 0, 0, false, false, this.drops, events, false);
+        const killed = damageMob(mob, venomTickDamage(mob), 0, 0, false, false, this.liveDrops, events, false);
         if (killed) onMobKilledByPlayer(this.player, mob, events);
       }
       if (mob.poisonTimer <= 1e-6) mob.poisonTimer = mob.poisonTick = 0;
@@ -1188,7 +1270,7 @@ export class GameWorld {
       if (s.attackTimer > 0) continue;
       let target: MobState | null = null;
       let bestDist = s.reach;
-      for (const mob of this.mobs) {
+      for (const mob of this.liveMobs) {
         if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - p.y) > 3) continue;
         const d = Math.hypot(mob.x - s.x, mob.z - s.z);
         if (d < bestDist) {
@@ -1242,7 +1324,7 @@ export class GameWorld {
           Math.abs(this.player.y - h.y) < (h.clearance ?? 3)) {
           const nx = dist > 0.01 ? (this.player.x - h.x) / dist : 1;
           const nz = dist > 0.01 ? (this.player.z - h.z) / dist : 0;
-          damagePlayer(this.player, this.map, h.damage, nx, nz, events);
+          damagePlayer(this.player, this.liveMap, h.damage, nx, nz, events);
         }
         this.hazards.splice(i, 1);
       }
@@ -1250,11 +1332,12 @@ export class GameWorld {
   }
 
   private stepDrops(dt: number, events: SimEvent[]): void {
-    for (let i = this.drops.length - 1; i >= 0; i--) {
-      const d = this.drops[i];
+    const drops = this.liveDrops;
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
       d.age += dt;
       if (d.age > 45) {
-        this.drops.splice(i, 1);
+        drops.splice(i, 1);
         continue;
       }
 
@@ -1263,7 +1346,7 @@ export class GameWorld {
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
-      const floor = Math.max(0, sampleSupportHeight(this.map, d.x, d.z, 0.2, d.y + 1.5));
+      const floor = Math.max(0, sampleSupportHeight(this.liveMap, d.x, d.z, 0.2, d.y + 1.5));
       if (d.y <= floor + 0.34) {
         d.y = floor + 0.34;
         d.vy = Math.abs(d.vy) > 1.8 ? -d.vy * 0.35 : 0;
@@ -1306,7 +1389,7 @@ export class GameWorld {
               });
             }
           }
-          this.drops.splice(i, 1);
+          drops.splice(i, 1);
         }
       }
     }

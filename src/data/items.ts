@@ -1128,6 +1128,15 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
     { itemId: 'frost_vanguard_plate', chance: 0.05 },
     { itemId: 'sigma_trace', chance: 0.05 },
   ],
+  // One fight per hero, so the shrine's mini-boss pays out generously.
+  rimebound_yaroslav: [
+    { itemId: 'frost_jelly', chance: 1 },
+    { itemId: 'hp_pot_m', chance: 1 },
+    { itemId: 'glacier_ring', chance: 0.35 },
+    { itemId: 'frostfang_pendant', chance: 0.35 },
+    { itemId: 'frost_vanguard_plate', chance: 0.2 },
+    { itemId: 'sigma_trace', chance: 0.12 },
+  ],
   skeleton: [
     { itemId: 'ancient_bone', chance: 0.7 },
     { itemId: 'knights_greatsword', chance: 0.05 },

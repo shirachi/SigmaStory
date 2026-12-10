@@ -4,6 +4,7 @@ import { canvasToPixelTexture, createPixelSurface, px } from './pixelArt';
 import { roadFrames } from './silkRoadArt';
 import { frontierFrames } from './frontierSprites';
 import { createHotDogMobSprites } from './hotDogSprites';
+import { rimeboundFrames } from './placeSprites';
 
 export interface MobAnimFrames {
   idle: THREE.CanvasTexture;
@@ -420,7 +421,9 @@ export function createNpcTexture(npc: NpcDef): THREE.CanvasTexture {
     if(race==='skeleton'){rect(-3,22,6,2,out);rect(-3,28,6,1,skin);rect(-3,32,6,1,skin);}
     if(race==='golem'){rect(-7,14,4,2,'#646f69');rect(1,24,4,3,'#606d5c');rect(-2,27,4,3,npc.accentColor);}
     if(race==='alien'){rect(-5,18,10,2,'#9df0d2');rect(-4,9,1,5,skin);rect(3,9,1,5,skin);}
-    if(race==='human'){rect(-7,12,13,4,'#624747');rect(4,14,3,5,'#624747');}
+    if(race==='human'&&npc.look!=='bald'){rect(-7,12,13,4,'#624747');rect(4,14,3,5,'#624747');}
+    if(npc.look==='bald'){rect(-4,14,5,1,'#efc69d');rect(-5,21,10,1,'#7a5a43');rect(-7,24,14,2,'#f1ece0');rect(-5,24,2,1,'#b8433f');rect(-1,24,2,1,'#b8433f');rect(3,24,2,1,'#b8433f');}
+    if(npc.look==='tearful'){rect(-4,20,1,3,'#7fd3ff');rect(3,20,1,3,'#7fd3ff');rect(-4,23,1,1,'#bdeaff');rect(3,24,1,1,'#bdeaff');rect(-2,23,4,1,out);}
     return canvasToPixelTexture(canvas);
   }
 
@@ -1512,6 +1515,7 @@ export function createMobSprites(): MobSpriteSet {
       hit: makeHollowGoblinFrame('hit'),
     },
     ...createHotDogMobSprites(),
+    rimebound_yaroslav: rimeboundFrames(),
     xenon_octopus: {
       idle: makeXenonOctopusFrame('idle'),
       move1: makeXenonOctopusFrame('move'),

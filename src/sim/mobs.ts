@@ -4,7 +4,9 @@ import { inBrineglassTown } from './frontierMap';
 import { WEST_PAD, worldBounds, worldX, worldZ } from './worldLayout';
 import { districts } from './silkRoad';
 import { MOB_LOOT_TABLES, VENOM_BOSS_HP_PER_SEC, VENOM_DURATION, VENOM_HP_PER_SEC, VENOM_SLOW_FACTOR } from '../data/items';
-import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './map';
+import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z, spawnSurvey } from './map';
+import { PLACE_FOOTPRINTS } from './placeHouses';
+import { inRect } from './placeTools';
 import { finishFrontierCast, isFrontierMob, startFrontierCast } from './frontierCombat';
 import { HOT_DOG_PACKS, HOT_DOG_THRONE } from './hotDogKingdom';
 import { AUTO_STEP_HEIGHT, applyHazardDamage, damagePlayer } from './player';
@@ -121,6 +123,8 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   hotdog_knight: { name: 'Hot Dog Elite Knight', level: 90, maxHp: 72000, minDmg: 700, maxDmg: 900, xpReward: 36000, goldMin: 450, goldMax: 620, speed: 3.2, radius: 0.5, height: 1.7, respawnSeconds: 10.5, dashColor: 0xe63946, ranged: { style: 'bone_javelin', speed: 12.5, count: 1, spread: 0, radius: 0.34, maxLife: 1.6, dmgScale: 1.0, color: 0xe63946 } },
   hotdog_dragon: { name: 'Hot Dog Dragon', level: 94, maxHp: 85000, minDmg: 760, maxDmg: 980, xpReward: 42000, goldMin: 520, goldMax: 700, speed: 3.6, radius: 0.62, height: 1.9, respawnSeconds: 12.0, dashColor: 0xff6b1a, ranged: { style: 'boss_fire', speed: 10.2, count: 3, spread: 0.22, radius: 0.38, maxLife: 1.8, dmgScale: 0.9, color: 0xff6b1a } },
   frank_king: { name: 'KING FRANKFURT THE EVERLASTING', level: 95, isBoss: true, maxHp: 0, minDmg: 820, maxDmg: 1100, xpReward: 60000, goldMin: 4000, goldMax: 6000, speed: 3.4, radius: 1.2, height: 3.0, respawnSeconds: 60, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 10.0, count: 5, spread: 0.3, radius: 0.42, maxLife: 2.0, dmgScale: 0.9, color: 0xffd23f } },
+  // --- FROSTPEAK ICE SHRINE ROOM MINI-BOSS (src/sim/iceShrine.ts): fought once per hero, never respawns. ---
+  rimebound_yaroslav: { name: 'Rimebound Yaroslav', level: 9, isBoss: true, maxHp: 0, minDmg: 13, maxDmg: 21, xpReward: 520, goldMin: 140, goldMax: 210, speed: 2.25, radius: 0.72, height: 2.15, respawnSeconds: Infinity, dashColor: 0x9be7ff, ranged: { style: 'frost_shard', speed: 7.6, count: 3, spread: 0.26, radius: 0.3, maxLife: 1.55, dmgScale: 0.8, color: 0x9be7ff } },
   xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 0, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
 };
 
@@ -223,6 +227,11 @@ function createMob(
   };
 }
 
+/** A monster that lives inside an interior room (room coordinates). Rooms step their own short mob list. */
+export function createRoomMob(id: string, kind: MobKind, x: number, z: number, room: GameMap, bounds: RoamBounds): MobState {
+  return createMob(id, kind, x, z, room, bounds, 'Medium');
+}
+
 // Boss phases summon adds through createMob without importing this module.
 setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
   const add = createMob(id, kind, x, z, map, bounds, 'Medium');
@@ -268,6 +277,8 @@ export function createInitialMobs(map: GameMap): MobState[] {
     return seed / 4294967296;
   };
 
+  // Footing is sampled against the pre-landmark world so new places never shift later regions' spawns.
+  const survey = spawnSurvey(map);
   const spawnPack = (bounds: RoamBounds, specs: ReadonlyArray<{ kind: MobKind; count: number }>, multiplier = 6, raw = false) => {
     for (const { kind, count: baseCount } of specs) {
       // 2× spawn points across the entire world (paired with 50% slower respawn rate)!
@@ -284,9 +295,9 @@ export function createInitialMobs(map: GameMap): MobState[] {
         const ordinal=kindCounts.get(kind)??0;
         const size=spawnSize(ordinal);
         const radius=cfg.radius*monsterSizes[size].scale;
-        const supportY = sampleSupportHeight(map, x, zPos, radius, 10.5);
+        const supportY = sampleSupportHeight(survey, x, zPos, radius, 10.5);
         if (supportY < -1) continue;
-        if (isPositionBlocked(map, x, zPos, supportY, radius + 0.12, AUTO_STEP_HEIGHT)) continue;
+        if (isPositionBlocked(survey, x, zPos, supportY, radius + 0.12, AUTO_STEP_HEIGHT)) continue;
         // Keep a comfortable spacing between spawn points so mobs form lively packs, not stacked dots
         let tooClose = false;
         for (let i = mobs.length - 1; i >= 0 && i >= mobs.length - 65; i--) {
@@ -475,7 +486,8 @@ export function createInitialMobs(map: GameMap): MobState[] {
   spawnPack({ minX: 164, maxX: 178, minZ: 422, maxZ: 433 }, xenonReinforcements, 1);
   spawnPack({ minX: 173, maxX: 187, minZ: 431, maxZ: 442 }, xenonReinforcements, 1);
 
-  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6));
+  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6) &&
+    !PLACE_FOOTPRINTS.some((r) => inRect(r, mob.spawnX, mob.spawnZ, mob.radius)));
 }
 
 function spawnLootForMob(mob: MobState, drops: WorldDrop[]): void {
@@ -1188,7 +1200,7 @@ function pickRoamTarget(mob: MobState, radius: number): { x: number; z: number }
 }
 
 function mobHitDebuff(kind: MobKind): 'chill' | 'poison' | 'burn' | 'shock' | undefined {
-  if (kind === 'snow_slime' || kind === 'snow_goblin' || kind === 'frost_wolf' || kind === 'brine_seer' || kind === 'pearl_regent') return 'chill';
+  if (kind === 'snow_slime' || kind === 'snow_goblin' || kind === 'frost_wolf' || kind === 'brine_seer' || kind === 'pearl_regent' || kind === 'rimebound_yaroslav') return 'chill';
   if (kind === 'mushroom' || kind === 'bat' || kind === 'cloud_zombie' || kind === 'cloud_slime' || kind === 'hollow_goblin') return 'poison';
   if (kind === 'magma_golem' || kind === 'ignis_rex' || kind === 'cinder_gecko' || kind === 'kilnmaster' || kind === 'hotdog_dragon' || kind === 'frank_king') return 'burn';
   if (kind === 'plasma_fiend' || kind === 'space_reindeer' || kind === 'clown_astronaut' || kind === 'last_astronomer' || kind === 'xenon_octopus') return 'shock';

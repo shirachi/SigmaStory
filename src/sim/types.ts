@@ -104,7 +104,9 @@ export type PropKind =
   | 'fishing_pier'
   | 'hay_bale'
   | 'crystal_lamp'
-  | 'signpost' | 'bamboo' | 'tea_bush' | 'reed_boat' | 'reeds' | 'kiln' | 'bell_post' | 'plum_tree' | 'lantern_span' | 'pottery_rack' | 'river_lotus';
+  | 'signpost' | 'bamboo' | 'tea_bush' | 'reed_boat' | 'reeds' | 'kiln' | 'bell_post' | 'plum_tree' | 'lantern_span' | 'pottery_rack' | 'river_lotus'
+  // Landmark places (src/sim/iceShrine.ts, cinderTower.ts, saltwatch.ts; drawn by src/render/placeLandmarks.ts)
+  | 'ice_shrine' | 'cobble_tower' | 'watchtower' | 'outpost_tent';
 
 export type MobKind =
   | 'healing_pillar'
@@ -135,7 +137,9 @@ export type MobKind =
   | 'last_astronomer'
   | 'reed_heron' | 'bamboo_marten' | 'tea_hare' | 'cinder_gecko' | 'bell_crane' | 'kilnmaster' | 'bell_keeper'
   | 'plasma_fiend' | 'space_reindeer' | 'clown_astronaut' | 'xenon_octopus'
-  | 'crag_hopper' | 'hollow_goblin';
+  | 'crag_hopper' | 'hollow_goblin'
+  // Room mini-boss of the Frostpeak ice shrine (src/sim/iceShrine.ts). Never respawns.
+  | 'rimebound_yaroslav';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
@@ -275,6 +279,8 @@ export type ResidentKind = 'human'|'elder'|'golem'|'skeleton'|'goblin'|'alien';
 
 export interface NpcDef {
   resident?: ResidentKind;
+  /** Sprite details for residents: a bald head, or tears running down the face. */
+  look?: 'bald' | 'tearful';
   dialogueZone?: string;
   child?: boolean;
   id: string;
@@ -520,6 +526,8 @@ export interface MobState {
   size: import('./mobSizes').MonsterSize;
   ownerId?: string;
   healingTimer?: number;
+  /** Field zone credited for the kill when the mob fights in a room (room coordinates map to no zone). */
+  fieldZoneId?: string;
   id: string;
   kind: MobKind;
   name: string;
