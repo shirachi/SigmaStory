@@ -9,7 +9,8 @@ export const REVEAL_COLS = Math.ceil(WORLD_WIDTH / REVEAL_CELL);
 export const REVEAL_ROWS = Math.ceil(WORLD_DEPTH / REVEAL_CELL);
 export const REVEAL_BYTES = Math.ceil((REVEAL_COLS * REVEAL_ROWS) / 8);
 const REVEAL_B64_LENGTH = Math.ceil(REVEAL_BYTES / 3) * 4;
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** Exactly the padding REVEAL_BYTES needs, so a string of the right length always decodes to the right byte count. */
+const BASE64 = new RegExp(`^[A-Za-z0-9+/]*${'='.repeat((3 - (REVEAL_BYTES % 3)) % 3)}$`);
 
 /** Decoded reveal bits for one journal. Kept off the journal so it never serialises; `journal.revealed` is the saved form. */
 export interface RevealGrid {

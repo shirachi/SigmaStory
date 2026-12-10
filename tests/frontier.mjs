@@ -940,7 +940,7 @@ try {
       assert(!isRevealed(edge, 2, 200) && !isRevealed(edge, 2, 204) && revealGrid(edge).count === revealedCells(edge));
     }
     // Bad or missing bitsets restore as empty.
-    for (const bad of [undefined, '', 'abc', 42, null, 'A'.repeat(10), '!'.repeat(fresh.revealed.length)]) assert.equal(restoreJournal({ revealed: bad }).revealed, '');
+    for (const bad of [undefined, '', 'abc', 42, null, 'A'.repeat(10), '!'.repeat(fresh.revealed.length), fresh.revealed.slice(0, -1) + '=', fresh.revealed.slice(0, -2) + '==']) assert.equal(restoreJournal({ revealed: bad }).revealed, '');
     assert.equal(restoreJournal({ revealed: fresh.revealed }).revealed, fresh.revealed);
     const events = [];
     const first = ZONE_PROGRESSION[1];
