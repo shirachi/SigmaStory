@@ -388,7 +388,7 @@ function frame(now: number): void {
         hud.showDeathScreen(ev.cause, snapshot.player, snapshot.zone);
         break;
       case 'toast':
-        hud.pushToast(ev.text, ev.tone);
+        hud.pushToast(ev.text, ev.tone, ev.icon);
         break;
     }
   }

@@ -682,7 +682,38 @@ try {
     assert(p.grounded);
   }
 
-  console.log('Verified per-job skill point pools (earning, locked skills, 40-point tabs, legacy migration), 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
+  // ---- Skill icons: every class skill in every tier, plus Double Jump and the Snail Mount, has its own 32×32 pixel icon.
+  {
+    const icons = await vite.ssrLoadModule('/src/assets/skillIcons.ts');
+    const ids = [];
+    for (const table of [items.CLASS_SKILLS, items.CLASS_SKILLS_TIER2, items.CLASS_SKILLS_TIER3]) {
+      for (const cls of ['Warrior', 'Mage', 'Archer']) for (const skill of table[cls]) ids.push(skill.id);
+    }
+    ids.push('double_jump', 'snail_mount');
+    assert.equal(ids.length, 3 * 3 * 4 + 2);
+    assert.deepEqual([...icons.SKILL_ICON_IDS].sort(), [...ids].sort(), 'icons exist for exactly the skills');
+    const prints = new Set();
+    for (const id of ids) {
+      assert(icons.hasSkillIcon(id), id + ' has an icon');
+      const raster = icons.skillIconRaster(id);
+      assert.equal(raster.length, icons.SKILL_ICON_SIZE * icons.SKILL_ICON_SIZE * 4);
+      assert.equal(icons.skillIconRaster(id), raster, id + ' raster is cached');
+      const colours = new Set();
+      for (let i = 0; i < raster.length; i += 4) {
+        assert.equal(raster[i + 3], 255, id + ' tile is opaque');
+        colours.add((raster[i] << 16) | (raster[i + 1] << 8) | raster[i + 2]);
+      }
+      assert(colours.size >= 8, id + ' has a shaded picture, not a blank tile (' + colours.size + ' colours)');
+      prints.add(Buffer.from(raster).toString('base64'));
+    }
+    assert.equal(prints.size, ids.length, 'every skill icon is distinct');
+    assert.equal(icons.skillIconRaster('not_a_skill'), null);
+    // Without a canvas (SSR) the HTML falls back to the skill's emoji.
+    assert.equal(icons.skillIconUrl('w_slash'), null);
+    assert(icons.skillIconHtml('w_slash', 24).includes(items.CLASS_SKILLS.Warrior[0].icon));
+  }
+
+  console.log('Verified 38 distinct 32x32 skill icons, per-job skill point pools (earning, locked skills, 40-point tabs, legacy migration), 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
 } finally {
   await vite.close();
 }

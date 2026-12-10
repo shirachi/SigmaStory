@@ -510,16 +510,22 @@ body {
 
 .skill-slot.disabled { opacity: 0.52; }
 
+/* The pixel-art icon brings its own class-coloured frame. */
 .skill-icon {
-  width: 26px;
-  height: 26px;
+  position: relative;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
-  background: var(--hud-surface-hi);
-  border: 2px solid var(--hud-border-hi);
   flex-shrink: 0;
+}
+
+.skill-icon .skill-icon-img {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .skill-meta {
@@ -1762,10 +1768,31 @@ body {
   text-align: center;
 }
 
-.skill-icon-greyed,
-.skill-slot.locked .skill-icon img {
-  filter: grayscale(1) brightness(0.7);
+/* 32×32 pixel-art skill icons (src/assets/skillIcons.ts). */
+.skill-icon-img {
+  display: inline-block;
+  vertical-align: middle;
+  image-rendering: pixelated;
 }
+
+.skill-icon-img.greyed,
+.skill-slot.locked .skill-icon-img,
+.skill-slot.mount-locked .skill-icon-img {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.skill-lock-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-size: 10px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 #000);
+}
+
+.skill-row-icon { margin-right: 3px; vertical-align: -6px; }
+.buff-chip-icon { margin-right: 3px; vertical-align: -3px; }
+.toast-skill-icon { margin-right: 5px; vertical-align: -3px; }
 
 /* --- MINECRAFT-STYLE DEATH SCREEN WITH PIRATE SKULL --- */
 .death-backdrop {

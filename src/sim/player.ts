@@ -167,7 +167,7 @@ export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: S
   player.jobTier = tier;
   player.beamTimer = 0;
   events.push({ type: 'sfx', sound: 'equip' });
-  events.push({ type: 'toast', text: `Switched to ${TIER_ORDINAL[tier]} Arch Sigma Skills!`, tone: 'epic' });
+  events.push({ type: 'toast', text: `Switched to ${TIER_ORDINAL[tier]} Arch Sigma Skills!`, tone: 'epic', icon: getActiveClassSkills(player.className, tier)[0].id });
   return true;
 }
 
@@ -299,7 +299,7 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
     player.attackAnimTimer = player.beamTimer = 0;
     events.push({ type: 'sfx', sound: 'mount_whistle' });
     events.push({ type: 'mount_changed', state: 'summoning' });
-    events.push({ type: 'toast', text: '🐌 Summoning Giant Snail Mount!', tone: 'info' });
+    events.push({ type: 'toast', text: 'Summoning Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
   } else {
     player.mountState = 'dismissing';
     player.mountAnimTimer = SNAIL_DISMOUNT_ANIM_TIME;
@@ -309,7 +309,7 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
     player.grounded = false;
     events.push({ type: 'sfx', sound: 'jump' });
     events.push({ type: 'mount_changed', state: 'dismissing' });
-    events.push({ type: 'toast', text: '🐌 Hopped off Giant Snail Mount!', tone: 'info' });
+    events.push({ type: 'toast', text: 'Hopped off Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
   }
 }
 
@@ -353,6 +353,7 @@ export function upgradeSkillLevel(
     type: 'toast',
     text: before === 0 ? `Learned ${skill.name} (Lv.${ranks[slot]})!` : `${skill.name} upgraded to Lv.${ranks[slot]}!`,
     tone: 'epic',
+    icon: skill.id,
   });
   return true;
 }
@@ -835,7 +836,7 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
       events.push({ type: 'toast', text: 'Skill 3 can be learned! Put a skill point into it in [K], then press [2].', tone: 'epic' });
     }
     if (player.level === DOUBLE_JUMP_LEVEL) {
-      events.push({ type: 'toast', text: 'Double Jump unlocked & the Ultimate Skill [3] can be learned in [K]!', tone: 'epic' });
+      events.push({ type: 'toast', text: 'Double Jump unlocked & the Ultimate Skill [3] can be learned in [K]!', tone: 'epic', icon: 'double_jump' });
     }
     // A new job tier opens with its own SP pool; its skills stay locked until points go in, and the tier is
     // activated from [K] once its basic attack is learned (so the hero is never left without an attack).

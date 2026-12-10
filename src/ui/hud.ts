@@ -5,6 +5,7 @@ import {
   SKIN_SWATCHES,
 } from '../assets/classSprites';
 import { itemIconHtml, itemIconUrl } from '../assets/itemIcons';
+import { skillIconHtml } from '../assets/skillIcons';
 import {
   ADMIN_ITEM_TABS,
   ADMIN_SLOT_FILTERS,
@@ -2694,12 +2695,12 @@ export class HudController {
     const mountTransition = player.mountState === 'summoning' || player.mountState === 'dismissing';
     const mobilitySkills = `
       <div class="stat-alloc-row passive-skill-row ${doubleJumpUnlocked ? '' : 'skill-locked-row'}">
-        <div><strong>${doubleJumpUnlocked ? '↑' : '🔒'} Double Jump</strong>
+        <div><strong>${skillIconHtml('double_jump', 20, doubleJumpUnlocked ? 'skill-row-icon' : 'skill-row-icon greyed')} Double Jump</strong>
           <div class="skill-row-hint">Press ${formatKeyCode(this.keybinds.jump)} again in midair.</div></div>
         <span class="skill-level-tag">${doubleJumpUnlocked ? '✓ ' : ''}Lv.${DOUBLE_JUMP_LEVEL}</span>
       </div>
       <div class="stat-alloc-row mount-skill-row ${mountUnlocked ? '' : 'skill-locked-row'}">
-        <div><strong>🐌 Giant Snail Mount [${formatKeyCode(this.keybinds.mount)}]</strong>
+        <div><strong>${skillIconHtml('snail_mount', 20, mountUnlocked ? 'skill-row-icon' : 'skill-row-icon greyed')} Giant Snail Mount [${formatKeyCode(this.keybinds.mount)}]</strong>
           <div class="skill-row-hint">${mountUnlocked ? '2× move speed · Triple Jump · +50% jump height · Combat locked while riding' : `Unlocks at Level ${SNAIL_MOUNT_LEVEL}`}</div></div>
         <button type="button" class="pixel-btn primary" data-toggle-mount="1" ${!mountUnlocked || mountTransition ? 'disabled' : ''}>${player.mountState === 'riding' ? 'Dismount' : mountUnlocked ? 'Mount' : '🔒'}</button>
       </div>`;
@@ -2751,7 +2752,7 @@ export class HudController {
           return `
             <div class="stat-alloc-row skill-alloc-row ${learned ? '' : 'skill-locked-row'}">
               <div>
-                <strong>${s.icon} ${s.name} ${rankTag}</strong>
+                <strong>${skillIconHtml(s.id, 24, learned ? 'skill-row-icon' : 'skill-row-icon greyed')} ${s.name} ${rankTag}</strong>
                 ${levelOk && !learned ? `<div class="skill-learn-hint">Put a skill point in to unlock</div>` : ''}
                 <div style="font-size:9px;color:var(--hud-muted);">${dmg.min}-${dmg.max} dmg${linesTag} · ${s.mpCost} MP · ${cd}s CD</div>
                 ${tier === 3 ? `<div style="font-size:9px;color:var(--hud-muted);">${s.description}</div>` : ''}
@@ -3079,9 +3080,11 @@ export class HudController {
     this.debugPanel.classList.toggle('hidden', !this.debugVisible);
   }
 
-  pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info'): void {
+  pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info', icon?: string): void {
     const el = document.createElement('div');
     el.className = `pixel-panel toast-item ${tone}`;
+    // Skill toasts lead with the skill's pixel icon.
+    if (icon) el.insertAdjacentHTML('afterbegin', skillIconHtml(icon, 16, 'toast-skill-icon'));
     // Main-line toasts carry a red "Path of Sigma" label; the rest of the text stays plain text.
     text.split(MAIN_LINE_LABEL).forEach((part, i) => {
       if (i > 0) {
@@ -3142,7 +3145,7 @@ export class HudController {
         const lockedTxt = levelOk ? 'Put a skill point in to unlock' : `Unlocks at Level ${reqLv}`;
         return `
           <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}" title="${unlocked ? s.name : `${s.name}: ${lockedTxt}`}">
-            <div class="skill-icon" aria-hidden="true">${unlocked && !mountLocked ? s.icon : levelOk && !mountLocked ? `<span class="skill-icon-greyed">${s.icon}</span>` : '🔒'}</div>
+            <div class="skill-icon" aria-hidden="true">${skillIconHtml(s.id, 32)}${unlocked && !mountLocked ? '' : '<span class="skill-lock-badge">🔒</span>'}</div>
             <div class="skill-meta">
               <span class="skill-title">${s.name} ${unlocked ? `Lv.${skillRank(player, player.jobTier, s.slot)}` : levelOk ? '(Lv.0)' : `(Lv.${reqLv})`}</span>
               <span class="skill-sub">${mountLocked ? 'Locked while mounted' : unlocked ? `${slotHints[s.slot]} · ${costTxt}${dmg.min}-${dmg.max}${linesTxt}` : lockedTxt}</span>
@@ -3501,8 +3504,13 @@ export class HudController {
     if (player.atkBuffTimer > 0) chips.push({ text: `+6 ATK ${Math.ceil(player.atkBuffTimer)}s`, cls: 'buff-chip' });
     if (player.defBuffTimer > 0) chips.push({ text: `+5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
     if (player.speedBuffTimer > 0) chips.push({ text: `HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
-    if (player.buffTimer > 0) chips.push({ text: `AURA ${Math.ceil(player.buffTimer)}s`, cls: 'buff-chip' });
-    if (player.guardBuffTimer > 0) chips.push({ text: `BASTION ${Math.ceil(player.guardBuffTimer)}s`, cls: 'buff-chip' });
+    // Skill buffs carry their skill's pixel icon (data URLs are cached, so this string stays cheap to diff).
+    if (player.buffTimer > 0) {
+      const roar = getActiveClassSkills(player.className, player.jobTier)[3];
+      const icon = skillIconHtml(roar.kind === 'warcry_aoe' ? roar.id : 'w_war_cry', 14, 'buff-chip-icon');
+      chips.push({ text: `${icon}AURA ${Math.ceil(player.buffTimer)}s`, cls: 'buff-chip' });
+    }
+    if (player.guardBuffTimer > 0) chips.push({ text: `${skillIconHtml('w3_iron_bastion', 14, 'buff-chip-icon')}BASTION ${Math.ceil(player.guardBuffTimer)}s`, cls: 'buff-chip' });
     const nextBuffHtml = chips.map((c) => `<span class="${c.cls}">${c.text}</span>`).join('');
     if (nextBuffHtml !== this.lastBuffHtml) {
       this.lastBuffHtml = nextBuffHtml;

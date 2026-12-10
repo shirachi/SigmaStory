@@ -794,7 +794,7 @@ export type SimEvent =
   | { type: 'tidal_wave'; x: number; y: number; z: number; angle: number; reach: number }
   | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
-  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic' };
+  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; /** Skill icon id shown before the text. */ icon?: string };
 
 export interface WorldSnapshot {
   time: import('./worldClock').WorldTime;
