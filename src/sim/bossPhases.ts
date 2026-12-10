@@ -71,7 +71,7 @@ export type BossMechanic =
   /** A core strike plus fire annuli around the player and the boss. */
   | { type: 'fire_rings'; rings: number; color: number }
   /** The arena edge burns, closing a little further inward on every cast. */
-  | { type: 'edge_burn'; color: number }
+  | { type: 'edge_burn'; color: number; message?: string }
   /** Expanding shockwave rings timed like bell tolls. */
   | { type: 'tolls'; count: number; interval: number; alternate: boolean; color: number }
   /** Large telegraphs where bells crash down around the player. */
@@ -272,7 +272,7 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
     { name: 'The Grill Never Cools', banner: 'DESPERATION! The throne grill blazes!',
       onEnter: [{ type: 'summon', kind: 'hotdog_dog', count: 3, name: 'Royal Hound' }],
       mechanics: [
-        { type: 'edge_burn', color: GRILL },
+        { type: 'edge_burn', color: GRILL, message: 'The throne grill flares from the edges! Move toward the King!' },
         { type: 'fire_rings', rings: 3, color: KETCHUP },
         { type: 'strikes', shots: 6, interval: 0.35, radius: 1.8, delay: 0.85, lead: 0.3, color: MUSTARD },
       ] },
@@ -750,7 +750,7 @@ function castMechanic(mech: BossMechanic): void {
       const outer = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 3;
       const inner = Math.max(4.5, outer - 4.5 - rt.edgeStep * 2.2);
       rt.edgeStep++;
-      toast('The kiln walls burn inward! Move toward the centre!');
+      toast(mech.message ?? 'The kiln walls burn inward! Move toward the centre!');
       mark(cx, cz, outer, 1.7, 1.0, mech.color, inner, 1.2);
       break;
     }

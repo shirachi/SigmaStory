@@ -36,6 +36,8 @@ import {
 } from '../sim/types';
 import { CameraController } from './camera';
 import { SNAIL_DISMOUNT_ANIM_TIME, SNAIL_MOUNT_ANIM_TIME } from '../sim/player';
+import { ITEM_BY_ID } from '../data/items';
+import { itemIconRaster } from '../assets/itemIcons';
 
 const CAMERA_YAW = Math.PI / 4;
 const CAMERA_HORIZ_DIST = Math.hypot(10.5, 10.5);
@@ -231,6 +233,8 @@ export class GameRenderer {
     color: 0xff4a1a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   private readonly dropVisuals = new Map<string, DropVisual>();
+  /** One shared sprite material per item id, so every drop of an item reuses its icon texture. */
+  private readonly dropIconMats = new Map<string, THREE.SpriteMaterial | null>();
   private readonly propChunks = new Map<number, THREE.Group>();
   private readonly terrainChunks = new Map<number, THREE.Group>();
   private readonly terrainRoot = new THREE.Group();
@@ -1357,6 +1361,13 @@ export class GameRenderer {
           spinObj.add(prism);
           spinSpeed = 2.8;
           wobble = true;
+        } else if (d.itemId && this.dropIconMaterial(d.itemId)) {
+          // The item's own pixel icon, billboarded and bobbing above its shadow.
+          const icon = new THREE.Sprite(this.dropIconMaterial(d.itemId)!);
+          icon.scale.set(0.66, 0.66, 1);
+          icon.position.y = 0.08;
+          spinObj.add(icon);
+          spinSpeed = 0;
         } else {
           // Rotating purple-and-gold loot pouch
           const bag = new THREE.Mesh(this.dropBagGeo, new THREE.MeshBasicMaterial({ color: 0xb15eff }));
@@ -1397,6 +1408,29 @@ export class GameRenderer {
         this.dropVisuals.delete(id);
       }
     }
+  }
+
+  private dropIconMaterial(itemId: string): THREE.SpriteMaterial | null {
+    let mat = this.dropIconMats.get(itemId);
+    if (mat !== undefined) return mat;
+    const item = ITEM_BY_ID[itemId];
+    mat = null;
+    if (item) {
+      const raster = itemIconRaster(item);
+      const size = Math.round(Math.sqrt(raster.length / 4));
+      // DataTexture rows start at the bottom: flip the top-down icon raster.
+      const flipped = new Uint8Array(raster.length);
+      const row = size * 4;
+      for (let y = 0; y < size; y++) flipped.set(raster.subarray(y * row, (y + 1) * row), (size - 1 - y) * row);
+      const tex = new THREE.DataTexture(flipped, size, size, THREE.RGBAFormat);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.35, depthWrite: true });
+    }
+    this.dropIconMats.set(itemId, mat);
+    return mat;
   }
 
   private updateProjectiles(projs: readonly Readonly<ProjectileState>[]): void {

@@ -105,29 +105,33 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
   let plateauSeed = 1;
   for (const [zone, style] of Object.entries(STYLES)) {
     if (!style.plateaus) continue;
-    for (const site of findSites(zone, 9, style.plateaus, 0.6, 100 + plateauSeed++, 40)) {
-      if (!free(site.x, site.z, 9)) continue;
-      used.push({ x: site.x, z: site.z, r: 9 });
-      clearNatural(site.x, site.z, 11);
-      const radius = 6 + hash(site.x, site.z, 3) * 3;
-      const rise = 1.4 + hash(site.z, site.x, 5) * 0.6;
-      const ramp = rise / 0.22;
+    for (const site of findSites(zone, 12, style.plateaus, 0.3, 100 + plateauSeed++, 40)) {
+      if (!free(site.x, site.z, 12)) continue;
+      used.push({ x: site.x, z: site.z, r: 12 });
+      clearNatural(site.x, site.z, 13);
+      const radius = 5 + hash(site.x, site.z, 3) * 2;
+      const rise = 1.1 + hash(site.z, site.x, 5) * 0.4;
+      // The ramp runs outward from the plateau edge at a walkable 0.2 per tile, so the top is flat.
+      const ramp = rise / 0.2;
       const gap = hash(site.x, 7, site.z) * Math.PI * 2;
       const base = tileAt(site.x, site.z)!.height;
-      for (let z = Math.floor(site.z - radius - 1); z <= site.z + radius + 1; z++) for (let x = Math.floor(site.x - radius - 1); x <= site.x + radius + 1; x++) {
+      const reach = radius * 1.12 + ramp + 1;
+      for (let z = Math.floor(site.z - reach); z <= site.z + reach; z++) for (let x = Math.floor(site.x - reach); x <= site.x + reach; x++) {
         const t = tileAt(x, z);
-        if (!t) continue;
+        if (!t?.walkable || EXCLUDED_SURFACES.has(t.surface)) continue;
         const dx = x + 0.5 - site.x, dz = z + 0.5 - site.z;
         const a = Math.atan2(dz, dx);
-        const edge = radius * (0.82 + 0.3 * hash(Math.round(Math.cos(a) * 6), Math.round(Math.sin(a) * 6), Math.floor(site.x)));
         const r = Math.hypot(dx, dz);
         let da = a - gap;
         while (da > Math.PI) da -= Math.PI * 2;
         while (da < -Math.PI) da += Math.PI * 2;
-        const lift = Math.abs(da) < 0.5 ? rise * Math.max(0, Math.min(1, (edge - r) / ramp)) : r < edge ? rise : 0;
+        const inRamp = Math.abs(da) < 0.42;
+        // Inside the ramp sector the edge is round, so the ramp meets the top without a lip.
+        const edge = inRamp ? radius * 0.82 : radius * (0.82 + 0.3 * hash(Math.round(Math.cos(a) * 6), Math.round(Math.sin(a) * 6), Math.floor(site.x)));
+        const lift = r <= edge ? rise : inRamp ? rise * Math.max(0, 1 - (r - edge) / ramp) : 0;
         if (lift <= 0) continue;
-        t.height = Math.round((base + lift) * 100) / 100;
-        if (r > edge - 1.4 && Math.abs(da) >= 0.5) t.surface = style.rim;
+        t.height = Math.max(t.height, Math.round((base + lift) * 100) / 100);
+        if (r > edge - 1.4 && r <= edge && !inRamp) t.surface = style.rim;
       }
       // Climbable rocks on top and a weathered marker stone.
       for (let k = 0; k < 4; k++) {
