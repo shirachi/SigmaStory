@@ -2,6 +2,7 @@ import { dressBuilding } from './architecture';
 import { localDialogue } from './regionalDialogue';
 import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
 import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
+import { dressWorld } from './worldDressing';
 import { addLandmarks } from './landmarks';
 import { catalogHouses } from './interiors';
 import { furnishRegions } from './regionScenery';
@@ -2730,6 +2731,7 @@ export function createTrainingMeadowMap(): GameMap {
   }
 
   addXenonEscapes(world,worldZ(ALIEN_Z),world.fastTravelPoints.find(p=>p.id==='xenon-expanse')!);
+  dressWorld(world, legacyZoneAt);
   world.props.push(...furnishRegions(world.tiles,world.props,(x,z)=>legacyZoneAt(x,z).id,world.width));
 
   // --- E. RANDOMIZED NATURAL ASSET SIZES (0.5× to 2.0×) — Excludes man-made props (crates, barrels, tables, stalls, houses)! ---

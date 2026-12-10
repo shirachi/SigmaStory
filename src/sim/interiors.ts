@@ -571,9 +571,13 @@ export function catalogHouses(map:GameMap):House[] {
   }
   const vendors=originals.filter(h=>h.interiorNpc).length;
   const occupied=Math.round((originals.length+generated.length)*.75)-vendors;
-  for(const [i,h] of generated.entries()){
+  // Ruins in abandoned villages stay empty; the remaining homes share the occupancy target.
+  const deserted=(h:House)=>/^interior-(abandoned-|stale-bun-hollow-)/.test(h.id);
+  for(const h of generated)if(deserted(h)){h.residents=[];h.note='Dust, cold ashes and a door that no longer shuts.';}
+  const lived=generated.filter(h=>!deserted(h));
+  for(const [i,h] of lived.entries()){
     if(h.id==='cult-basement')continue;
-    if(Math.floor((i+1)*occupied/generated.length)===Math.floor(i*occupied/generated.length))h.residents=[];
+    if(Math.floor((i+1)*occupied/lived.length)===Math.floor(i*occupied/lived.length))h.residents=[];
   }
   return [...originals,...generated];
 }

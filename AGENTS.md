@@ -15,7 +15,7 @@
    - The in-game **F3 Debug Overlay** has a **Copy** button that outputs exact coordinates, tile surface/height, zone ID, hero stats, nearby mobs, window size, and FPS:
      ```text
      Pos: x=206.60, y=0.18, z=143.49 | Tile: (206, 143) town_plaza h=0.18
-     Zone: havenbrook-town ("Havenbrook Town") | ... | FPS=141 | Map=512x476
+     Zone: havenbrook-town ("Havenbrook Town") | ... | FPS=141 | Map=1030x563
      ```
    - Always cross-reference the pasted `(x, z)` and `Zone` directly against `src/sim/map.ts`, `src/sim/frontierMap.ts`, or `src/sim/silkRoad.ts` rather than guessing locations.
 4. **Launching the App**:
@@ -35,7 +35,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | --- | --- |
 | `src/main.ts` | App bootstrap, input loop (including hold-to-auto-cast), API auth/save wiring, F3 debug formatting |
 | `src/sim/types.ts` | All core types (`PlayerState`, `MobState`, `MapProp`, `PropKind`, `SurfaceType`, `NpcDef`, `SimEvent`, `WorldSnapshot`) |
-| `src/sim/map.ts` | Main `512 × 476` world builder, terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
+| `src/sim/map.ts` | Main world builder (authored in the legacy `854`-wide space, then shifted by `padWest()`), terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
 | `src/sim/frontierMap.ts` | Upper Sky Archipelago outer wings: **Brineglass Reach (Lv.40–50)** & **Dusk Orrery (Lv.50–60)** + ornate observatory bridges |
 | `src/sim/silkRoad.ts` | Southern Silk Road 5-district corridor (**Reed Lantern Ferry → Nine Bells Monastery**), organic biome feathering (`blendBorders`), road furnishings |
 | `src/sim/interiors.ts` | Enterable town buildings (Inn, Apothecary, Blacksmith, Library/Hall) + door anchor positions |
@@ -55,7 +55,11 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 
 ---
 
-## 3. World Layout (`512 × 476`)
+## 3. World Layout (`1030 × 563`, `WORLD_LAYOUT = 5`)
+
+> **Coordinate shift:** everything in `map.ts`, `landmarks.ts`, `xenonTerrain.ts` and `silkRoad.ts` is still authored in the legacy `854`-wide space. At the end of the build `padWest()` moves every tile, prop, NPC, settlement, waystone and pond `WEST_PAD = 176` tiles east (`src/sim/worldLayout.ts`), and `buildHotDogKingdom()` fills the freed `x < 176` strip. Raw world coordinates used at runtime (mob spawns, field-guide labels, quest text, tests) need `+ WEST_PAD`; build-time code uses `legacyWorldX` / `legacyZoneAt`. Saves at layout 4 migrate by `+176` on x. The bands below give legacy x values.
+
+- **Hot Dog Kingdom (`x = 0..176`, `z ≈ 46..398`, `Lv.85–95`)**: top-left of the map, past Glacier Ridge, joined by a mustard causeway at `z ≈ 200`. Capital **Royal Frankfurt** (safe town, centre `x=124, z=214`), Stale Bun Hollow (abandoned), the Grillfields, the Crags and the **Throne Grill** (`x=62, z=96`, King Frankfurt the Everlasting, Lv.95 boss). Map labels are red. Built in `src/sim/hotDogKingdom.ts`; half the walkable area of the Xenon Expanse (checked in tests).
 
 - **Floating Sky Archipelago (`z = 0..84`, `y ≈ 7.65–8.05`)**:
   - West: **Brineglass Reach** (`Lv.40–50`)
@@ -74,6 +78,8 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
   - West → East: **Reed Lantern Ferry** (`Lv.16–20`), **Kingfisher Bamboo Grove** (`Lv.20–25`), **Cloudstep Tea Terraces** (`Lv.25–30`), **Vermilion Kilns** (`Lv.30–35`, Pilgrim Ezra's 3-quest Xenon Gate line), **Nine Bells Monastery** (`Lv.35–40`).
 - **Alien Containment Wall (`z = ALIEN_Z = 384`) & Xenon Expanse (`z = 384..476`, `Lv.70–85+`)**:
   - Wall-top Alien Guards warn players ~10 player sizes away (`"Back up, you are not sigma enough to enter"`) and fire knockback plasma lasers (25% Max HP + Shock debuff) unless the player has unlocked the **Xenon Rift Gate** via `q_xenon_gate_3`.
+
+- **World dressing (`src/sim/worldDressing.ts`)**: runs before `furnishRegions`; adds rocky plateaus with cliff rims, forest groves, three abandoned hamlets (Thistlewick, Old Rimehollow, Cinderreach Ruins) with a squatter each, and homeless drifters outside some towns. Sites are found by a seeded search that avoids roads, water, settlements, waystones and NPCs.
 
 ---
 
