@@ -10,6 +10,7 @@ import { QUEST_BY_ID, QUESTS_BY_NPC } from '../data/quests';
 import { equippedSets } from '../data/frontierGear';
 import { getTileAt, getTrainingDummies, getZoneInfoAt, isPositionBlocked, resolveEntityPosition, sampleSupportHeight } from './map';
 import { recordFieldKill, resetUnhurtHunt, restoreJournal } from './fieldJournal';
+import { questLabel, syncMainLine } from './mainLine';
 import { damageMob } from './mobs';
 import { inBrineglassTown } from './frontierMap';
 import { AP_PER_LEVEL, HP_PER_LEVEL, MAX_LEVEL, MAX_SKILL_LEVEL, MP_PER_LEVEL, SP_PER_LEVEL, levelBudget, startingStats, xpForNextLevel } from './progression';
@@ -519,7 +520,7 @@ export function acceptQuest(player: PlayerState, questId: string, events: SimEve
     count: def.objectiveType === 'talk' ? 1 : 0,
   });
   events.push({ type: 'sfx', sound: 'npc_talk' });
-  events.push({ type: 'toast', text: `Quest Accepted: ${def.title}`, tone: 'info' });
+  events.push({ type: 'toast', text: `Quest Accepted: ${questLabel(def)}`, tone: 'info' });
   return true;
 }
 
@@ -538,7 +539,7 @@ export function completeQuest(player: PlayerState, questId: string, events: SimE
   }
   grantPlayerXp(player, def.rewardXp, events);
   events.push({ type: 'sfx', sound: 'level_up' });
-  events.push({ type: 'toast', text: `Quest Complete: ${def.title}! (+${def.rewardXp} XP, +${def.rewardGold}G)`, tone: 'epic' });
+  events.push({ type: 'toast', text: `Quest Complete: ${questLabel(def)}! (+${def.rewardXp} XP, +${def.rewardGold}G)`, tone: 'epic' });
   return true;
 }
 
@@ -550,7 +551,7 @@ export function recordQuestKill(player: PlayerState, mobKind: MobKind, events: S
     if (prog.count < def.requiredCount) {
       prog.count += 1;
       if (prog.count === def.requiredCount) {
-        events.push({ type: 'toast', text: `${def.title} complete. Return to the quest giver.`, tone: 'epic' });
+        events.push({ type: 'toast', text: `${questLabel(def)} complete. Return to the quest giver.`, tone: 'epic' });
       }
     }
   }
@@ -677,6 +678,8 @@ export function createInitialPlayer(
     },
     quests: [{ questId: 'q_first_steps', status: 'active', count: 1 }],
   };
+  // The Path of Sigma starts the moment a new hero spawns.
+  syncMainLine(player, []);
   recalcPlayerDerivedStats(player);
   player.hp = player.maxHp;
   player.mp = player.maxMp;

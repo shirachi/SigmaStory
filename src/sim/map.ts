@@ -6,6 +6,7 @@ import { dressWorld } from './worldDressing';
 import { furnishTrainingGrounds } from './trainingGrounds';
 import { addLandmarks } from './landmarks';
 import { addTownQuestNpcs } from './townQuestNpcs';
+import { addMainQuestNpcs } from './mainQuestNpcs';
 import { catalogHouses } from './interiors';
 import { furnishRegions } from './regionScenery';
 // Build in the original 854-wide space; padWest() shifts everything east at the end.
@@ -2771,5 +2772,6 @@ export function createTrainingMeadowMap(): GameMap {
   trainingDummies.delete(world);
   world.houses = catalogHouses(world);
   addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);
+  addMainQuestNpcs(world, getZoneInfoAt, isPositionBlocked);
   return world;
 }

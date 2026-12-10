@@ -407,6 +407,174 @@ try {
     }
     console.log(`Verified ${Object.keys(TOWN_QUEST_LINES).length} town quest lines, ${Object.keys(PLACE_QUEST_LINES).length} hamlet and Old Keep lines (${TOWN_QUESTS.length} new quests) and ${TOWN_FOLK.reduce((n,t)=>n+t.folk.length,0)+KEEP_FOLK.length} townsfolk and keep wardens.`);
   }
+  // Path of Sigma: the main quest line walks one hero through every area, bracket by bracket.
+  {
+    const { MAIN_QUESTS, MAIN_QUEST_STEPS, mainBracketStart } = await vite.ssrLoadModule('/src/data/mainQuests.ts');
+    const { payFor } = await vite.ssrLoadModule('/src/data/townQuests.ts');
+    const { ZONE_PROGRESSION, PROGRESSION_BY_ID, REACH_RADIUS } = await vite.ssrLoadModule('/src/sim/zoneProgression.ts');
+    const { MAIN_QUEST_NPCS } = await vite.ssrLoadModule('/src/sim/mainQuestNpcs.ts');
+    const mainLine = await vite.ssrLoadModule('/src/sim/mainLine.ts');
+    const { QUESTS, QUEST_BY_ID, QUESTS_BY_NPC } = await vite.ssrLoadModule('/src/data/quests.ts');
+    const { MOB_LOOT_TABLES } = await vite.ssrLoadModule('/src/data/items.ts');
+    const residents=w.map.houses.flatMap(houseResidents);
+    const spawned=new Set(w.mobs.map(m=>m.kind));
+    assert.equal(MAIN_QUESTS.length,MAIN_QUEST_STEPS.length);
+    assert.equal(QUESTS.filter(q=>q.mainLine).length,MAIN_QUESTS.length);
+    // 5–7 quests in every 7-level bracket (1–7 … 92–98), and a five-quest epilogue at the 99–100 cap.
+    const brackets=new Map();
+    for(const q of MAIN_QUESTS)brackets.set(mainBracketStart(q.minLevel),(brackets.get(mainBracketStart(q.minLevel))??0)+1);
+    assert.equal(brackets.size,15);
+    for(let start=1;start<=99;start+=7){
+      const n=brackets.get(start)??0;
+      assert(n>=5&&n<=7,`Lv.${start}–${Math.min(100,start+6)} has ${n} main quests`);
+    }
+    assert.equal(MAIN_QUESTS[0].minLevel,1);
+    assert.equal(MAIN_QUESTS.at(-1).minLevel,100);
+    let lastVisit=-1;
+    MAIN_QUESTS.forEach((q,i)=>{
+      const step=MAIN_QUEST_STEPS[i];
+      assert(q.mainLine&&QUEST_BY_ID[q.id]===q&&QUESTS_BY_NPC[q.giverNpcId].includes(q),q.id);
+      // Linear chain, levels never go backwards.
+      assert.equal(q.prereqQuestId,i?MAIN_QUESTS[i-1].id:undefined,q.id+' prereq');
+      if(i)assert(q.minLevel>=MAIN_QUESTS[i-1].minLevel,q.id+' level');
+      // Twice the XP of a town quest with the same objective (visits pay like a talk with the area's monster).
+      const {giver,name,level,text}=step;
+      const typical=payFor('visit' in step?{giver,name,level,text,talk:step.ref}:step);
+      assert(typical.rewardXp>5&&typical.rewardGold>5,q.id+' pays a floor value');
+      assert.equal(q.rewardXp,typical.rewardXp*2,q.id+' xp');
+      // Givers stand in the world; kill targets spawn; deliveries drop from monsters that spawn.
+      assert(w.map.npcs.some(n=>n.id===q.giverNpcId)||residents.some(n=>n.id===q.giverNpcId),q.id+' giver '+q.giverNpcId);
+      if(q.objectiveType==='kill')assert(q.targetMob&&spawned.has(q.targetMob)&&q.requiredCount>=1,q.id+' mob '+q.targetMob);
+      if(q.objectiveType==='deliver'){
+        assert(spawned.has(step.from)&&MOB_LOOT_TABLES[step.from].some(d=>d.itemId===q.deliveryItemId&&d.chance>0),q.id+' item '+q.deliveryItemId);
+        assert(ITEM_BY_ID[q.deliveryItemId],q.id);
+      }
+      for(const r of q.rewardItems??[])assert(ITEM_BY_ID[r.itemId],q.id+' reward '+r.itemId);
+      for(const zone of q.objectiveZoneIds??[])assert(w.map.fastTravelPoints.some(p=>p.id===zone),q.id+' zone '+zone);
+      // Visits name a real area with open ground at its centre, in route order (the epilogue returns home).
+      if(q.objectiveType==='visit'){
+        const area=PROGRESSION_BY_ID[q.visitAreaId];
+        assert(area,q.id+' area '+q.visitAreaId);
+        let open=false;
+        for(let dx=-3;dx<=3&&!open;dx++)for(let dz=-3;dz<=3&&!open;dz++){
+          const t=map.getTileAt(w.map,Math.floor(area.x)+dx,Math.floor(area.z)+dz);
+          open=Boolean(t&&t.walkable&&!['water','lava','sky_void'].includes(t.surface));
+        }
+        assert(open,q.id+' centre is not walkable');
+        const order=ZONE_PROGRESSION.indexOf(area);
+        if(q.minLevel<99){ assert(order>=lastVisit,q.id+' visits out of route order'); lastVisit=order; }
+      }
+      // The naming rule: titles never say Sigma; descriptions only from the kilns onward, and rarely.
+      assert(!/sigma/i.test(q.title),q.id+' title');
+      if(/sigma/i.test(q.description))assert(q.minLevel>=30,q.id+' names Sigma too early');
+    });
+    assert(MAIN_QUESTS.filter(q=>/sigma/i.test(q.description)).length<=3);
+    // Every route area from the Training Meadow to the Throne Grill is visited or hunted in by the line.
+    const visited=new Set(MAIN_QUESTS.flatMap(q=>[q.visitAreaId,...(q.objectiveZoneIds??[])]));
+    for(const area of ZONE_PROGRESSION)assert(visited.has(area.id),area.id+' is not on the Path of Sigma');
+    // The quiet traveller: open ground near his area, clear of doors, landmarks and other NPCs, reachable on foot.
+    for(const def of MAIN_QUEST_NPCS){
+      const npc=w.map.npcs.find(n=>n.id===def.id);
+      const area=PROGRESSION_BY_ID[def.area];
+      assert(npc&&npc.lines.length>=2&&npc.greeting&&npc.dialogueZone===map.getZoneInfoAt(npc.x,npc.z).id,def.id);
+      assert(Math.hypot(npc.x-area.x,npc.z-area.z)<=22,def.id+' far from '+def.area);
+      assert(w.mobs.every(m=>!m.isBoss||Math.hypot(m.spawnX-npc.x,m.spawnZ-npc.z)>=14),def.id+' stands in a boss arena');
+      assert(!map.isPositionBlocked(w.map,npc.x,npc.z,npc.baseY,.32),def.id+' blocked');
+      assert(w.map.npcs.every(o=>o===npc||Math.hypot(o.x-npc.x,o.z-npc.z)>=2.9),def.id+' crowded');
+      assert(w.map.houses.every(h=>{const d=outsideDoor(h);return Math.hypot(d.x-npc.x,d.z-npc.z)>=3.2;}),def.id+' on a doorstep');
+      assert(w.map.props.every(p=>!['healing_shrine','treasure_chest','signpost','bulletin_board'].includes(p.kind)||Math.hypot(p.x-npc.x,p.z-npc.z)>=2.8),def.id+' shadowed by a landmark');
+      assert(walkableRoute(area,npc),def.id+' unreachable');
+      assert(!/sigma|jesus/i.test(npc.name+npc.title+npc.greeting+npc.lines.join(' ')),def.id+' names Him too early');
+    }
+    // Rival creeds met along the road: Hollowvale's Choir, the Ember Covenant, the Stormbound, the Pearl Synod and the Everlasting Crown.
+    for(const id of ['npc_hollow_cultist','npc_ember_sable','npc_storm_vey','npc_synod_coralie','hotdog_herald'])
+      assert(MAIN_QUESTS.some(q=>q.giverNpcId===id),id+' has no Path of Sigma beat');
+    // A fresh hero starts with quest 1 (beside the town tutorial) the moment they spawn.
+    const fresh=new GameWorld();
+    fresh.resetForClass('Mage');
+    assert.equal(fresh.player.quests.find(q=>q.questId==='q_first_steps')?.status,'active');
+    assert.equal(fresh.player.quests.find(q=>q.questId===MAIN_QUESTS[0].id)?.status,'active');
+    assert.equal(fresh.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine).length,1);
+    // The auto-started main quest must not make fog seeding treat a new hero as an old save.
+    assert.deepEqual(fresh.player.journal.exploredZones,['training-meadow'],JSON.stringify(fresh.player.journal.exploredZones));
+    // Toasts carry the label for the next chapter.
+    const toastEvents=[];
+    assert(player.completeQuest(fresh.player,MAIN_QUESTS[0].id,toastEvents));
+    mainLine.syncMainLine(fresh.player,toastEvents,MAIN_QUESTS[0].id);
+    assert(toastEvents.some(e=>e.type==='toast'&&e.text===`Path of Sigma · ${MAIN_QUESTS[1].title}`));
+    assert(toastEvents.some(e=>e.type==='toast'&&e.text.startsWith(`Quest Complete: Path of Sigma · ${MAIN_QUESTS[0].title}`)));
+    // Play the whole line: completing quest N auto-accepts N+1 as soon as the level allows.
+    const hero=new GameWorld();
+    hero.resetForClass('Warrior');
+    const hp=hero.player;
+    let waited=0;
+    MAIN_QUESTS.forEach((q,i)=>{
+      assert.equal(hp.quests.find(e=>e.questId===q.id)?.status,'active',q.id+' should be active');
+      assert(!hero.acceptQuest(q.id),q.id+' accepted twice');
+      if(q.objectiveType==='visit'){
+        const area=PROGRESSION_BY_ID[q.visitAreaId];
+        Object.assign(hp,{x:area.x+REACH_RADIUS+2,z:area.z});
+        mainLine.stepMainLineVisits(hp,hero.map.npcs,[]);
+        assert.equal(player.getQuestStatus(hp,q.id),'active',q.id+' reached from outside the radius');
+        Object.assign(hp,{x:area.x+REACH_RADIUS-1,z:area.z});
+        mainLine.stepMainLineVisits(hp,hero.map.npcs,[]);
+      }
+      if(q.objectiveType==='kill')for(let k=0;k<q.requiredCount;k++)player.recordQuestKill(hp,q.targetMob,[]);
+      if(q.objectiveType==='deliver')player.addItemToInventory(hp,q.deliveryItemId,q.requiredCount);
+      if(q.visitAreaId==='xenon-expanse')assert(hero.isXenonGateUnlocked(),'the main line must open the Xenon Rift Gate');
+      assert.equal(player.getQuestStatus(hp,q.id),'ready',q.id+' ready');
+      assert(hero.completeQuest(q.id),q.id+' complete');
+      const next=MAIN_QUESTS[i+1];
+      if(!next)return;
+      const entry=()=>hp.quests.find(e=>e.questId===next.id);
+      if(hp.level<next.minLevel){
+        waited++;
+        assert(!entry(),next.id+' opened before Lv.'+next.minLevel);
+        Object.assign(hp,{level:next.minLevel,xp:0,xpToNext:player.xpForNextLevel(next.minLevel)});
+        mainLine.syncMainLine(hp,[]);
+      }
+      assert.equal(entry()?.status,'active',next.id+' auto-accept');
+    });
+    assert(waited>20);
+    assert(hp.inventory.some(e=>e.itemId==='alpha_omega_seal'));
+    assert.equal(hp.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine&&q.status==='completed').length,MAIN_QUESTS.length);
+    // Level-ups in the world open the next chapter without a turn-in.
+    const lw=new GameWorld();
+    lw.resetForClass('Archer');
+    const waitAt=MAIN_QUESTS.findIndex(q=>q.minLevel===14);
+    lw.player.quests=MAIN_QUESTS.slice(0,waitAt).map(q=>({questId:q.id,status:'completed',count:q.requiredCount}));
+    lw.player.level=12;
+    for(let t=0;t<30;t++)lw.update(1/60,idle);
+    assert(!lw.player.quests.some(q=>q.questId===MAIN_QUESTS[waitAt].id));
+    lw.player.level=14;
+    for(let t=0;t<30;t++)lw.update(1/60,idle);
+    assert.equal(lw.player.quests.find(q=>q.questId===MAIN_QUESTS[waitAt].id)?.status,'active');
+    // ...and walking into the area completes a visit in the live world.
+    const caldera=PROGRESSION_BY_ID[MAIN_QUESTS[waitAt].visitAreaId];
+    assert(lw.teleportToCoords(caldera.x,caldera.z));
+    for(let t=0;t<30;t++)lw.update(1/60,idle);
+    assert.equal(player.getQuestStatus(lw.player,MAIN_QUESTS[waitAt].id),'ready');
+    // Heroes saved before the line existed start at their bracket's first quest, skipping earlier ones unpaid.
+    const vet=new GameWorld();
+    vet.resetForClass('Archer');
+    const base=vet.exportSavePayload();
+    for(const [level,start] of [[1,1],[7,1],[8,8],[50,50],[63,57],[75,71],[88,85],[100,99]]){
+      vet.applySavePayload({...base,level,xp:0,gold:1234,quests:[{questId:'q_first_steps',status:'completed',count:1}]});
+      const first=MAIN_QUESTS.findIndex(q=>q.minLevel>=start);
+      assert.equal(vet.player.quests.find(q=>q.questId===MAIN_QUESTS[first].id)?.status,'active',`Lv.${level} save starts at ${MAIN_QUESTS[first].id}`);
+      assert(MAIN_QUESTS.slice(0,first).every(q=>vet.player.quests.find(e=>e.questId===q.id)?.status==='completed'));
+      assert.equal(vet.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine&&q.status==='active').length,1);
+      assert.equal(vet.player.gold,1234,'skipped quests pay nothing');
+      assert.equal(vet.player.xp,0,'skipped quests pay nothing');
+      // A skipped passkey quest still opens the Xenon Rift Gate, so late saves are never walled out.
+      assert.equal(vet.isXenonGateUnlocked(),level>=71,`Lv.${level} gate`);
+    }
+    // Heroes already on the line keep their place on load.
+    vet.applySavePayload({...base,level:80,quests:[{questId:MAIN_QUESTS[0].id,status:'active',count:1}]});
+    assert.equal(vet.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine).length,1);
+    assert.equal(vet.player.quests.find(q=>q.questId===MAIN_QUESTS[0].id)?.status,'active');
+    console.log(`Verified the Path of Sigma: ${MAIN_QUESTS.length} main quests over ${brackets.size} brackets, ${MAIN_QUEST_NPCS.length} main-line NPCs, five rival creeds, auto-accept, visits and bracket starts for old saves.`);
+  }
   const cottage=w.map.props.find(p=>p.id==='hamlet-frostfold-1');
   const theta=cottage.rotationY;
   const sample=distance=>({x:cottage.x+Math.cos(theta)*(cottage.halfWidth+distance),

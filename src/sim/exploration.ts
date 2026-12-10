@@ -1,4 +1,5 @@
 import { getZoneInfoAt } from './map';
+import { QUEST_BY_ID } from '../data/quests';
 import { REACH_RADIUS, recommendedZone, ZONE_PROGRESSION } from './zoneProgression';
 import type { GameMap, PlayerState, SimEvent } from './types';
 
@@ -32,7 +33,8 @@ export function trackExploration(player: PlayerState, events: SimEvent[]): void 
 
 /**
  * One-time fog setup. A brand-new character starts with only the current zone explored; a save from
- * before fog of war (level > 1, quests beyond the starter, or extra waystones) gets the zones of its attuned waystones
+ * before fog of war (level > 1, quests beyond the starters, or extra waystones; the auto-started first
+ * Path of Sigma quest does not count) gets the zones of its attuned waystones
  * plus every area below its level (and those areas' zones), so veterans do not load into a black map.
  */
 export function seedFog(player: PlayerState, map: GameMap, inRoom = false): void {
@@ -41,7 +43,7 @@ export function seedFog(player: PlayerState, map: GameMap, inRoom = false): void
   journal.fogSeeded = true;
   const explored = new Set(journal.exploredZones);
   if (!inRoom) explored.add(getZoneInfoAt(player.x, player.z).id);
-  const legacy = player.level > 1 || player.quests.some(q => q.questId !== 'q_first_steps' || q.status !== 'active') || journal.waystones.length > 2;
+  const legacy = player.level > 1 || player.quests.some(q => (q.questId !== 'q_first_steps' && !QUEST_BY_ID[q.questId]?.mainLine) || q.status !== 'active') || journal.waystones.length > 2;
   if (legacy) {
     for (const id of journal.waystones) {
       const pt = map.fastTravelPoints.find(p => p.id === id);
