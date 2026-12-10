@@ -3,7 +3,10 @@ import { authoredX, authoredZ, migrateWorldPosition, WEST_PAD, WORLD_LAYOUT, wor
 import { START_TIME, worldTime } from './worldClock';
 import { buildRoom, insideDoor, outsideDoor, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
-import { ICE_SPIRIT_ATTACK_INTERVAL, ITEM_BY_ID } from '../data/items';
+import {
+  ICE_SPIRIT_ATTACK_INTERVAL, ITEM_BY_ID, RICOCHET_LEG_TIME, RICOCHET_SEEK_RANGE, RICOCHET_SPEED, RICOCHET_TURN_ACCEL,
+  RICOCHET_TURN_RATE,
+} from '../data/items';
 import { seedFog, trackExploration } from './exploration';
 import { canTravel, discoverWaystone, HUNTS, huntPay, restoreJournal, SEALS } from './fieldJournal';
 import {
@@ -985,6 +988,7 @@ export class GameWorld {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life += dt;
+      if (p.homing !== undefined) this.steerHoming(p, dt);
       p.x += p.vx * dt;
       p.z += p.vz * dt;
 
@@ -1076,30 +1080,64 @@ export class GameWorld {
     }
   }
 
-  /** Ricochet Comet Arrow: retarget to the nearest enemy it has not hit yet. False when the arrow is spent. */
-  private ricochet(p: ProjectileState, events: SimEvent[]): boolean {
-    if (!p.bounces || p.bounces <= 0) return false;
+  /** The nearest live enemy within RICOCHET_SEEK_RANGE of the shot that it has not struck yet. */
+  private freshTarget(p: ProjectileState): MobState | null {
     let best: MobState | null = null;
-    let bestDist = 9;
+    let bestDist = RICOCHET_SEEK_RANGE;
     for (const mob of this.mobs) {
-      if (!mob.alive || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > 3) continue;
+      if (!mob.alive || mob.kind === 'healing_pillar' || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > 3) continue;
       const d = Math.hypot(mob.x - p.x, mob.z - p.z);
       if (d < bestDist) {
         bestDist = d;
         best = mob;
       }
     }
+    return best;
+  }
+
+  /**
+   * Homing shots turn toward their target by at most RICOCHET_TURN_RATE rad/s, rising by RICOCHET_TURN_ACCEL each
+   * second of the leg so the arrow can never orbit a target forever. A dead or lost target is swapped for a fresh one.
+   */
+  private steerHoming(p: ProjectileState, dt: number): void {
+    let target = p.homing ?? null;
+    if (target && (!target.alive || p.hitIds.has(target.id))) {
+      target = p.homing = this.freshTarget(p);
+      p.homingTime = 0;
+    }
+    if (!target) return;
+    p.homingTime = (p.homingTime ?? 0) + dt;
+    const heading = Math.atan2(p.vz, p.vx);
+    let turn = Math.atan2(target.z - p.z, target.x - p.x) - heading;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const maxTurn = (RICOCHET_TURN_RATE + RICOCHET_TURN_ACCEL * p.homingTime) * dt;
+    const next = heading + Math.max(-maxTurn, Math.min(maxTurn, turn));
+    const speed = Math.hypot(p.vx, p.vz) || RICOCHET_SPEED;
+    p.vx = Math.cos(next) * speed;
+    p.vz = Math.sin(next) * speed;
+  }
+
+  /**
+   * Ricochet Comet Arrow: lock onto the nearest enemy it has not hit yet and kick halfway toward it; homing steers the
+   * rest of the way. False when the arrow is spent.
+   */
+  private ricochet(p: ProjectileState, events: SimEvent[]): boolean {
+    if (!p.bounces || p.bounces <= 0) return false;
+    const best = this.freshTarget(p);
     if (!best) return false;
-    const speed = Math.hypot(p.vx, p.vz) || 18;
-    const dx = best.x - p.x;
-    const dz = best.z - p.z;
-    const len = Math.hypot(dx, dz) || 1;
-    p.vx = (dx / len) * speed;
-    p.vz = (dz / len) * speed;
+    const heading = Math.atan2(p.vz, p.vx);
+    let turn = Math.atan2(best.z - p.z, best.x - p.x) - heading;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const kicked = heading + turn * 0.5;
+    const speed = Math.hypot(p.vx, p.vz) || RICOCHET_SPEED;
+    p.vx = Math.cos(kicked) * speed;
+    p.vz = Math.sin(kicked) * speed;
+    p.homing = best;
+    p.homingTime = 0;
     p.life = 0;
-    p.maxLife = len / speed + 0.3;
+    p.maxLife = RICOCHET_LEG_TIME;
     p.bounces -= 1;
-    events.push({ type: 'chain_arc', x1: p.x, y1: p.y, z1: p.z, x2: best.x, y2: best.y + 0.65, z2: best.z, color: 0xffd43b });
+    events.push({ type: 'affliction_fx', x: p.x, y: p.y, z: p.z, color: 0xffd43b });
     return true;
   }
 
@@ -1143,6 +1181,9 @@ export class GameWorld {
       s.x += (tx - s.x) * follow;
       s.z += (tz - s.z) * follow;
       s.y += (p.y + 1.45 + Math.sin(t * 3.1) * 0.12 - s.y) * follow;
+      s.sinceThrow += dt;
+      // Face the last target for a moment after a throw, otherwise look where the hero looks.
+      if (s.sinceThrow > 0.8) s.aimAngle = p.facingAngle;
       s.attackTimer -= dt;
       if (s.attackTimer > 0) continue;
       let target: MobState | null = null;
@@ -1164,10 +1205,13 @@ export class GameWorld {
       const dz = target.z - s.z;
       const len = Math.hypot(dx, dz) || 1;
       const speed = 14;
+      // The centurion thrusts its spear and the thrust looses an ice javelin.
+      s.aimAngle = Math.atan2(dz, dx);
+      s.sinceThrow = 0;
       this.projectiles.push({
         id: `${s.id}_bolt_${this.tickCount}`,
         fromPlayer: true,
-        style: 'frost_shard',
+        style: 'ice_javelin',
         x: s.x,
         y: s.y - 0.3,
         z: s.z,

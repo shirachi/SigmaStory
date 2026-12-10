@@ -464,22 +464,63 @@ export const VENOM_DURATION = 5;
 export const VENOM_HP_PER_SEC = 0.03;
 export const VENOM_BOSS_HP_PER_SEC = 0.005;
 export const VENOM_SLOW_FACTOR = 0.5;
-/** Archer Skyfall Arrow Ring: seconds aloft and the radius (7 m wide) of the arrow ring. */
-export const SKYFALL_FLOAT_TIME = 1.1;
+/**
+ * Archer Skyfall Arrow Ring. The leap peaks SKYFALL_JUMP_HEIGHT above the ground (3× the old ~0.71 m hop), hovers
+ * there for SKYFALL_HOVER_TIME, then glides down no faster than SKYFALL_GLIDE_SPEED. From the peak the ring rains
+ * SKYFALL_WAVES waves of arrows SKYFALL_WAVE_INTERVAL apart (2.4 s of rain, 2 s longer than the old single volley);
+ * each wave is one hit line, so the skill's hitLines equals SKYFALL_WAVES and the cast total stays 2× tier 2.
+ */
+// Launch height for v = sqrt(2gh); the 60 Hz integration peaks ~0.09 m lower, at ~2.14 m (3 × 0.71 m).
+export const SKYFALL_JUMP_HEIGHT = 2.23;
+export const SKYFALL_HOVER_TIME = 1.2;
+export const SKYFALL_GLIDE_SPEED = 6;
+export const SKYFALL_WAVES = 6;
+export const SKYFALL_WAVE_INTERVAL = 0.4;
 export const SKYFALL_RADIUS = 3.5;
-/** Archer Ricochet Comet Arrow: ricochets to fresh enemies after the first hit. */
-export const RICOCHET_BOUNCES = 7;
+/** Archer Ricochet Comet Arrow: ricochets to fresh enemies after the first hit (6 enemies per cast). */
+export const RICOCHET_BOUNCES = 5;
+/** The comet arrow's flight speed and homing: it turns at most this many rad/s, rising the longer a leg lasts. */
+export const RICOCHET_SPEED = 18;
+export const RICOCHET_TURN_RATE = 7;
+export const RICOCHET_TURN_ACCEL = 16;
+/** Seconds one leg may last before the arrow gives up, and how far it looks for its next target after a hit. */
+export const RICOCHET_LEG_TIME = 1.6;
+export const RICOCHET_SEEK_RANGE = 9;
 /** Mage Aether Beam: MP drained per second while the beam is held. At 0 MP the Mage casts Astral Lance instead. */
 export const AETHER_BEAM_MP_PER_SEC = 6;
+/**
+ * The beam pulses this many times as often as the slot's cast cooldown (twice per Astral Lance cast). Each enemy is hit
+ * the moment the beam touches it, then once per pulse interval while it stays in the beam.
+ */
+export const AETHER_BEAM_PULSE_SPEEDUP = 2;
 /** Mage Tidal Surge knockback distance (metres). */
 export const TIDAL_PUSH_DISTANCE = 2;
+/**
+ * Mage Tidal Surge wave shape, shared by the hit test (src/sim/tidalWave.ts) and the wave VFX. The wave is a wedge
+ * whose sides meet TIDAL_APEX_BACK metres behind the caster: at `along` metres ahead it is
+ * TIDAL_SPREAD × (along + TIDAL_APEX_BACK) wide on each side, out to TIDAL_REACH (1.8 m half-width at the hero,
+ * 7.2 m at full reach). It contains both the old 7 m, 42° hit cone and the old drawn wall (0.6 + 0.75 m per metre). The drawn wall travels out over TIDAL_WAVE_TIME and is TIDAL_WAVE_DEPTH of its apex distance deep.
+ */
+export const TIDAL_REACH = 9;
+export const TIDAL_APEX_BACK = 3;
+export const TIDAL_SPREAD = 0.6;
+export const TIDAL_WAVE_TIME = 0.42;
+export const TIDAL_WAVE_DEPTH = 0.09;
 /** Mage Rime Spirit: lifetime and seconds between frost bolts. */
 export const ICE_SPIRIT_LIFETIME = 12;
 export const ICE_SPIRIT_ATTACK_INTERVAL = 1.2;
 /** Share of Rime Spirit's cast damage carried by each frost bolt (one bolt = one Glacial Rift Blink cast). */
 export const ICE_SPIRIT_BOLT_SHARE = 0.5;
-/** Mage Inferno Pulse radius: a ground circle covering ~70% of the default 16:9 camera view (≈9.2 m). */
-export const INFERNO_PULSE_RADIUS = Number(screenCoverRadius(0.7).toFixed(2));
+/**
+ * Mage Inferno Pulse radius: 25% wider than a circle covering 70% of the default 16:9 camera view (≈11.55 m).
+ * Its ground ellipse now spans past every screen edge and covers ~93% of the view; only the corners stay clear.
+ */
+export const INFERNO_PULSE_RADIUS = Number((screenCoverRadius(0.7) * 1.25).toFixed(2));
+/** Warrior Twin Wing Scissor: seconds the wing swords charge before they shear forward. */
+export const WING_CHARGE_TIME = 1.4;
+/** Twin Wing Scissor reach and cone half-arc (degrees): 25% beyond 1.2× Inferno Triple Cleave (5.95 m, 68°, +15%). */
+export const WING_SCISSOR_REACH = Number((5.95 * 1.15 * 1.2 * 1.25).toFixed(4));
+export const WING_SCISSOR_HALF_ARC_DEG = Number((68 * 1.15 * 1.2 * 1.25).toFixed(2));
 
 export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
@@ -551,9 +592,9 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       cooldown: 15.0,
       baseMinDmg: 15,
       baseMaxDmg: 28,
-      reach: Number((5.95 * 1.15 * 1.2).toFixed(4)),
+      reach: WING_SCISSOR_REACH,
       kind: 'wing_scissor',
-      description: 'Raises two great swords like wings, then shears forward: 7 hits on every foe. 15s CD.',
+      description: 'Raises a water sword and a flame sword like wings, then shears them shut: 7 hits on every foe. 15s CD.',
     },
   ],
   Mage: [
@@ -573,7 +614,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 13,
       reach: 9.2,
       kind: 'arcane_beam',
-      description: `Hold for a constant piercing beam (drains ${AETHER_BEAM_MP_PER_SEC} MP/s). At 0 MP you fire Astral Lance instead.`,
+      description: `Hold for a constant piercing beam that burns foes the moment it touches them (drains ${AETHER_BEAM_MP_PER_SEC} MP/s). At 0 MP you fire Astral Lance instead.`,
     },
     {
       id: 'm3_tidal_surge',
@@ -588,7 +629,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       cooldown: 3.0,
       baseMinDmg: 14,
       baseMaxDmg: 26,
-      reach: 7.0,
+      reach: TIDAL_REACH,
       kind: 'tidal_wave',
       description: `A crashing wave of water that hurls every foe it hits ${TIDAL_PUSH_DISTANCE}m back.`,
     },
@@ -607,7 +648,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 15,
       reach: 7.5,
       kind: 'summon_spirit',
-      description: `Summons an ice spirit for ${ICE_SPIRIT_LIFETIME}s that hurls frost bolts at nearby foes. 20s CD.`,
+      description: `Summons a floating ice centurion for ${ICE_SPIRIT_LIFETIME}s that hurls ice javelins at nearby foes. 20s CD.`,
     },
     {
       id: 'm3_inferno_pulse',
@@ -625,7 +666,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 31,
       reach: INFERNO_PULSE_RADIUS,
       kind: 'fire_pulse',
-      description: 'A 4-hit fire pulse that engulfs most of the screen around you. 15s CD.',
+      description: 'A 4-hit fire pulse centred on you that engulfs nearly the whole screen. 15s CD.',
     },
   ],
   Archer: [
@@ -670,7 +711,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       slot: 2,
       tier: 3,
       unlockLevel: THIRD_JOB_LEVEL,
-      hitLines: 3,
+      hitLines: SKYFALL_WAVES,
       name: 'Skyfall Arrow Ring',
       keyHint: '2',
       icon: '🎯',
@@ -680,7 +721,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 19,
       reach: 9.0,
       kind: 'sky_volley',
-      description: 'Leap up, hover for a second and rain a 7m ring of arrows on the cursor (3 hits).',
+      description: `Leap high, hover and rain a 7m ring of arrows on the cursor for ${(SKYFALL_WAVES * SKYFALL_WAVE_INTERVAL).toFixed(1)}s (${SKYFALL_WAVES} waves).`,
     },
     {
       id: 'a3_ricochet_comet',
@@ -697,7 +738,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 29,
       reach: 9.0,
       kind: 'bounce_arrow',
-      description: `A comet arrow that ricochets between enemies ${RICOCHET_BOUNCES} times. 15s CD.`,
+      description: `A homing comet arrow that ricochets between enemies ${RICOCHET_BOUNCES} times. 15s CD.`,
     },
   ],
 };

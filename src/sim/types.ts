@@ -353,7 +353,8 @@ export interface ProjectileState {
     | 'star_antler'
     | 'confetti_blast'
     | 'venom_arrow'
-    | 'comet_arrow';
+    | 'comet_arrow'
+    | 'ice_javelin';
   x: number;
   y: number;
   z: number;
@@ -369,6 +370,9 @@ export interface ProjectileState {
   onHit?: 'poison' | 'frost';
   /** Player shots: remaining ricochets to fresh targets after a hit. */
   bounces?: number;
+  /** Homing shots (Ricochet Comet Arrow): the monster it steers toward and seconds since it locked on. */
+  homing?: MobState | null;
+  homingTime?: number;
 }
 
 /** A player-owned summon (the Mage's ice spirit). Lives in GameWorld.summons, never in the mob list. */
@@ -381,6 +385,10 @@ export interface SummonState {
   life: number;
   maxLife: number;
   attackTimer: number;
+  /** Facing (radians, world XZ): toward its target while attacking, else the hero's facing. */
+  aimAngle: number;
+  /** Seconds since its last javelin throw (drives the spear thrust). */
+  sinceThrow: number;
   min: number;
   max: number;
   reach: number;
@@ -668,8 +676,14 @@ export interface PlayerState {
     evolved: boolean;
     speed: number;
   } | null;
-  /** Archer Skyfall: float in the air, then rain a ring of arrows on the target point. */
-  skyVolley?: { timer: number; x: number; z: number; min: number; max: number; lines: number; fired: boolean } | null;
+  /**
+   * Archer Skyfall: rise, hover for `hover` seconds once the leap peaks, then glide down. From the peak, rain
+   * `lines` waves on (x, z), one every `nextWave` interval; `y` is the ground height there when the first wave falls.
+   */
+  skyVolley?: {
+    elapsed: number; hover: number; x: number; z: number; y: number; min: number; max: number; lines: number;
+    waves: number; nextWave: number; peaked: boolean;
+  } | null;
   /** Warrior Iron Bastion: +50% DEF and +50% max HP while above zero (applied in recalcPlayerDerivedStats). */
   guardBuffTimer: number;
   /** Mage Aether Beam: seconds the beam stays lit, its aim and the MP drain accumulator. */
@@ -776,6 +790,7 @@ export type SimEvent =
   | { type: 'scissor_slash'; x: number; y: number; z: number; angle: number; reach: number }
   | { type: 'arrow_ring'; x: number; y: number; z: number; radius: number }
   | { type: 'tidal_wave'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
   | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic' };
 
