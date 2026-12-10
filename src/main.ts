@@ -13,7 +13,6 @@ import {
   saveCharacterToDb,
 } from './api/client';
 import { ITEM_BY_ID } from './data/items';
-import { isWearingRags } from './assets/classSprites';
 import { AudioEngine } from './audio/audioEngine';
 import { InputManager } from './input/inputManager';
 import { loadKeybinds, saveKeybinds } from './input/keybinds';
@@ -59,7 +58,7 @@ const syncPlayerAppearanceVisual = () => {
   renderer.syncPlayerVisual(
     world.player.className,
     world.player.appearance,
-    isWearingRags(world.player.equipped.armor),
+    world.player.equipped,
   );
 };
 
@@ -366,7 +365,7 @@ function frame(now: number): void {
       case 'pickup_item': {
         const itemDef = ITEM_BY_ID[ev.itemId];
         if (itemDef) {
-          hud.pushPickupFeed(`🎒 ${itemDef.icon} ${itemDef.name}`, 'item');
+          hud.pushPickupFeed(itemDef.name, 'item', itemDef.id);
         }
         break;
       }

@@ -461,6 +461,91 @@ try {
   assert(!w.manageHunt('watch','collect'));
   assert(w.claimSeal('streak'));
   assert(!w.claimSeal('streak'));
+  // Item art: every item parses into a drawable look, quality tracks level, and every icon is unique.
+  const [looks, icons] = await Promise.all(['assets/itemLook', 'assets/itemIcons'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const allItems = Object.values(ITEM_BY_ID);
+  for (const item of allItems) assert(looks.isValidArchetype(looks.itemLook(item)), item.id + ' archetype');
+  const equipment = allItems.filter(i => i.category === 'equipment').sort((a, b) => a.levelReq - b.levelReq);
+  for (let i = 1; i < equipment.length; i++) {
+    assert(looks.itemLook(equipment[i]).tier >= looks.itemLook(equipment[i - 1]).tier, equipment[i].id + ' tier drops');
+  }
+  for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'accessory']) {
+    const low = equipment.filter(i => i.slot === slot && i.levelReq === 1).map(i => looks.itemLook(i).tier);
+    const high = equipment.filter(i => i.slot === slot && i.levelReq >= 56).map(i => looks.itemLook(i).tier);
+    if (low.length && high.length) assert(Math.max(...low) < Math.min(...high), slot + ' starter vs endgame tier');
+  }
+  const synthetic = (id, name, category, slot, classReq, levelReq, rarity = 'legendary') =>
+    looks.itemLook({ id, name, category, slot, classReq, levelReq, rarity, description: '' });
+  for (const [look, archetype, tier] of [
+    [synthetic('t_mustard_frank_lance', 'Mustard Frank Lance', 'equipment', 'weapon', 'Warrior', 90), 'lance', 5],
+    [synthetic('t_ketchup_sausage_staff', 'Ketchup Sausage Staff', 'equipment', 'weapon', 'Mage', 88), 'staff', 5],
+    [synthetic('t_relish_grill_greatbow', 'Relish Grill Greatbow', 'equipment', 'weapon', 'Archer', 95), 'greatbow', 5],
+    [synthetic('t_wiener_bun_helm', 'Wiener Bun Helm', 'equipment', 'helmet', 'Warrior', 85, 'epic'), 'helm', 5],
+    [synthetic('t_hot_dog_plate', 'Hot Dog Plate', 'equipment', 'armor', 'Warrior', 86, 'rare'), 'plate', 5],
+    [synthetic('t_grilled_hot_dog', 'Grilled Hot Dog', 'consumable', undefined, undefined, 1, 'legendary'), 'hotdog', 5],
+  ]) {
+    assert.equal(look.theme, 'hotdog', look.id);
+    assert.equal(look.archetype, archetype, look.id);
+    assert.equal(look.tier, tier, look.id);
+    assert.equal(icons.renderLookRaster(look).length, 32 * 32 * 4);
+  }
+  const named = name => looks.itemLook(allItems.find(i => i.name === name));
+  assert.equal(named('Molten Basalt Armor').theme, 'magma');
+  assert.equal(named('Ash Recurve Bow').archetype, 'recurve');
+  assert.equal(named('Skeletal Composite Bow').archetype, 'recurve');
+  assert.equal(named('Alpha Frost Fang').theme, 'frost');
+  assert.notEqual(named('Highland Sauna Robe').theme, 'steel');
+  assert.notEqual(named('Crimson Vanguard Cape').theme, 'steel');
+  assert.equal(named('Zephira Thruster Boots').wear, 0);
+  assert(named('Red Potion').tint && named('Blue Potion').tint && named('Red Potion').tint !== named('Blue Potion').tint);
+  const rasters = new Set(allItems.map(item => Buffer.from(icons.itemIconRaster(item)).toString('base64')));
+  assert.equal(rasters.size, allItems.length, 'every item icon is distinct');
+  // Same-slot icons must differ by a visible amount, not a stray pixel (recoloured potion pairs excepted, they differ in liquid colour).
+  const bySlot = new Map();
+  for (const item of allItems) { const slot = looks.itemLook(item).slot; if (!bySlot.has(slot)) bySlot.set(slot, []); bySlot.get(slot).push([item, icons.itemIconRaster(item)]); }
+  for (const list of bySlot.values()) for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+    const x = list[a][1], y = list[b][1];
+    let differ = 0, hue = 0;
+    for (let p = 0; p < x.length; p += 4) {
+      const d = Math.abs(x[p] - y[p]) + Math.abs(x[p + 1] - y[p + 1]) + Math.abs(x[p + 2] - y[p + 2]) + Math.abs(x[p + 3] - y[p + 3]);
+      if (d > 48) differ++;
+      hue = Math.max(hue, d);
+    }
+    assert(differ >= 30 || (differ >= 8 && hue > 150), `${list[a][0].id} and ${list[b][0].id} icons look alike (${differ} px differ)`);
+  }
+  assert.equal(icons.itemIconUrl(allItems[0].id), null);
+  console.log(`Verified ${allItems.length} item looks and distinct icons, level-monotonic gear tiers, and hot-dog themed parsing.`);
+  // Equipped gear is drawn on the hero in every pose and facing without leaving the 88×72 frame.
+  const [heroArt, { DEFAULT_APPEARANCE }] = await Promise.all(['assets/heroArt', 'sim/types'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+  const FW = animation.FRAME_WIDTH, FH = animation.FRAME_HEIGHT;
+  const heroPixels = new Uint8ClampedArray(FW * FH * 4);
+  const heroFrame = new heroArt.PixelFrame({ data: heroPixels, width: FW });
+  for (const cls of ['Warrior', 'Mage', 'Archer']) {
+    const kits = [{}, ...allItems.filter(i => (i.slot === 'weapon' || i.slot === 'helmet') && (!i.classReq || i.classReq === cls))
+      .map(i => ({ [i.slot]: looks.itemLook(i) }))];
+    for (const kit of kits) {
+      const artist = heroArt.makeHeroArtist(cls, { ...DEFAULT_APPEARANCE, hairStyle: 'mohawk' }, kit);
+      for (let pose = 0; pose < animation.POSE_COUNT; pose++) for (let facing = 0; facing < 5; facing++) {
+        heroPixels.fill(0);
+        artist(heroFrame, facing, animation.heroPose(cls, pose));
+        let edge = 0;
+        for (let x = 0; x < FW; x++) edge += heroPixels[x * 4 + 3] + heroPixels[((FH - 1) * FW + x) * 4 + 3];
+        for (let y = 0; y < FH; y++) edge += heroPixels[y * FW * 4 + 3] + heroPixels[(y * FW + FW - 1) * 4 + 3];
+        assert.equal(edge, 0, `${cls} ${Object.values(kit)[0]?.id ?? 'default'} clips the frame in pose ${pose} facing ${facing}`);
+      }
+    }
+  }
+  // Tall headgear stays inside the head portrait: the crop lifts at most 6 rows and spans x 29..59.
+  for (const item of allItems.filter(i => i.slot === 'helmet' || looks.itemLook(i).archetype === 'feather')) {
+    const cls = item.classReq ?? 'Warrior';
+    heroPixels.fill(0);
+    heroArt.makeHeroArtist(cls, { ...DEFAULT_APPEARANCE, hairStyle: 'mohawk' }, { [item.slot]: looks.itemLook(item) })(heroFrame, 1, animation.heroPose(cls, 0));
+    let top = FH;
+    for (let i = 0; i < FW * FH; i++) if (heroPixels[i * 4 + 3]) { top = Math.floor(i / FW); break; }
+    assert(top >= 8, `${item.id} rises above the portrait crop (top row ${top})`);
+    for (let y = top; y < 26; y++) for (const x of [27, 28, 60, 61]) assert.equal(heroPixels[(y * FW + x) * 4 + 3], 0, `${item.id} spills past the portrait crop at ${x},${y}`);
+  }
+  console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings, and headgear inside the portrait crop.');
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
 } finally {
   await vite.close();

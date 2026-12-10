@@ -10,7 +10,7 @@ import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
 import * as THREE from 'three';
-import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet, isWearingRags } from '../assets/classSprites';
+import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
 import { createMobSprites, createNpcTexture, getMobFrameTexture, MobSpriteSet } from '../assets/mobSprites';
 import { canvasToPixelTexture, createPixelSurface, px } from '../assets/pixelArt';
@@ -19,6 +19,7 @@ import { getTileAt, organicOvalRadiusScale, SKY_Z } from '../sim/map';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
+  EquippedGear,
   GameMap,
   HazardTelegraph,
   MapProp,
@@ -193,7 +194,7 @@ export class GameRenderer {
 
   private activeClass: PlayerClass = 'Warrior';
   private activeAppearance?: CharacterAppearance;
-  private activeWearingRags = true;
+  private readonly activeGear: EquippedGear = { weapon: null, helmet: null, armor: null, boots: null, accessory: null };
   private activeCustomSheet: HeroSpriteSheet | null = null;
   private onPortraitChanged?: (url: string) => void;
   private pixelScale = 2.0;
@@ -380,20 +381,22 @@ export class GameRenderer {
   }
 
   setPlayerClass(cls: PlayerClass): void {
-    this.syncPlayerVisual(cls, this.activeAppearance ?? DEFAULT_APPEARANCE, this.activeWearingRags);
+    this.syncPlayerVisual(cls, this.activeAppearance ?? DEFAULT_APPEARANCE, this.activeGear);
   }
 
-  syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, wearingRags: boolean): void {
-    const sameLook = (previous?: CharacterAppearance) => previous?.skinColor === appearance.skinColor &&
-      previous.hairStyle === appearance.hairStyle && previous.hairColor === appearance.hairColor && previous.build === appearance.build;
-    if (this.activeClass === cls && this.activeWearingRags === wearingRags && sameLook(this.activeAppearance)) return;
+  /** Runs every frame: compares class, look and the five gear ids, and rebakes the atlas only when one changes. */
+  syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, equipped: Readonly<EquippedGear>): void {
+    const gear = this.activeGear, prev = this.activeAppearance;
+    if (this.activeClass === cls && prev && prev.skinColor === appearance.skinColor && prev.hairStyle === appearance.hairStyle &&
+      prev.hairColor === appearance.hairColor && prev.build === appearance.build && gear.weapon === equipped.weapon &&
+      gear.helmet === equipped.helmet && gear.armor === equipped.armor && gear.boots === equipped.boots &&
+      gear.accessory === equipped.accessory) return;
     this.activeAppearance = { ...appearance };
-    this.activeWearingRags = wearingRags;
+    gear.weapon = equipped.weapon; gear.helmet = equipped.helmet; gear.armor = equipped.armor;
+    gear.boots = equipped.boots; gear.accessory = equipped.accessory;
     this.activeClass = cls;
-    if (this.activeCustomSheet) {
-      this.activeCustomSheet.texture.dispose();
-    }
-    this.activeCustomSheet = wearingRags && sameLook(DEFAULT_APPEARANCE) ? null : createCustomHeroSheet(cls, appearance, wearingRags);
+    this.activeCustomSheet?.texture.dispose();
+    this.activeCustomSheet = createCustomHeroSheet(cls, appearance, gear);
     const sheet = this.activeCustomSheet ?? this.classSprites[cls];
     const mat = this.playerMesh.material as THREE.MeshBasicMaterial;
     mat.map = sheet.texture;
@@ -472,7 +475,7 @@ export class GameRenderer {
       this.renderer.shadowMap.needsUpdate=true;
     }
 
-    this.syncPlayerVisual(player.className, player.appearance, isWearingRags(player.equipped.armor));
+    this.syncPlayerVisual(player.className, player.appearance, player.equipped);
 
     for (const ev of events) {
       this.handleEvent(ev);

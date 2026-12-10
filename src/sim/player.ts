@@ -556,18 +556,24 @@ export function recordQuestKill(player: PlayerState, mobKind: MobKind, events: S
   }
 }
 
+/** The gear a new hero of each class starts with (also previewed at character creation). */
+export function starterEquipment(className: PlayerClass): { weapon: string; helmet: null; armor: string; boots: string; accessory: null } {
+  return {
+    weapon: className === 'Warrior' ? 'rusty_blade' : className === 'Mage' ? 'oak_wand' : 'hunting_bow',
+    helmet: null,
+    armor: className === 'Warrior' ? 'warrior_rags' : className === 'Mage' ? 'mage_rags' : 'archer_rags',
+    boots: className === 'Warrior' ? 'warrior_rag_wraps' : className === 'Mage' ? 'mage_rag_wraps' : 'archer_rag_wraps',
+    accessory: null,
+  };
+}
+
 export function createInitialPlayer(
   map: GameMap,
   className: PlayerClass = 'Warrior',
   appearance: CharacterAppearance = DEFAULT_APPEARANCE,
 ): PlayerState {
   const { ap, sp, baseMaxHp: startHp, baseMaxMp: startMp } = levelBudget(1, className);
-  const starterWeapon =
-    className === 'Warrior' ? 'rusty_blade' : className === 'Mage' ? 'oak_wand' : 'hunting_bow';
-  const starterRags =
-    className === 'Warrior' ? 'warrior_rags' : className === 'Mage' ? 'mage_rags' : 'archer_rags';
-  const starterWraps =
-    className === 'Warrior' ? 'warrior_rag_wraps' : className === 'Mage' ? 'mage_rag_wraps' : 'archer_rag_wraps';
+  const { weapon: starterWeapon, armor: starterRags, boots: starterWraps } = starterEquipment(className);
 
   const player: PlayerState = {
     journal: restoreJournal(),

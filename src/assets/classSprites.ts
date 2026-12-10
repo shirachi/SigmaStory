@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { CharacterAppearance, DEFAULT_APPEARANCE, Direction8, EquippedGear, PlayerClass } from '../sim/types';
 import { ITEM_BY_ID } from '../data/items';
+import { starterEquipment } from '../sim/player';
+import { itemLook } from './itemLook';
 import {
   ATLAS_COLUMNS, DIRECTIONS, DIRECTION_ROWS, FRAME_HEIGHT, FRAME_WIDTH, heroPose, POSE_COUNT,
 } from './heroAnimation';
-import { makeHeroArtist, PixelFrame } from './heroArt';
+import { GearLooks, makeHeroArtist, PixelFrame } from './heroArt';
 import { canvasToPixelTexture, createPixelSurface } from './pixelArt';
 
 export const SKIN_SWATCHES = [
@@ -25,8 +27,15 @@ export const HAIR_COLORS = [
   { name: 'Cobalt', hex: '#2f52a3' },
 ];
 
-export function isWearingRags(armor: string | null): boolean {
-  return !armor || ['warrior_rags', 'mage_rags', 'archer_rags'].includes(armor);
+/** Looks for each equipped slot; ids that are unknown or empty draw the class default. */
+export function gearLooks(equipped?: Readonly<EquippedGear> | null): GearLooks {
+  const looks: GearLooks = {};
+  if (!equipped) return looks;
+  for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'accessory'] as const) {
+    const item = equipped[slot] ? ITEM_BY_ID[equipped[slot]!] : undefined;
+    looks[slot] = item ? itemLook(item) : null;
+  }
+  return looks;
 }
 
 export interface HeroSpriteSheet {
@@ -38,19 +47,25 @@ export interface HeroSpriteSheet {
 
 type Artist = ReturnType<typeof makeHeroArtist>;
 
-function standingFrame(cls: PlayerClass, artist: Artist): HTMLCanvasElement {
+/** First opaque row of a frame: tall hats and crowns lift the portrait crop by the difference. */
+export function frameTop(data: Uint8ClampedArray, width: number): number {
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return Math.floor((i >> 2) / width);
+  return 0;
+}
+
+function standingFrame(cls: PlayerClass, artist: Artist): { canvas: HTMLCanvasElement; rise: number } {
   const { ctx, canvas } = createPixelSurface(FRAME_WIDTH, FRAME_HEIGHT);
   const pixels = ctx.createImageData(canvas.width, canvas.height);
   artist(new PixelFrame(pixels), 1, heroPose(cls, 0));
   ctx.putImageData(pixels, 0, 0);
-  return canvas;
+  return { canvas, rise: Math.max(0, 14 - frameTop(pixels.data, canvas.width)) };
 }
 
 const portraitColors: Record<PlayerClass, [string, string]> = {
   Warrior: ['#47313d', '#bc745d'], Mage: ['#303452', '#8d96cb'], Archer: ['#263f3c', '#8fa67b'],
 };
 
-function framePortrait(cls: PlayerClass, image: HTMLCanvasElement, fullBody: boolean, framed = true): string {
+function framePortrait(cls: PlayerClass, image: HTMLCanvasElement, fullBody: boolean, framed = true, rise = 0): string {
   const size = fullBody ? 96 : 64;
   const { ctx, canvas } = createPixelSurface(size, size);
   const [base, rim] = portraitColors[cls];
@@ -65,8 +80,9 @@ function framePortrait(cls: PlayerClass, image: HTMLCanvasElement, fullBody: boo
       ctx.fillRect(x, size - 4, 5, 1);
     }
   }
-  if (fullBody) ctx.drawImage(image, 15, 9, 59, 59, 4, 3, 88, 88);
-  else ctx.drawImage(image, 29, 14, 31, 31, 1, 1, 62, 62);
+  if (fullBody) ctx.drawImage(image, 15, 9 - Math.min(2, rise), 59, 59, 4, 3, 88, 88);
+  // Tall hats and crowns lift the head crop so they are not cut off.
+  else ctx.drawImage(image, 29, 14 - Math.min(6, rise), 31, 31, 1, 1, 62, 62);
   return canvas.toDataURL('image/png');
 }
 
@@ -91,10 +107,12 @@ function bakeTexture(cls: PlayerClass, artist: Artist): THREE.CanvasTexture {
 }
 
 export function createCustomHeroSheet(
-  cls: PlayerClass, appearance = DEFAULT_APPEARANCE, wearingRags = true,
+  cls: PlayerClass, appearance = DEFAULT_APPEARANCE, equipped?: Readonly<EquippedGear> | null,
 ): HeroSpriteSheet {
-  const artist = makeHeroArtist(cls, appearance, wearingRags);
-  const portraitDataUrl = framePortrait(cls, standingFrame(cls, artist), false);
+  const looks = gearLooks(equipped);
+  const artist = makeHeroArtist(cls, appearance, looks);
+  const standing = standingFrame(cls, artist);
+  const portraitDataUrl = framePortrait(cls, standing.canvas, false, true, standing.rise);
   let texture: THREE.CanvasTexture | undefined;
   let lastPose = -1, lastFacing: Direction8 | undefined;
   return {
@@ -119,58 +137,18 @@ export function createCustomHeroSheet(
 export function renderCharacterPreviewDataUrl(
   cls: PlayerClass,
   appearance: CharacterAppearance,
-  wearingRags = true,
-  equipped?: EquippedGear,
+  equipped?: Readonly<EquippedGear> | null,
   framed = true,
 ): string {
-  const frame = standingFrame(cls, makeHeroArtist(cls, appearance, wearingRags));
-  if (equipped) {
-    const fctx = frame.getContext('2d');
-    if (fctx) {
-      fctx.imageSmoothingEnabled = false;
-      const rarityTint = (id: string | null): string | null => {
-        if (!id) return null;
-        const item = ITEM_BY_ID[id];
-        if (!item) return null;
-        if (item.rarity === 'legendary') return '#f5c451';
-        if (item.rarity === 'epic') return '#c084fc';
-        if (item.rarity === 'rare') return '#60a5fa';
-        if (item.rarity === 'uncommon') return '#5ce1a5';
-        return '#b8c4d9';
-      };
-      // Render crisp pixel helmet crest/crown on head when helmet equipped
-      const helmCol = rarityTint(equipped.helmet);
-      if (helmCol) {
-        fctx.fillStyle = '#192032';
-        fctx.fillRect(36, 17, 17, 6);
-        fctx.fillStyle = helmCol;
-        fctx.fillRect(37, 18, 15, 4);
-        fctx.fillStyle = '#fff5cf';
-        fctx.fillRect(42, 16, 5, 2);
-      }
-      // Subtle breastplate trim tint matching equipped armor rarity
-      const armCol = rarityTint(equipped.armor);
-      if (armCol && !wearingRags) {
-        fctx.fillStyle = armCol;
-        fctx.fillRect(40, 41, 9, 2);
-        fctx.fillRect(43, 43, 3, 4);
-      }
-      // Boots trim glint when boots equipped
-      const bootCol = rarityTint(equipped.boots);
-      if (bootCol) {
-        fctx.fillStyle = bootCol;
-        fctx.fillRect(38, 63, 4, 2);
-        fctx.fillRect(46, 63, 4, 2);
-      }
-    }
-  }
-  return framePortrait(cls, frame, true, framed);
+  const looks = gearLooks(equipped);
+  const standing = standingFrame(cls, makeHeroArtist(cls, appearance, looks));
+  return framePortrait(cls, standing.canvas, true, framed, standing.rise);
 }
 
 export function createClassSpriteSheets(): Record<PlayerClass, HeroSpriteSheet> {
   return {
-    Warrior: createCustomHeroSheet('Warrior'),
-    Mage: createCustomHeroSheet('Mage'),
-    Archer: createCustomHeroSheet('Archer'),
+    Warrior: createCustomHeroSheet('Warrior', DEFAULT_APPEARANCE, starterEquipment('Warrior')),
+    Mage: createCustomHeroSheet('Mage', DEFAULT_APPEARANCE, starterEquipment('Mage')),
+    Archer: createCustomHeroSheet('Archer', DEFAULT_APPEARANCE, starterEquipment('Archer')),
   };
 }
