@@ -42,14 +42,14 @@ export const MAIN_QUEST_NPCS: readonly Appearance[] = [
       'Grow strong, and stay kind. Strength without kindness gets lonely very quickly.',
       'I walk these roads often. We will meet again.',
     ] },
-  { ...TRAVELLER, id: 'npc_path_traveller_storm', area: 'storm-sanctuary', angle: Math.PI, dist: 7,
+  { ...TRAVELLER, id: 'npc_path_traveller_storm', area: 'storm-sanctuary', angle: Math.PI, dist: 17,
     greeting: 'Peace. The wind is only loud. It is not angry.',
     lines: [
       'The sky folk ran from this storm a hundred years ago. It is tired of chasing them.',
       'You have come a long way from that meadow. Do not stop now.',
       'Even storms listen, if you speak gently enough.',
     ] },
-  { ...TRAVELLER, id: 'npc_path_traveller_throne', area: 'frank-throne', angle: 1.09, dist: 9,
+  { ...TRAVELLER, id: 'npc_path_traveller_throne', area: 'frank-throne', angle: 1.09, dist: 17,
     greeting: 'You came. I hoped you would.',
     lines: [
       'He has held his crown so tightly that he has forgotten it was given to him.',
@@ -57,7 +57,7 @@ export const MAIN_QUEST_NPCS: readonly Appearance[] = [
       'You have asked a great many people who I am. You may ask me, when you are ready.',
     ] },
   { id: 'npc_ember_sable', name: 'Flamewarden Sable', title: 'Ember Covenant', role: 'cultist',
-    shirtColor: '#8c2f1b', accentColor: '#ffb347', area: 'ignis-caldera', angle: Math.PI, dist: 10,
+    shirtColor: '#8c2f1b', accentColor: '#ffb347', area: 'ignis-caldera', angle: Math.PI, dist: 17,
     greeting: 'Stand close to the flame, stranger. The Covenant says it burns only the faithless.',
     lines: [
       'We have kept vigil on this rim for forty years. The flame asks a great deal of us.',
@@ -65,7 +65,7 @@ export const MAIN_QUEST_NPCS: readonly Appearance[] = [
       'I stopped counting my burns long ago. That is a kind of faith, is it not?',
     ] },
   { id: 'npc_storm_vey', name: 'Stormcaller Vey', title: 'The Stormbound', role: 'cultist',
-    shirtColor: '#3d4a7a', accentColor: '#a5b4fc', area: 'storm-sanctuary', angle: 2.3, dist: 8,
+    shirtColor: '#3d4a7a', accentColor: '#a5b4fc', area: 'storm-sanctuary', angle: 2.6, dist: 17,
     greeting: 'The Colossus speaks in thunder. We are the ones who listen.',
     lines: [
       'The lightning is the Colossus’s gift. It chooses whom to strike. We try very hard to be chosen.',
@@ -91,7 +91,8 @@ export function addMainQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
   const wet = new Set(['water', 'lava', 'river_jade', 'sky_void']);
   const doors = world.houses.map(outsideDoor);
   const interactive: Partial<Record<PropKind, number>> = { healing_shrine: 3.3, treasure_chest: 2.9, signpost: 2.9, bulletin_board: 2.9 };
-  const maxR = 14;
+  // Boss areas keep their NPCs ~17 tiles out, beyond a boss's 12.5-tile aggro range.
+  const maxR = 22;
 
   for (const appearance of MAIN_QUEST_NPCS) {
     const area = PROGRESSION_BY_ID[appearance.area];

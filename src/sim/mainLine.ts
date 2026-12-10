@@ -17,6 +17,9 @@ export function questLabel(def: Pick<QuestDef, 'title' | 'mainLine'>): string {
 const MAIN_IDS = new Set(MAIN_QUESTS.map(q => q.id));
 const MAIN_QUESTS_BY_ID = new Map(MAIN_QUESTS.map(q => [q.id, q]));
 
+/** The main-line quest that hands over the Xenon Rift Passkey; completing (or skipping) it opens the gate. */
+export const MAIN_GATE_QUEST_ID = MAIN_QUESTS.find(q => q.rewardItems?.some(r => r.itemId === 'q_xenon_gate_key'))?.id;
+
 /**
  * Activate the next Path of Sigma quest when its level allows. Idempotent, so it is safe to call
  * on spawn, on save load, after any turn-in and after level-ups.

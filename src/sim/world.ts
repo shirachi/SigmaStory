@@ -16,7 +16,7 @@ import {
 } from './map';
 import { createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
-import { activeMainQuest, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
+import { activeMainQuest, MAIN_GATE_QUEST_ID, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
   acceptQuest,
   addItemToInventory,
@@ -219,7 +219,8 @@ export class GameWorld {
   }
 
   isXenonGateUnlocked(): boolean {
-    if (this.player.quests.some((q) => q.questId === 'q_xenon_gate_3' && q.status === 'completed')) {
+    // Ezra's side line, or the Path of Sigma quest that hands over the passkey (also when a bracket start skipped it).
+    if (this.player.quests.some((q) => (q.questId === 'q_xenon_gate_3' || q.questId === MAIN_GATE_QUEST_ID) && q.status === 'completed')) {
       return true;
     }
     return this.player.inventory.some((e) => e.itemId === 'q_xenon_gate_key' && e.qty > 0);

@@ -421,7 +421,8 @@ try {
       const npc=w.map.npcs.find(n=>n.id===def.id);
       const area=PROGRESSION_BY_ID[def.area];
       assert(npc&&npc.lines.length>=2&&npc.greeting&&npc.dialogueZone===map.getZoneInfoAt(npc.x,npc.z).id,def.id);
-      assert(Math.hypot(npc.x-area.x,npc.z-area.z)<=14,def.id+' far from '+def.area);
+      assert(Math.hypot(npc.x-area.x,npc.z-area.z)<=22,def.id+' far from '+def.area);
+      assert(w.mobs.every(m=>!m.isBoss||Math.hypot(m.spawnX-npc.x,m.spawnZ-npc.z)>=14),def.id+' stands in a boss arena');
       assert(!map.isPositionBlocked(w.map,npc.x,npc.z,npc.baseY,.32),def.id+' blocked');
       assert(w.map.npcs.every(o=>o===npc||Math.hypot(o.x-npc.x,o.z-npc.z)>=2.9),def.id+' crowded');
       assert(w.map.houses.every(h=>{const d=outsideDoor(h);return Math.hypot(d.x-npc.x,d.z-npc.z)>=3.2;}),def.id+' on a doorstep');
@@ -499,7 +500,7 @@ try {
     const vet=new GameWorld();
     vet.resetForClass('Archer');
     const base=vet.exportSavePayload();
-    for(const [level,start] of [[1,1],[7,1],[8,8],[50,50],[63,57],[100,99]]){
+    for(const [level,start] of [[1,1],[7,1],[8,8],[50,50],[63,57],[75,71],[88,85],[100,99]]){
       vet.applySavePayload({...base,level,xp:0,gold:1234,quests:[{questId:'q_first_steps',status:'completed',count:1}]});
       const first=MAIN_QUESTS.findIndex(q=>q.minLevel>=start);
       assert.equal(vet.player.quests.find(q=>q.questId===MAIN_QUESTS[first].id)?.status,'active',`Lv.${level} save starts at ${MAIN_QUESTS[first].id}`);
@@ -507,6 +508,8 @@ try {
       assert.equal(vet.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine&&q.status==='active').length,1);
       assert.equal(vet.player.gold,1234,'skipped quests pay nothing');
       assert.equal(vet.player.xp,0,'skipped quests pay nothing');
+      // A skipped passkey quest still opens the Xenon Rift Gate, so late saves are never walled out.
+      assert.equal(vet.isXenonGateUnlocked(),level>=71,`Lv.${level} gate`);
     }
     // Heroes already on the line keep their place on load.
     vet.applySavePayload({...base,level:80,quests:[{questId:MAIN_QUESTS[0].id,status:'active',count:1}]});
