@@ -3,6 +3,7 @@ import { localDialogue } from './regionalDialogue';
 import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
 import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { dressWorld } from './worldDressing';
+import { furnishTrainingGrounds } from './trainingGrounds';
 import { addLandmarks } from './landmarks';
 import { addTownQuestNpcs } from './townQuestNpcs';
 import { catalogHouses } from './interiors';
@@ -2764,6 +2765,7 @@ export function createTrainingMeadowMap(): GameMap {
   });
   padWest(world);
   buildHotDogKingdom(world);
+  furnishTrainingGrounds(world, getZoneInfoAt);
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);
   trainingDummies.delete(world);

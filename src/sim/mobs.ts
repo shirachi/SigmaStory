@@ -354,9 +354,23 @@ export function createInitialMobs(map: GameMap): MobState[] {
   // Storm Sanctuary — GIANT CLOUD MONSTER BOSS!
   mobs.push(createMob('boss_cloud_colossus', 'cloud_colossus', worldX(316,45.0), worldZ(45.0), map, z.skyBossArena));
 
+  // Brineglass Reach runs at half the usual pack density: its lancers crowd the narrow isles.
+  // Spawn the full packs (so the shared RNG, ids and sizes of every later region stay put), then
+  // thin them to every other spawn point.
+  const firstBrineglassMob = mobs.length;
   spawnPack({ minX: 90, maxX: 132, minZ: 24, maxZ: 68 }, [{ kind: 'tide_crab', count: 5 }]);
   spawnPack({ minX: 54, maxX: 92, minZ: 16, maxZ: 44 }, [{ kind: 'reef_lancer', count: 4 }]);
   spawnPack({ minX: 54, maxX: 94, minZ: 56, maxZ: 84 }, [{ kind: 'brine_seer', count: 3 }]);
+  // Keep every other spawn of each kind, trading slot 4 for slot 5 so the 20-spawn size rotation
+  // still yields every size, its one Extra Large included.
+  const brineglassSeen = new Map<MobKind, number>();
+  const brineglassKept = mobs.splice(firstBrineglassMob).filter((mob) => {
+    const i = brineglassSeen.get(mob.kind) ?? 0;
+    brineglassSeen.set(mob.kind, i + 1);
+    const slot = i % 20;
+    return slot === 5 || (slot % 2 === 0 && slot !== 4);
+  });
+  mobs.push(...brineglassKept);
   mobs.push(createMob('boss_pearl_regent', 'pearl_regent', worldX(34,52.0), worldZ(52.0), map, worldBounds({ minX: 16, maxX: 52, minZ: 34, maxZ: 70 })));
   spawnPack({ minX: 368, maxX: 398, minZ: 28, maxZ: 60 }, [{ kind: 'dial_wisp', count: 4 }]);
   spawnPack({ minX: 398, maxX: 436, minZ: 16, maxZ: 48 }, [{ kind: 'brass_knight', count: 4 }]);
@@ -600,7 +614,9 @@ function spawnMobProjectile(
     fromPlayer: false,
     style,
     x: mob.x + dx * (mob.radius + 0.25),
-    y: mob.y + Math.min(1.2, mob.height * 0.65),
+    // Hovering casters (Hot Dog Dragons, the Xenon Octopus) fire at chest height of a grounded
+    // hero, not from their airborne body, or every shot would sail over the player's hitbox.
+    y: Math.min(mob.y + Math.min(1.2, mob.height * 0.65), mob.groundY + 1.25),
     z: mob.z + dz * (mob.radius + 0.25),
     vx: dx * speed,
     vz: dz * speed,

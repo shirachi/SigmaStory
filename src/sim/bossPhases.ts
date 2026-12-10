@@ -636,7 +636,7 @@ function shoot(angle: number, style: ProjectileStyle, speed: number, scale: numb
     fromPlayer: false,
     style,
     x: cMob.x + dx * (cMob.radius + 0.25),
-    y: cMob.y + Math.min(1.2, cMob.height * 0.65),
+    y: Math.min(cMob.y + Math.min(1.2, cMob.height * 0.65), cMob.groundY + 1.25),
     z: cMob.z + dz * (cMob.radius + 0.25),
     vx: dx * speed,
     vz: dz * speed,

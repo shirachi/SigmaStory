@@ -2109,6 +2109,29 @@ export class GameRenderer {
     const sailMat = new THREE.MeshLambertMaterial({ color: '#f5ebd6' });
     const brassMat = new THREE.MeshLambertMaterial({ color: '#d4a348' });
     const ironBandMat = new THREE.MeshLambertMaterial({ color: '#3d4554' });
+    // Training-ground armory: polished plate, bronze and a leather jerkin for the armor stands.
+    const plateMats = [
+      new THREE.MeshLambertMaterial({ color: '#aab4c3' }),
+      new THREE.MeshLambertMaterial({ color: '#b07a3b' }),
+      new THREE.MeshLambertMaterial({ color: '#7a4a2a' }),
+    ];
+    const bladeMat = new THREE.MeshLambertMaterial({ color: '#dfe6ee' });
+    const visorMat = new THREE.MeshBasicMaterial({ color: '#11151d' });
+    const standPostGeo = new THREE.BoxGeometry(0.14, 1.9, 0.14);
+    const standBaseGeo = new THREE.BoxGeometry(0.8, 0.12, 0.8);
+    const standArmGeo = new THREE.BoxGeometry(1.0, 0.1, 0.1);
+    const breastplateGeo = new THREE.BoxGeometry(0.62, 0.72, 0.36);
+    const pauldronGeo = new THREE.BoxGeometry(0.3, 0.2, 0.42);
+    const tassetGeo = new THREE.BoxGeometry(0.56, 0.26, 0.32);
+    const helmGeo = new THREE.BoxGeometry(0.38, 0.4, 0.38);
+    const visorGeo = new THREE.BoxGeometry(0.3, 0.07, 0.04);
+    const plumeGeo = new THREE.BoxGeometry(0.08, 0.32, 0.3);
+    const rackPostGeo = new THREE.BoxGeometry(0.14, 1.5, 0.14);
+    const rackBarGeo = new THREE.BoxGeometry(1.9, 0.1, 0.12);
+    const rackBladeGeo = new THREE.BoxGeometry(0.1, 1.15, 0.03);
+    const rackGuardGeo = new THREE.BoxGeometry(0.32, 0.07, 0.07);
+    const rackHaftGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.55, 5);
+    const rackTipGeo = new THREE.ConeGeometry(0.08, 0.26, 4);
     const flowerColors = [
       new THREE.MeshBasicMaterial({ color: '#ff6b6b' }),
       new THREE.MeshBasicMaterial({ color: '#ffd43b' }),
@@ -3482,6 +3505,105 @@ export class GameRenderer {
           const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.09), goldTrimMat);
           emblem.position.set(0.42, 2.28, 0);
           g.add(emblem);
+          propsGroup.add(g);
+          break;
+        }
+        case 'armor_stand': {
+          // Training-ground armor stand: timber cross on a plinth wearing a full suit.
+          const g = new THREE.Group();
+          g.position.set(prop.x, prop.baseY, prop.z);
+          g.rotation.y = prop.rotationY ?? 0;
+          const plate = plateMats[pi % plateMats.length];
+          const base = new THREE.Mesh(standBaseGeo, darkTimberMat);
+          base.position.y = 0.06;
+          addBlackOutline(base, 1.06, 1.3, 1.06);
+          g.add(base);
+          const post = new THREE.Mesh(standPostGeo, darkTimberMat);
+          post.position.y = 0.95;
+          post.castShadow = true;
+          addBlackOutline(post, 1.3, 1.02, 1.3);
+          g.add(post);
+          const arm = new THREE.Mesh(standArmGeo, darkTimberMat);
+          arm.position.y = 1.62;
+          g.add(arm);
+          const chest = new THREE.Mesh(breastplateGeo, plate);
+          chest.position.y = 1.3;
+          chest.castShadow = true;
+          addBlackOutline(chest, 1.07, 1.05, 1.1);
+          g.add(chest);
+          for (const side of [-1, 1]) {
+            const pauldron = new THREE.Mesh(pauldronGeo, plate);
+            pauldron.position.set(side * 0.44, 1.62, 0);
+            addBlackOutline(pauldron, 1.1, 1.15, 1.08);
+            g.add(pauldron);
+          }
+          const tasset = new THREE.Mesh(tassetGeo, pi % 3 === 2 ? darkTimberMat : plate);
+          tasset.position.y = 0.84;
+          addBlackOutline(tasset, 1.06, 1.12, 1.08);
+          g.add(tasset);
+          const belt = new THREE.Mesh(visorGeo, goldTrimMat);
+          belt.scale.set(2.1, 1, 9.5);
+          belt.position.y = 0.98;
+          g.add(belt);
+          const helm = new THREE.Mesh(helmGeo, plate);
+          helm.position.y = 1.96;
+          helm.castShadow = true;
+          addBlackOutline(helm, 1.08, 1.07, 1.08);
+          g.add(helm);
+          const visor = new THREE.Mesh(visorGeo, visorMat);
+          visor.position.set(0, 1.98, 0.2);
+          g.add(visor);
+          if (pi % 3 !== 2) {
+            const plume = new THREE.Mesh(plumeGeo, pi % 3 === 0 ? awningRedMat : awningBlueMat);
+            plume.position.y = 2.3;
+            addBlackOutline(plume, 1.2, 1.08, 1.08);
+            g.add(plume);
+          }
+          propsGroup.add(g);
+          break;
+        }
+        case 'weapon_rack': {
+          // Practice weapon rack: two swords, a spear and a staff leaning on a timber frame.
+          const g = new THREE.Group();
+          g.position.set(prop.x, prop.baseY, prop.z);
+          g.rotation.y = prop.rotationY ?? 0;
+          for (const side of [-1, 1]) {
+            const post = new THREE.Mesh(rackPostGeo, darkTimberMat);
+            post.position.set(side * 0.88, 0.75, 0);
+            post.castShadow = true;
+            addBlackOutline(post, 1.3, 1.03, 1.3);
+            g.add(post);
+          }
+          for (const y of [0.32, 1.28]) {
+            const bar = new THREE.Mesh(rackBarGeo, darkTimberMat);
+            bar.position.set(0, y, 0);
+            addBlackOutline(bar, 1.02, 1.3, 1.3);
+            g.add(bar);
+          }
+          for (const x of [-0.55, -0.2]) {
+            const blade = new THREE.Mesh(rackBladeGeo, bladeMat);
+            blade.position.set(x, 0.86, 0.1);
+            blade.rotation.x = -0.12;
+            addBlackOutline(blade, 1.4, 1.03, 1.6);
+            g.add(blade);
+            const guard = new THREE.Mesh(rackGuardGeo, goldTrimMat);
+            guard.position.set(x, 1.46, 0.03);
+            g.add(guard);
+          }
+          const spear = new THREE.Mesh(rackHaftGeo, darkTimberMat);
+          spear.position.set(0.22, 0.86, 0.1);
+          spear.rotation.x = -0.1;
+          addBlackOutline(spear, 1.5, 1.02, 1.5);
+          g.add(spear);
+          const tip = new THREE.Mesh(rackTipGeo, bladeMat);
+          tip.position.set(0.22, 1.74, 0.02);
+          addBlackOutline(tip, 1.15, 1.08, 1.15);
+          g.add(tip);
+          const staff = new THREE.Mesh(rackHaftGeo, brassMat);
+          staff.position.set(0.58, 0.86, 0.1);
+          staff.rotation.x = -0.1;
+          addBlackOutline(staff, 1.5, 1.02, 1.5);
+          g.add(staff);
           propsGroup.add(g);
           break;
         }

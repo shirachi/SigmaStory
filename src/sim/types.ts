@@ -92,6 +92,8 @@ export type PropKind =
   | 'bounce_shroom'
   | 'windmill'
   | 'banner_pole'
+  | 'armor_stand'
+  | 'weapon_rack'
   | 'statue'
   | 'ice_crystal'
   | 'magma_vent'

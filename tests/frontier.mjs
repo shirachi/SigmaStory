@@ -378,6 +378,28 @@ try {
   const hotDogs=w.mobs.filter(m=>m.kind.startsWith('hotdog_')||m.kind==='frank_king');
   assert(hotDogs.length>100&&hotDogs.every(m=>m.level>=85&&m.level<=95));
   assert(hotDogs.every(m=>['hot-dog-kingdom','frankfurt-city'].includes(map.getZoneInfoAt(m.spawnX,m.spawnZ).id)));
+  // Hot Dog Dragons hover, but their breath must still reach a grounded hero's hitbox.
+  {
+    const dragon=hotDogs.find(m=>m.kind==='hotdog_dragon'), shots=[], hz=[];
+    for(let i=0;i<900&&!shots.length;i++){
+      Object.assign(w.player,{x:dragon.x+4,z:dragon.z,y:dragon.groundY,dead:false,hp:w.player.maxHp});
+      stepMobs([dragon],w.player,w.map,shots,hz,1/60,[]);
+    }
+    assert(shots.length>0,'dragon breathes');
+    for(const s of shots)assert(s.y-s.radius<=dragon.groundY+1.5&&s.y+s.radius>=dragon.groundY,'dragon shot height '+s.y.toFixed(2));
+  }
+  // Training Meadow deck is a clear sparring floor with armor stands, and the meadow road is clear.
+  {
+    const wild=new Set(['tree','tree_pine','bush','flower_bed','rock','boulder_large']);
+    const tile=(x,z)=>w.map.tiles[Math.floor(z)*w.map.width+Math.floor(x)];
+    assert.equal(tile(562.6,222.2).surface,'wood_deck');
+    const meadow=w.map.props.filter(p=>map.getZoneInfoAt(p.x,p.z).id==='training-meadow');
+    assert(!meadow.some(p=>wild.has(p.kind)&&tile(p.x,p.z).surface==='wood_deck'),'deck cleared');
+    assert(!meadow.some(p=>wild.has(p.kind)&&tile(p.x,p.z).surface==='dirt'),'road cleared');
+    assert(w.map.props.filter(p=>p.kind==='armor_stand').length>=5&&w.map.props.some(p=>p.kind==='weapon_rack'));
+    const brine=w.mobs.filter(m=>!m.isBoss&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id==='brineglass-reach');
+    assert(brine.length>0&&brine.length<=32,'Brineglass density halved: '+brine.length);
+  }
   for(const spot of [{x:30.5,z:226.5},{x:60.5,z:236.5},{x:58.5,z:328.5},{x:130.5,z:110.5}])assert(walkableRoute(glacier,spot),'kingdom '+spot.x+','+spot.z);
   for(const [x,z] of XENON_CRATERS){
     const example={x:worldX(x,z)+1.5,z:worldZ(z)+1.5};
