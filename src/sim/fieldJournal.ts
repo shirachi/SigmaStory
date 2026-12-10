@@ -1,4 +1,109 @@
 import type { GameMap, MobKind, MobState, PlayerState, SimEvent } from './types';
+import { WORLD_DEPTH, WORLD_WIDTH } from './worldLayout';
+
+/** World-map reveal brush: everything within this many tiles of the hero's path is uncovered (≈1/5 of the Training Meadow). */
+export const REVEAL_RADIUS = 21;
+/** Tiles per side of one reveal cell. */
+export const REVEAL_CELL = 4;
+export const REVEAL_COLS = Math.ceil(WORLD_WIDTH / REVEAL_CELL);
+export const REVEAL_ROWS = Math.ceil(WORLD_DEPTH / REVEAL_CELL);
+export const REVEAL_BYTES = Math.ceil((REVEAL_COLS * REVEAL_ROWS) / 8);
+const REVEAL_B64_LENGTH = Math.ceil(REVEAL_BYTES / 3) * 4;
+/** Exactly the padding REVEAL_BYTES needs, so a string of the right length always decodes to the right byte count. */
+const BASE64 = new RegExp(`^[A-Za-z0-9+/]*${'='.repeat((3 - (REVEAL_BYTES % 3)) % 3)}$`);
+
+/** Decoded reveal bits for one journal. Kept off the journal so it never serialises; `journal.revealed` is the saved form. */
+export interface RevealGrid {
+  bits: Uint8Array;
+  count: number;
+  dirty: boolean;
+}
+
+const revealGrids = new WeakMap<object, RevealGrid>();
+
+function validRevealed(value: unknown): string {
+  return typeof value === 'string' && value.length === REVEAL_B64_LENGTH && BASE64.test(value) ? value : '';
+}
+
+function decodeRevealed(value: string): Uint8Array {
+  const bits = new Uint8Array(REVEAL_BYTES);
+  if (!value) return bits;
+  try {
+    const raw = atob(value);
+    if (raw.length !== REVEAL_BYTES) return bits;
+    for (let i = 0; i < REVEAL_BYTES; i++) bits[i] = raw.charCodeAt(i);
+  } catch {
+    bits.fill(0);
+  }
+  return bits;
+}
+
+function encodeRevealed(bits: Uint8Array): string {
+  let raw = '';
+  for (let i = 0; i < bits.length; i += 1024) raw += String.fromCharCode(...bits.subarray(i, i + 1024));
+  return btoa(raw);
+}
+
+/** The journal's reveal bits, decoded from `journal.revealed` on first use. */
+export function revealGrid(journal: FieldJournal): RevealGrid {
+  let grid = revealGrids.get(journal);
+  if (!grid) {
+    const bits = decodeRevealed(validRevealed(journal.revealed));
+    let count = 0;
+    for (let i = 0; i < bits.length; i++) for (let b = bits[i]; b; b &= b - 1) count++;
+    grid = { bits, count, dirty: false };
+    revealGrids.set(journal, grid);
+  }
+  return grid;
+}
+
+/** Writes pending reveal bits back to `journal.revealed` (only when something changed). */
+export function flushRevealed(journal: FieldJournal): void {
+  const grid = revealGrids.get(journal);
+  if (!grid || !grid.dirty) return;
+  journal.revealed = encodeRevealed(grid.bits);
+  grid.dirty = false;
+}
+
+/**
+ * Reveals every cell whose centre lies within `radius` tiles of (x, z). Touches only the circle's bounding
+ * cells and allocates nothing. Returns how many cells it looked at.
+ */
+export function stampReveal(journal: FieldJournal, x: number, z: number, radius = REVEAL_RADIUS): number {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+  const grid = revealGrid(journal);
+  const bits = grid.bits;
+  const c0 = Math.max(0, Math.floor((x - radius) / REVEAL_CELL));
+  const c1 = Math.min(REVEAL_COLS - 1, Math.floor((x + radius) / REVEAL_CELL));
+  const r0 = Math.max(0, Math.floor((z - radius) / REVEAL_CELL));
+  const r1 = Math.min(REVEAL_ROWS - 1, Math.floor((z + radius) / REVEAL_CELL));
+  const r2 = radius * radius;
+  let touched = 0;
+  for (let r = r0; r <= r1; r++) {
+    const dz = (r + 0.5) * REVEAL_CELL - z;
+    for (let c = c0; c <= c1; c++) {
+      touched++;
+      const dx = (c + 0.5) * REVEAL_CELL - x;
+      if (dx * dx + dz * dz > r2) continue;
+      const i = r * REVEAL_COLS + c;
+      const mask = 1 << (i & 7);
+      if (bits[i >> 3] & mask) continue;
+      bits[i >> 3] |= mask;
+      grid.count++;
+      grid.dirty = true;
+    }
+  }
+  return touched;
+}
+
+/** True when the reveal cell under world point (x, z) has been uncovered. */
+export function isRevealed(journal: FieldJournal, x: number, z: number): boolean {
+  const c = Math.floor(x / REVEAL_CELL);
+  const r = Math.floor(z / REVEAL_CELL);
+  if (!(c >= 0 && r >= 0 && c < REVEAL_COLS && r < REVEAL_ROWS)) return false;
+  const i = r * REVEAL_COLS + c;
+  return (revealGrid(journal).bits[i >> 3] & (1 << (i & 7))) !== 0;
+}
 
 interface Hunt {
   id: string;
@@ -34,15 +139,21 @@ export interface FieldJournal {
   hunt: { id: string; progress: number; xp: number; gold: number } | null;
   seals: string[];
   openedChests: string[];
-  /** getZoneInfoAt() zone ids the hero has walked into: the world map stays black elsewhere. */
+  /** getZoneInfoAt() zone ids the hero has walked into (kept for compatibility; the map fog uses `revealed`). */
   exploredZones: string[];
   /** ZONE_PROGRESSION area ids whose centre the hero has reached (drives the recommended area). */
   reachedAreas: string[];
   /** False for saves made before fog of war existed; restore code seeds those once. */
   fogSeeded?: boolean;
+  /**
+   * Base64 bitset of uncovered world-map cells (REVEAL_CELL tiles square, row-major, REVEAL_COLS wide).
+   * Empty means not yet seeded: seedFog then stamps the spawn, or for older saves their waystones and areas.
+   */
+  revealed: string;
 }
 
 export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
+  if (saved && revealGrids.has(saved)) flushRevealed(saved as FieldJournal);
   const hunt = saved?.hunt;
   const def = HUNTS.find(h => h.id === hunt?.id);
   return {
@@ -63,6 +174,7 @@ export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
     exploredZones: [...new Set(saved?.exploredZones ?? [])],
     reachedAreas: [...new Set(saved?.reachedAreas ?? [])],
     fogSeeded: saved?.fogSeeded ?? false,
+    revealed: validRevealed(saved?.revealed),
   };
 }
 

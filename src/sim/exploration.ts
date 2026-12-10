@@ -1,5 +1,6 @@
 import { getZoneInfoAt } from './map';
 import { QUEST_BY_ID } from '../data/quests';
+import { flushRevealed, revealGrid, stampReveal } from './fieldJournal';
 import { REACH_RADIUS, recommendedZone, ZONE_PROGRESSION } from './zoneProgression';
 import type { GameMap, PlayerState, SimEvent } from './types';
 
@@ -15,9 +16,13 @@ export function recommendedToast(reached: readonly string[]): string {
     : 'Every area on the route has been visited';
 }
 
-/** Marks the zone under the hero explored and any progression centre within reach as reached. */
+/**
+ * Brushes the world map open in a REVEAL_RADIUS circle around the hero, and marks any progression centre
+ * within reach as reached. Called outdoors only (room coordinates are not world coordinates).
+ */
 export function trackExploration(player: PlayerState, events: SimEvent[]): void {
   const journal = player.journal;
+  stampReveal(journal, player.x, player.z);
   const zone = getZoneInfoAt(player.x, player.z).id;
   if (isMapZone(zone) && !journal.exploredZones.includes(zone)) journal.exploredZones.push(zone);
   const before = recommendedZone(journal.reachedAreas);
@@ -32,28 +37,47 @@ export function trackExploration(player: PlayerState, events: SimEvent[]): void 
 }
 
 /**
- * One-time fog setup. A brand-new character starts with only the current zone explored; a save from
- * before fog of war (level > 1, quests beyond the starters, or extra waystones; the auto-started first
- * Path of Sigma quest does not count) gets the zones of its attuned waystones
- * plus every area below its level (and those areas' zones), so veterans do not load into a black map.
+ * One-time fog setup, run whenever a journal has no reveal bitset yet.
+ * - A brand-new character starts with only the circle around where it stands.
+ * - A save from before the reveal brush (it has `fogSeeded` or explored zones from the zone fog) gets circles at
+ *   every attuned waystone, every reached area centre and its current position.
+ * - A save from before fog of war altogether (level > 1, quests beyond the starters, or extra waystones; the
+ *   auto-started first Path of Sigma quest does not count) also gets every area below its level marked reached
+ *   first, so veterans do not load into a black map.
  */
 export function seedFog(player: PlayerState, map: GameMap, inRoom = false): void {
   const journal = player.journal;
-  if (journal.fogSeeded) return;
-  journal.fogSeeded = true;
-  const explored = new Set(journal.exploredZones);
-  if (!inRoom) explored.add(getZoneInfoAt(player.x, player.z).id);
-  const legacy = player.level > 1 || player.quests.some(q => (q.questId !== 'q_first_steps' && !QUEST_BY_ID[q.questId]?.mainLine) || q.status !== 'active') || journal.waystones.length > 2;
+  const zoneFogSave = Boolean(journal.fogSeeded) || journal.exploredZones.length > 0;
+  let legacy = zoneFogSave;
+  if (!journal.fogSeeded) {
+    journal.fogSeeded = true;
+    const explored = new Set(journal.exploredZones);
+    if (!inRoom) explored.add(getZoneInfoAt(player.x, player.z).id);
+    const preFog = player.level > 1 || player.quests.some(q => (q.questId !== 'q_first_steps' && !QUEST_BY_ID[q.questId]?.mainLine) || q.status !== 'active') || journal.waystones.length > 2;
+    if (preFog) {
+      legacy = true;
+      for (const area of ZONE_PROGRESSION) {
+        if (area.maxLevel >= player.level) continue;
+        if (!journal.reachedAreas.includes(area.id)) journal.reachedAreas.push(area.id);
+      }
+    }
+    journal.exploredZones = [...explored].filter(isMapZone);
+  }
+  if (journal.revealed) return;
+  // In a room the hero's x/z are room-local: use the house's spot on the world map instead.
+  const house = inRoom ? map.houses.find(h => h.id === journal.roomId) : undefined;
+  if (!inRoom) stampReveal(journal, player.x, player.z);
+  else if (house) stampReveal(journal, house.x, house.z);
   if (legacy) {
     for (const id of journal.waystones) {
       const pt = map.fastTravelPoints.find(p => p.id === id);
-      if (pt) explored.add(getZoneInfoAt(pt.x, pt.z).id);
+      if (pt) stampReveal(journal, pt.x, pt.z);
     }
     for (const area of ZONE_PROGRESSION) {
-      if (area.maxLevel >= player.level) continue;
-      if (!journal.reachedAreas.includes(area.id)) journal.reachedAreas.push(area.id);
-      explored.add(getZoneInfoAt(area.x, area.z).id);
+      if (journal.reachedAreas.includes(area.id)) stampReveal(journal, area.x, area.z);
     }
   }
-  journal.exploredZones = [...explored].filter(isMapZone);
+  // Always leave a full-length bitset behind so seeding never runs twice.
+  if (!journal.revealed && revealGrid(journal).count === 0) stampReveal(journal, map.spawn.x, map.spawn.z);
+  flushRevealed(journal);
 }
