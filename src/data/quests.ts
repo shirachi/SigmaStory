@@ -1,5 +1,6 @@
 import { QuestDef } from '../sim/types';
 import { FRONTIER_QUESTS } from './frontierQuests';
+import { TOWN_QUESTS } from './townQuests';
 
 export const QUESTS: QuestDef[] = [
   {
@@ -685,6 +686,7 @@ export const QUESTS: QuestDef[] = [
     ],
   },
   ...FRONTIER_QUESTS,
+  ...TOWN_QUESTS,
 ];
 
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));

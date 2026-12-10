@@ -286,6 +286,69 @@ try {
   const residentLines=residentList.filter(n=>n.resident).map(n=>n.greeting);
   assert.equal(new Set(residentLines).size,residentLines.length);
   assert(residentList.every(n=>n.dialogueZone && n.lines.length),residentList.filter(n=>!n.lines.length).map(n=>n.id).join());
+  // Town quest lines: every settlement and Havenbrook has a playable chain with real givers, mobs and loot.
+  {
+    const { TOWN_QUESTS, TOWN_QUEST_LINES } = await vite.ssrLoadModule('/src/data/townQuests.ts');
+    const { TOWN_FOLK } = await vite.ssrLoadModule('/src/sim/townQuestNpcs.ts');
+    const { QUESTS, QUEST_BY_ID, QUESTS_BY_NPC } = await vite.ssrLoadModule('/src/data/quests.ts');
+    const { MOB_LOOT_TABLES } = await vite.ssrLoadModule('/src/data/items.ts');
+    assert.equal(new Set(QUESTS.map(q=>q.id)).size,QUESTS.length,'duplicate quest ids');
+    const cities=new Set(['havenbrook-town','zephira-colony','frankfurt-city']);
+    const lineKeys=[...w.map.settlements.map(s=>s.id),'havenbrook-town'];
+    assert.deepEqual(new Set(Object.keys(TOWN_QUEST_LINES)),new Set(lineKeys));
+    const looted=new Set(Object.values(MOB_LOOT_TABLES).flat().map(d=>d.itemId));
+    const spawned=new Set(w.mobs.map(m=>m.kind));
+    const inLines=new Set();
+    for(const [town,ids] of Object.entries(TOWN_QUEST_LINES)){
+      const [min,max]=cities.has(town)?[10,20]:[4,8];
+      assert(ids.length>=min&&ids.length<=max,town+' has '+ids.length+' quests');
+      ids.forEach((id,i)=>{
+        const q=QUEST_BY_ID[id];
+        assert(q,id);
+        inLines.add(id);
+        if(i>0)assert.equal(q.prereqQuestId,ids[i-1],id);
+        else assert(!q.prereqQuestId||!ids.includes(q.prereqQuestId),id);
+        assert(w.map.npcs.some(n=>n.id===q.giverNpcId)||w.map.houses.flatMap(houseResidents).some(n=>n.id===q.giverNpcId),id+' giver');
+        assert(QUESTS_BY_NPC[q.giverNpcId].includes(q),id);
+        if(q.targetMob)assert(spawned.has(q.targetMob),id+' mob '+q.targetMob);
+        if(q.objectiveType==='kill')assert(q.targetMob&&q.requiredCount>=1,id);
+        if(q.deliveryItemId&&TOWN_QUESTS.includes(q))assert(looted.has(q.deliveryItemId),id+' item '+q.deliveryItemId);
+        for(const r of q.rewardItems??[])assert(ITEM_BY_ID[r.itemId],id+' reward '+r.itemId);
+        for(const [cls,itemId] of Object.entries(q.rewardByClass??{}))assert.equal(ITEM_BY_ID[itemId]?.classReq,cls,id+' '+itemId);
+        for(const zone of q.objectiveZoneIds??[])assert(w.map.fastTravelPoints.some(p=>p.id===zone),id+' zone '+zone);
+      });
+    }
+    assert.equal(TOWN_QUESTS.filter(q=>!inLines.has(q.id)).length,0);
+    assert(TOWN_QUESTS.every(q=>!/sigma/i.test(q.title+q.description)),'Sigma in a town quest');
+    assert.equal(TOWN_QUEST_LINES['frankfurt-city'].map(id=>QUEST_BY_ID[id].targetMob).at(-1),'frank_king');
+    // Townsfolk stand on open ground inside their settlement, clear of other NPCs.
+    for(const town of TOWN_FOLK){
+      const center=w.map.settlements.find(s=>s.id===town.id)??w.map.fastTravelPoints.find(p=>p.id===town.id);
+      const host=w.map.npcs.find(n=>n.id==='hamlet-host-'+town.id)??w.map.fastTravelPoints.find(p=>p.id===town.id);
+      for(const folk of town.folk){
+        const npc=w.map.npcs.find(n=>n.id===folk.id);
+        assert(npc&&npc.lines.length>=2&&npc.greeting&&npc.dialogueZone===map.getZoneInfoAt(npc.x,npc.z).id,folk.id);
+        assert(!map.isPositionBlocked(w.map,npc.x,npc.z,npc.baseY,.32),folk.id+' blocked');
+        assert(Math.hypot(npc.x-center.x,npc.z-center.z)<(center.radius??18),folk.id+' outside town');
+        assert(w.map.npcs.every(o=>o===npc||Math.hypot(o.x-npc.x,o.z-npc.z)>=2.9),folk.id+' crowded');
+        assert(walkableRoute(host,npc,town.id==='frostfold'?.68:.34),folk.id+' unreachable');
+      }
+    }
+    // Play every line in order for one hero.
+    const tq=new GameWorld();
+    tq.resetForClass('Archer');
+    tq.player.level=95;
+    tq.player.xpToNext=player.xpForNextLevel(95);
+    assert(tq.completeQuest('q_first_steps'));
+    for(const [town,ids] of Object.entries(TOWN_QUEST_LINES)) for(const id of ids){
+      const q=QUEST_BY_ID[id];
+      assert(tq.acceptQuest(id),town+' accept '+id);
+      if(q.deliveryItemId)player.addItemToInventory(tq.player,q.deliveryItemId,q.requiredCount);
+      if(q.objectiveType==='kill')for(let i=0;i<q.requiredCount;i++)player.recordQuestKill(tq.player,q.targetMob,[]);
+      assert(tq.completeQuest(id),town+' complete '+id);
+    }
+    console.log(`Verified ${Object.keys(TOWN_QUEST_LINES).length} town quest lines (${TOWN_QUESTS.length} new quests) and ${TOWN_FOLK.reduce((n,t)=>n+t.folk.length,0)} townsfolk.`);
+  }
   const cottage=w.map.props.find(p=>p.id==='hamlet-frostfold-1');
   const theta=cottage.rotationY;
   const sample=distance=>({x:cottage.x+Math.cos(theta)*(cottage.halfWidth+distance),
