@@ -7,6 +7,7 @@ import { MOB_LOOT_TABLES, VENOM_BOSS_HP_PER_SEC, VENOM_DURATION, VENOM_HP_PER_SE
 import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './map';
 import { finishFrontierCast, isFrontierMob, startFrontierCast } from './frontierCombat';
 import { HOT_DOG_PACKS, HOT_DOG_THRONE } from './hotDogKingdom';
+import { PIZZA_OUTPOST_ID } from './pizzaOutpost';
 import { AUTO_STEP_HEIGHT, applyHazardDamage, damagePlayer } from './player';
 import {
   advanceBossPhase,
@@ -268,6 +269,9 @@ export function createInitialMobs(map: GameMap): MobState[] {
     return seed / 4294967296;
   };
 
+  // The Pizza Outpost came later: rejecting spawns inside it here would draw extra random numbers and shift every
+  // later pack, so its camp is cleared by the final filter instead.
+  const spawnTowns = { settlements: map.settlements.filter(s => s.id !== PIZZA_OUTPOST_ID) };
   const spawnPack = (bounds: RoamBounds, specs: ReadonlyArray<{ kind: MobKind; count: number }>, multiplier = 6, raw = false) => {
     for (const { kind, count: baseCount } of specs) {
       // 2× spawn points across the entire world (paired with 50% slower respawn rate)!
@@ -280,7 +284,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
         const sourceX = bounds.minX + 1.5 + nextRand() * (bounds.maxX - bounds.minX - 3.0);
         const sourceZ = bounds.minZ + 1.5 + nextRand() * (bounds.maxZ - bounds.minZ - 3.0);
         const x = raw ? sourceX : worldX(sourceX,sourceZ), zPos = raw ? sourceZ : worldZ(sourceZ);
-        if (inSettlement(map,x,zPos)) continue;
+        if (inSettlement(spawnTowns,x,zPos)) continue;
         const ordinal=kindCounts.get(kind)??0;
         const size=spawnSize(ordinal);
         const radius=cfg.radius*monsterSizes[size].scale;
@@ -475,7 +479,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
   spawnPack({ minX: 164, maxX: 178, minZ: 422, maxZ: 433 }, xenonReinforcements, 1);
   spawnPack({ minX: 173, maxX: 187, minZ: 431, maxZ: 442 }, xenonReinforcements, 1);
 
-  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6));
+  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6) && !inSettlement(map, mob.spawnX, mob.spawnZ));
 }
 
 function spawnLootForMob(mob: MobState, drops: WorldDrop[]): void {

@@ -4,6 +4,7 @@ import { canvasToPixelTexture, createPixelSurface, px } from './pixelArt';
 import { roadFrames } from './silkRoadArt';
 import { frontierFrames } from './frontierSprites';
 import { createHotDogMobSprites } from './hotDogSprites';
+import { drawPizzaNpc } from './pizzaSprites';
 
 export interface MobAnimFrames {
   idle: THREE.CanvasTexture;
@@ -403,6 +404,11 @@ export function createNpcTexture(npc: NpcDef): THREE.CanvasTexture {
   const out = '#141720';
   const dir = npc.facing ?? 'front';
   const lookShift = dir === 'right' ? 2 : dir === 'left' ? -2 : 0;
+
+  if (npc.pizza) {
+    drawPizzaNpc(ctx, npc, npc.pizza);
+    return canvasToPixelTexture(canvas);
+  }
 
   if(npc.resident){
     const race=npc.resident, child=npc.child===true;

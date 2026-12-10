@@ -104,7 +104,10 @@ export type PropKind =
   | 'fishing_pier'
   | 'hay_bale'
   | 'crystal_lamp'
-  | 'signpost' | 'bamboo' | 'tea_bush' | 'reed_boat' | 'reeds' | 'kiln' | 'bell_post' | 'plum_tree' | 'lantern_span' | 'pottery_rack' | 'river_lotus';
+  | 'signpost' | 'bamboo' | 'tea_bush' | 'reed_boat' | 'reeds' | 'kiln' | 'bell_post' | 'plum_tree' | 'lantern_span' | 'pottery_rack' | 'river_lotus'
+  | 'hotdog_gate_barrier' | 'hotdog_gate_guard'
+  | 'pizza_hut' | 'pizza_tent' | 'pizza_camp_post' | 'pizza_lookout'
+  | 'golden_bell';
 
 export type MobKind =
   | 'healing_pillar'
@@ -320,6 +323,21 @@ export interface NpcDef {
   greeting: string;
   lines: string[];
   shopItemIds?: string[];
+  /** Drawn by a 3D prop (the giant causeway guards), so the renderer skips the sprite. */
+  figure?: boolean;
+  /** Nameplate height above baseY (default 1.9). */
+  plateHeight?: number;
+  /** Pizza-slice folk of the Pizza Outpost (src/assets/pizzaSprites.ts). */
+  pizza?: PizzaLook;
+}
+
+export interface PizzaLook {
+  kind: 'survivor' | 'guard' | 'archer' | 'captain' | 'medic';
+  topping?: 'pepperoni' | 'mushroom' | 'olive' | 'pepper';
+  /** Bandaged and patched up after the last hot dog attack. */
+  bandaged?: boolean;
+  /** A bite taken out of the crust. */
+  bitten?: boolean;
 }
 
 export interface WorldDrop {
@@ -825,6 +843,8 @@ export interface WorldSnapshot {
   activeBoss: Readonly<MobState> | null;
   nearbyNpc: NpcDef | null;
   xenonGateUnlocked: boolean;
+  /** The causeway guards have stood aside (src/sim/hotDogGate.ts). */
+  hotDogGateOpen: boolean;
   guardAlert: { x: number; y: number; z: number; text: string } | null;
   events: readonly SimEvent[];
 }

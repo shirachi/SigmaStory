@@ -4,6 +4,9 @@ import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
 import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { dressWorld } from './worldDressing';
 import { furnishTrainingGrounds } from './trainingGrounds';
+import { addHotDogGate } from './hotDogGate';
+import { buildPizzaOutpost } from './pizzaOutpost';
+import { addGoldenBell } from './goldenBell';
 import { addLandmarks } from './landmarks';
 import { addTownQuestNpcs } from './townQuestNpcs';
 import { addMainQuestNpcs } from './mainQuestNpcs';
@@ -2766,6 +2769,9 @@ export function createTrainingMeadowMap(): GameMap {
   });
   padWest(world);
   buildHotDogKingdom(world);
+  addHotDogGate(world, getZoneInfoAt);
+  buildPizzaOutpost(world, getZoneInfoAt);
+  addGoldenBell(world, getZoneInfoAt);
   furnishTrainingGrounds(world, getZoneInfoAt);
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);

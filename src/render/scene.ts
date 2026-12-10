@@ -9,6 +9,8 @@ import { authoredX, authoredZ, WEST_PAD, worldX, worldZ } from '../sim/worldLayo
 import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
+import { buildGoldenBell, buildHotDogGuard, GateGuardVisual, poseHotDogGuard } from './placeProps';
+import { pizzaPropGeometry } from './pizzaArt';
 import * as THREE from 'three';
 import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
@@ -253,6 +255,10 @@ export class GameRenderer {
   private shadowMinute = -1;
   private lastGateState: boolean | undefined;
   private alienGateSealMesh: THREE.Group | null = null;
+  private readonly hotDogGuards: GateGuardVisual[] = [];
+  /** 0 = swords crossed, 1 = stood aside; -1 until the first snapshot so loading snaps straight to the pose. */
+  private hotDogGatePose = -1;
+  private readonly swingingBells: THREE.Object3D[] = [];
   private readonly windmillSails: THREE.Object3D[] = [];
   private readonly floatingCrystals: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
   private readonly chestVisuals = new Map<string, { lidPivot: THREE.Group; glow: THREE.Mesh; opened: boolean }>();
@@ -490,6 +496,7 @@ export class GameRenderer {
       this.alienGateSealMesh.visible=!snapshot.xenonGateUnlocked;
       this.renderer.shadowMap.needsUpdate=true;
     }
+    this.stepHotDogGuards(snapshot.hotDogGateOpen, dt);
 
     this.syncPlayerVisual(player.className, player.appearance, player.equipped);
 
@@ -956,8 +963,20 @@ export class GameRenderer {
     }
   }
 
+  /** The causeway guards step aside (or back) when the gate state changes; loading snaps to the pose. */
+  private stepHotDogGuards(open: boolean, dt: number): void {
+    const target = open ? 1 : 0;
+    if (this.hotDogGatePose === target || !this.hotDogGuards.length) return;
+    this.hotDogGatePose = this.hotDogGatePose < 0 ? target
+      : target > this.hotDogGatePose ? Math.min(1, this.hotDogGatePose + dt * 0.8) : Math.max(0, this.hotDogGatePose - dt * 0.8);
+    for (const guard of this.hotDogGuards) poseHotDogGuard(guard, this.hotDogGatePose);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   private updateAmbientAtmosphere(snapshot: WorldSnapshot, dt: number): void {
     const t = this.elapsedTime;
+    // The Dusk Orrery's golden bell rocks on its beam.
+    for (let i = 0; i < this.swingingBells.length; i++) this.swingingBells[i].rotation.x = Math.sin(t * 1.3 + i) * 0.3;
     // Rotate windmill sails smoothly
     for (const sail of this.windmillSails) {
       sail.rotation.z -= dt * 1.15;
@@ -1945,6 +1964,7 @@ export class GameRenderer {
 
     for (let i = 0; i < map.npcs.length; i++) {
       const npc = map.npcs[i];
+      if (npc.figure) continue;
       const tex = createNpcTexture(npc);
       const npcScale = npc.scale ?? 1.0;
       const w = 1.32 * npcScale;
@@ -2260,7 +2280,7 @@ export class GameRenderer {
     for (let pi = 0; pi < map.props.length; pi++) {
       const prop = map.props[pi];
       const propsGroup = getChunkGroup(prop.x, prop.z);
-      const courtyardGeo = regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop);
+      const courtyardGeo = regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop) ?? pizzaPropGeometry(prop);
       if (courtyardGeo) {
         const cx = Math.floor(prop.x / PROP_CHUNK);
         const cz = Math.floor(prop.z / PROP_CHUNK);
@@ -2814,6 +2834,18 @@ export class GameRenderer {
           crestGem.position.set(0, 8.35, 0);
           g.add(crestGem);
           propsGroup.add(g);
+          break;
+        }
+        case 'hotdog_gate_guard': {
+          const guard = buildHotDogGuard(prop);
+          this.hotDogGuards.push(guard);
+          propsGroup.add(guard.root);
+          break;
+        }
+        case 'golden_bell': {
+          const bell = buildGoldenBell(prop);
+          this.swingingBells.push(bell.pivot);
+          propsGroup.add(bell.root);
           break;
         }
         case 'alien_gate_seal': {

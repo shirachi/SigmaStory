@@ -264,7 +264,7 @@ try {
   assert.equal(w.map.houses.length,w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).length);
   const occupancy=w.map.houses.filter(h=>houseResidents(h).length).length/w.map.houses.length;
   assert(occupancy>=.70 && occupancy<=.80);
-  assert.equal(w.map.settlements.length,17);
+  assert.equal(w.map.settlements.length,18);
   const species=new Set(w.map.houses.flatMap(houseResidents).map(n=>n.resident));
   for(const kind of ['human','elder','golem','skeleton','goblin','alien'])assert(species.has(kind),kind);
   const {inSettlement} = await vite.ssrLoadModule('/src/sim/landmarks.ts');
@@ -596,6 +596,13 @@ try {
   assert(kingdomRatio>.45&&kingdomRatio<.55,'kingdom size '+kingdomRatio);
   const glacier=w.map.fastTravelPoints.find(p=>p.id==='glacier-ridge');
   const { HOT_DOG_THRONE } = await vite.ssrLoadModule('/src/sim/hotDogKingdom.ts');
+  // The causeway guards hold the kingdom shut until the Zephira line is done (tests/places.mjs covers the gate).
+  const { HOT_DOG_GATE_QUEST_ID } = await vite.ssrLoadModule('/src/sim/hotDogGate.ts');
+  w.teleportToTown(true);
+  w.update(1/60,idle);
+  assert(!walkableRoute(glacier,w.map.fastTravelPoints.find(p=>p.id==='hot-dog-kingdom')),'causeway gate shut');
+  w.player.quests.push({questId:HOT_DOG_GATE_QUEST_ID,status:'completed',count:1});
+  w.update(1/60,idle);
   for(const id of ['hot-dog-kingdom','frankfurt-city']){
     const stone=w.map.fastTravelPoints.find(p=>p.id===id);
     assert.equal(stone.minLevel,85);
@@ -1149,8 +1156,8 @@ try {
     for (const id of gx.QUEST_ONLY_GEAR) {
       assert(ITEM_BY_ID[id], id);
       assert(!lootBy.has(id) && !shopIds.has(id) && !chestIds.has(id), id + ' is quest-only');
-      if (pizza.has(id)) continue; // wired by the pizza outpost questline
       const quests = rewardQuests.get(id) ?? [];
+      if (pizza.has(id)) { assert(quests.length === 1 && quests[0].id.startsWith('q_town_pizza_'), id + ' is a Pizza Outpost quest reward'); continue; }
       assert(quests.length && quests.every(q => !q.mainLine && Math.abs(q.minLevel - ITEM_BY_ID[id].levelReq) <= 5), id + ' comes from a quest in its level area');
     }
     for (const id of gx.BOSS_ONLY_GEAR) {

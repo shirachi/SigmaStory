@@ -3290,7 +3290,7 @@ export class HudController {
         entry = { root, badge: root.querySelector('.npc-quest-badge') as HTMLElement };
         this.npcPlates.set(npc.id, entry);
       }
-      const pos = project(npc.x, npc.baseY + 1.9, npc.z);
+      const pos = project(npc.x, npc.baseY + (npc.plateHeight ?? 1.9), npc.z);
       if (pos.x < -60 || pos.x > vw + 60 || pos.y < -40 || pos.y > vh + 40) {
         entry.root.style.display = 'none';
       } else {
