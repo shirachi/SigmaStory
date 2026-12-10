@@ -26,6 +26,7 @@ import {
 } from '../input/keybinds';
 import { getTileAt, getZoneInfoAt } from '../sim/map';
 import { bossPhaseMarks, bossPhaseName, isBossShielded } from '../sim/bossPhases';
+import { MAIN_LINE_LABEL } from '../sim/mainLine';
 import {
   DOUBLE_JUMP_LEVEL,
   SNAIL_MOUNT_LEVEL,
@@ -88,6 +89,13 @@ function setDetails(item: ItemDef, player: Readonly<PlayerState>): string {
   return `<div class="item-card-desc"><strong>${set.name} · ${count}/5 equipped</strong><br>
     ${count >= 2 ? '✓' : '◇'} 2 pieces · ${statLabels(set.twoPiece).join(' · ')}<br>
     ${count >= 4 ? '✓' : '◇'} 4 pieces · ${set.fourPiece}</div>`;
+}
+
+/** The red "Path of Sigma" label shown before every main-line quest title. */
+const MAIN_LINE_HTML = `<span class="main-line-label" style="color:#ff3b30;font-weight:800">${MAIN_LINE_LABEL}</span>`;
+
+function questTitleHtml(quest: Pick<typeof QUESTS[number], 'title' | 'mainLine'>): string {
+  return quest.mainLine ? `${MAIN_LINE_HTML} · ${quest.title}` : quest.title;
 }
 
 function questRewardText(quest: typeof QUESTS[number], player: Readonly<PlayerState>): string {
@@ -2716,7 +2724,7 @@ export class HudController {
         const zone = zones.get(id);
         return zone ? [zone] : [];
       });
-      const region = objectiveZones[0]?.region ?? giver?.zone.region ?? 'Other regions';
+      const region = quest.mainLine ? MAIN_LINE_LABEL : objectiveZones[0]?.region ?? giver?.zone.region ?? 'Other regions';
       const cardList = groups.get(region) ?? [];
       const progress = player.quests.find((entry) => entry.questId === quest.id);
       const count = Math.min(getQuestCount(player, quest, progress), quest.requiredCount);
@@ -2728,7 +2736,7 @@ export class HudController {
       }[status];
       cardList.push(`
         <article class="quest-card ${status}">
-          <div class="item-card-top"><strong>${quest.title}</strong><span class="quest-status">${statusLabel}</span></div>
+          <div class="item-card-top"><strong>${questTitleHtml(quest)}</strong><span class="quest-status">${statusLabel}</span></div>
           ${objectiveZones.length ? `<div class="quest-location">${objectiveZones.map((zone) => zone.name).join(' / ')}</div>` : ''}
           ${giver ? `<div class="quest-giver">${giver.name} · ${giver.zone.name}</div>` : ''}
           <p>${quest.description}</p>
@@ -2753,10 +2761,11 @@ export class HudController {
           aria-pressed="${id === this.activeQuestTab}">${label} (${counts[id]})</button>`).join('')}
       </div>
       <div class="quest-regions">
-        ${[...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([region, cards]) => `
+        ${[...groups].sort(([a], [b]) => Number(b === MAIN_LINE_LABEL) - Number(a === MAIN_LINE_LABEL)
+          || a.localeCompare(b, undefined, { numeric: true })).map(([region, cards]) => `
           <details class="quest-region" data-quest-region="${region}"
             ${this.collapsedQuestRegions.has(`${this.activeQuestTab}:${region}`) ? '' : 'open'}>
-            <summary><span>${region}</span><span class="quest-region-count">${cards.length} ${cards.length === 1 ? 'quest' : 'quests'}</span></summary>
+            <summary><span>${region === MAIN_LINE_LABEL ? MAIN_LINE_HTML : region}</span><span class="quest-region-count">${cards.length} ${cards.length === 1 ? 'quest' : 'quests'}</span></summary>
             <div class="quest-region-cards">${cards.join('')}</div>
           </details>`).join('') || `<p class="quest-empty">${emptyText[this.activeQuestTab]}</p>`}
       </div>
@@ -2836,7 +2845,7 @@ export class HudController {
               : `<span style="color:var(--hud-muted);font-size:10px;">Progress: ${count}/${q.requiredCount}</span>`;
         return `
           <div class="quest-card ${st}">
-            <div class="item-card-top"><span>📜 ${q.title}</span></div>
+            <div class="item-card-top"><span>📜 ${questTitleHtml(q)}</span></div>
             <div style="color:var(--hud-muted);font-size:10px;">${q.description}</div>
             <div style="font-size:9px;color:var(--teal-ink);">Rewards · ${questRewardText(q, player)}</div>
             <div style="margin-top:4px;">${btn}</div>
@@ -2946,7 +2955,18 @@ export class HudController {
   pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info'): void {
     const el = document.createElement('div');
     el.className = `pixel-panel toast-item ${tone}`;
-    el.textContent = text;
+    // Main-line toasts carry a red "Path of Sigma" label; the rest of the text stays plain text.
+    text.split(MAIN_LINE_LABEL).forEach((part, i) => {
+      if (i > 0) {
+        const label = document.createElement('span');
+        label.className = 'main-line-label';
+        label.style.color = '#ff3b30';
+        label.style.fontWeight = '800';
+        label.textContent = MAIN_LINE_LABEL;
+        el.appendChild(label);
+      }
+      if (part) el.appendChild(document.createTextNode(part));
+    });
     this.toastStack.appendChild(el);
     window.setTimeout(() => el.remove(), 3000);
   }
@@ -3365,7 +3385,10 @@ export class HudController {
     }
 
     // Compact Active Quest Tracker (cached to avoid per-frame innerHTML thrash!)
-    const activeQs = player.quests.filter((q) => q.status === 'active').slice(0, 2);
+    // Main-line quests first so the Path of Sigma never drops out of the two tracker rows.
+    const activeQs = player.quests.filter((q) => q.status === 'active')
+      .sort((a, b) => Number(Boolean(QUEST_BY_ID[b.questId]?.mainLine)) - Number(Boolean(QUEST_BY_ID[a.questId]?.mainLine)))
+      .slice(0, 2);
     if (activeQs.length > 0) {
       this.questTracker.classList.remove('hidden');
       const nextQuestHtml = activeQs
@@ -3374,7 +3397,7 @@ export class HudController {
           if (!def) return '';
           const st = getQuestStatus(player, q.questId);
           const cur = getQuestCount(player, def, q);
-          return `<div>${st === 'ready' ? '★' : '•'} <strong>${def.title}</strong>: ${st === 'ready' ? '<span class="quest-reward">Turn in!</span>' : `${cur}/${def.requiredCount}`}</div>`;
+          return `<div>${st === 'ready' ? '★' : '•'} <strong>${questTitleHtml(def)}</strong>: ${st === 'ready' ? '<span class="quest-reward">Turn in!</span>' : `${cur}/${def.requiredCount}`}</div>`;
         })
         .join('');
       if (nextQuestHtml !== this.lastQuestTrackerHtml) {

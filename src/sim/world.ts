@@ -16,6 +16,7 @@ import {
 } from './map';
 import { createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
+import { activeMainQuest, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
   acceptQuest,
   addItemToInventory,
@@ -192,6 +193,7 @@ export class GameWorld {
   }
 
   private autoSaveTimer = 0;
+  private mainLineLevel = 0;
   private alienGuardCooldown = 0;
   private bounceCooldown = 0;
   private campfireRegenTimer = 0;
@@ -339,8 +341,12 @@ export class GameWorld {
     recalcPlayerDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
+    // Heroes saved before the Path of Sigma join it at the first quest of their level bracket.
+    const mainLineEvents: SimEvent[] = [];
+    syncMainLine(p, mainLineEvents);
     this.player = p;
     this.resetEncounter();
+    this.pendingEvents.push(...mainLineEvents);
   }
 
   saveToStorage(syncCloud = true): void {
@@ -370,6 +376,8 @@ export class GameWorld {
     this.clockSeconds = START_TIME;
     this.player = createInitialPlayer(this.map, cls, appearance);
     this.resetEncounter();
+    const first = activeMainQuest(this.player);
+    if (first) this.pendingEvents.push({ type: 'toast', text: questLabel(first), tone: 'epic' });
   }
 
   private resetEncounter(): void {
@@ -502,6 +510,7 @@ export class GameWorld {
   completeQuest(questId: string): boolean {
     const ok = completeQuest(this.player, questId, this.pendingEvents);
     if (ok) {
+      syncMainLine(this.player, this.pendingEvents, questId);
       if (questId === 'q_xenon_gate_3') {
         this.pendingEvents.push({
           type: 'toast',
@@ -789,6 +798,7 @@ export class GameWorld {
         this.stepDrops(FIXED_DT, frameEvents);
         if (this.tickCount % 12 === 0) {
           discoverWaystone(this.player, this.map, frameEvents);
+          stepMainLineVisits(this.player, this.map.npcs, frameEvents);
           // Auto-clear custom double-click map pin once player arrives!
           const cp = this.player.journal.customPin;
           if (cp && Math.hypot(this.player.x - cp.x, this.player.z - cp.z) <= 5.5) {
@@ -797,6 +807,12 @@ export class GameWorld {
             frameEvents.push({ type: 'toast', text: '📍 Arrived at your pinned destination!', tone: 'epic' });
           }
         }
+      }
+
+      // The next Path of Sigma quest opens as soon as the hero reaches its level.
+      if (this.tickCount % 12 === 0 && this.player.level !== this.mainLineLevel) {
+        this.mainLineLevel = this.player.level;
+        syncMainLine(this.player, frameEvents);
       }
 
       // Restore ALL alive monsters & bosses to full HP whenever the player dies!

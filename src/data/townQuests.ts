@@ -9,7 +9,7 @@ import { MOB_LOOT_TABLES } from './items';
 
 type Reward = { itemId: string; qty: number };
 type Base = { giver: string; name: string; level: number; text: string; items?: Reward[]; byClass?: Record<PlayerClass, string> };
-type Step = Base & (
+export type Step = Base & (
   | { talk: MobKind }
   | { kill: MobKind; count: number; zones: string[] }
   | { deliver: string; count: number; from: MobKind; zones: string[] }
@@ -37,7 +37,7 @@ const nice = (v: number) => {
 };
 
 /** Kills' worth of reward: talk 3, kill 8 + half of any count past 8, boss 15, deliver 80% of the expected kills. */
-function payFor(step: Step): { rewardXp: number; rewardGold: number } {
+export function payFor(step: Step): { rewardXp: number; rewardGold: number } {
   let ref: MobKind, kills: number;
   if ('talk' in step) { ref = step.talk; kills = 3; }
   else if ('kill' in step) {
