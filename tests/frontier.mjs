@@ -377,6 +377,19 @@ try {
   assert(named('Red Potion').tint && named('Blue Potion').tint && named('Red Potion').tint !== named('Blue Potion').tint);
   const rasters = new Set(allItems.map(item => Buffer.from(icons.itemIconRaster(item)).toString('base64')));
   assert.equal(rasters.size, allItems.length, 'every item icon is distinct');
+  // Same-slot icons must differ by a visible amount, not a stray pixel (recoloured potion pairs excepted, they differ in liquid colour).
+  const bySlot = new Map();
+  for (const item of allItems) { const slot = looks.itemLook(item).slot; if (!bySlot.has(slot)) bySlot.set(slot, []); bySlot.get(slot).push([item, icons.itemIconRaster(item)]); }
+  for (const list of bySlot.values()) for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+    const x = list[a][1], y = list[b][1];
+    let differ = 0, hue = 0;
+    for (let p = 0; p < x.length; p += 4) {
+      const d = Math.abs(x[p] - y[p]) + Math.abs(x[p + 1] - y[p + 1]) + Math.abs(x[p + 2] - y[p + 2]) + Math.abs(x[p + 3] - y[p + 3]);
+      if (d > 48) differ++;
+      hue = Math.max(hue, d);
+    }
+    assert(differ >= 30 || (differ >= 8 && hue > 150), `${list[a][0].id} and ${list[b][0].id} icons look alike (${differ} px differ)`);
+  }
   assert.equal(icons.itemIconUrl(allItems[0].id), null);
   console.log(`Verified ${allItems.length} item looks and distinct icons, level-monotonic gear tiers, and hot-dog themed parsing.`);
   // Equipped gear is drawn on the hero in every pose and facing without leaving the 88×72 frame.
@@ -399,7 +412,17 @@ try {
       }
     }
   }
-  console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings.');
+  // Tall headgear stays inside the head portrait: the crop lifts at most 6 rows and spans x 29..59.
+  for (const item of allItems.filter(i => i.slot === 'helmet' || looks.itemLook(i).archetype === 'feather')) {
+    const cls = item.classReq ?? 'Warrior';
+    heroPixels.fill(0);
+    heroArt.makeHeroArtist(cls, { ...DEFAULT_APPEARANCE, hairStyle: 'mohawk' }, { [item.slot]: looks.itemLook(item) })(heroFrame, 1, animation.heroPose(cls, 0));
+    let top = FH;
+    for (let i = 0; i < FW * FH; i++) if (heroPixels[i * 4 + 3]) { top = Math.floor(i / FW); break; }
+    assert(top >= 8, `${item.id} rises above the portrait crop (top row ${top})`);
+    for (let y = top; y < 26; y++) for (const x of [27, 28, 60, 61]) assert.equal(heroPixels[(y * FW + x) * 4 + 3], 0, `${item.id} spills past the portrait crop at ${x},${y}`);
+  }
+  console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings, and headgear inside the portrait crop.');
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
 } finally {
   await vite.close();

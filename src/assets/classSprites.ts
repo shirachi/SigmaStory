@@ -6,7 +6,7 @@ import { itemLook } from './itemLook';
 import {
   ATLAS_COLUMNS, DIRECTIONS, DIRECTION_ROWS, FRAME_HEIGHT, FRAME_WIDTH, heroPose, POSE_COUNT,
 } from './heroAnimation';
-import { GearLooks, helmetRise, makeHeroArtist, PixelFrame } from './heroArt';
+import { GearLooks, makeHeroArtist, PixelFrame } from './heroArt';
 import { canvasToPixelTexture, createPixelSurface } from './pixelArt';
 
 export const SKIN_SWATCHES = [
@@ -47,12 +47,18 @@ export interface HeroSpriteSheet {
 
 type Artist = ReturnType<typeof makeHeroArtist>;
 
-function standingFrame(cls: PlayerClass, artist: Artist): HTMLCanvasElement {
+/** First opaque row of a frame: tall hats and crowns lift the portrait crop by the difference. */
+export function frameTop(data: Uint8ClampedArray, width: number): number {
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return Math.floor((i >> 2) / width);
+  return 0;
+}
+
+function standingFrame(cls: PlayerClass, artist: Artist): { canvas: HTMLCanvasElement; rise: number } {
   const { ctx, canvas } = createPixelSurface(FRAME_WIDTH, FRAME_HEIGHT);
   const pixels = ctx.createImageData(canvas.width, canvas.height);
   artist(new PixelFrame(pixels), 1, heroPose(cls, 0));
   ctx.putImageData(pixels, 0, 0);
-  return canvas;
+  return { canvas, rise: Math.max(0, 14 - frameTop(pixels.data, canvas.width)) };
 }
 
 const portraitColors: Record<PlayerClass, [string, string]> = {
@@ -105,7 +111,8 @@ export function createCustomHeroSheet(
 ): HeroSpriteSheet {
   const looks = gearLooks(equipped);
   const artist = makeHeroArtist(cls, appearance, looks);
-  const portraitDataUrl = framePortrait(cls, standingFrame(cls, artist), false, true, helmetRise(looks.helmet));
+  const standing = standingFrame(cls, artist);
+  const portraitDataUrl = framePortrait(cls, standing.canvas, false, true, standing.rise);
   let texture: THREE.CanvasTexture | undefined;
   let lastPose = -1, lastFacing: Direction8 | undefined;
   return {
@@ -134,8 +141,8 @@ export function renderCharacterPreviewDataUrl(
   framed = true,
 ): string {
   const looks = gearLooks(equipped);
-  const frame = standingFrame(cls, makeHeroArtist(cls, appearance, looks));
-  return framePortrait(cls, frame, true, framed, helmetRise(looks.helmet));
+  const standing = standingFrame(cls, makeHeroArtist(cls, appearance, looks));
+  return framePortrait(cls, standing.canvas, true, framed, standing.rise);
 }
 
 export function createClassSpriteSheets(): Record<PlayerClass, HeroSpriteSheet> {

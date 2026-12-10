@@ -95,13 +95,9 @@ const WEAPON_REACH: Record<string, readonly [number, number]> = {
   blade: [22, 4], cleaver: [18, 4], pendulum: [22, 4], axe: [26, 6], hammer: [21, 6], club: [20, 5], anchor: [21, 7],
   pike: [23, 17], spear: [23, 17], lance: [22, 6], wand: [13, 2], rod: [17, 6], staff: [20, 11], scepter: [20, 6],
   crozier: [19, 11], siphon: [21, 6], axis: [23, 11], catalyst: [14, 2], crossbow: [15, 4],
+  shortbow: [8, 5], bow: [8, 5], longbow: [8, 5], greatbow: [8, 5], recurve: [8, 5],
 };
 
-/** Pixels a helmet rises above the head's usual top, so the portrait crop can make room for it. */
-export function helmetRise(look: ItemLook | null | undefined): number {
-  if (!look) return 0;
-  return ({ wizardhat: 6, halo: 3, crown: 2, hat: 1, helm: look.tier >= 1 ? 3 : 0, circlet: look.tier >= 4 ? 1 : 0 } as Record<string, number>)[look.archetype] ?? 0;
-}
 
 export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear: GearLooks = {}) {
   const c = colors[cls];
@@ -279,7 +275,7 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
           g.box(x-9,y-1,19,5,metal); g.box(x-9,y+3,19,1,mDark);
         }
         if (tier >= 4) {
-          poly([[-9,-6],[-15,-12],[-13,-6],[-10,-3]], gold); poly([[10,-6],[16,-12],[14,-6],[11,-3]], gold);
+          poly([[-9,-6],[-14,-12],[-12,-6],[-10,-3]], gold); poly([[10,-6],[13,-12],[13,-6],[11,-3]], gold);
           g.box(x,y-10,2,2,gem);
         } else if (tier >= 1 && kind === 'helm') {
           poly([[0,-12],[-3,-16],[-9,-15],[-6,-11]], ink);
@@ -485,7 +481,7 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
 
     // Default class weapons (empty weapon slot).
     function classWeapon(): void {
-      fit(cls === 'Mage' ? 21 : 24, cls === 'Mage' ? 12 : 6);
+      fit(cls === 'Mage' ? 21 : cls === 'Archer' ? 10 : 24, cls === 'Mage' ? 12 : 6);
       if (cls === 'Warrior') {
         const fire = pose.skill === 1 && pose.phase >= 1 && pose.phase <= 3;
         shape([[2,-2],[5,-3],[17,-2],[22,0],[17,3],[5,3],[2,2]],ink);

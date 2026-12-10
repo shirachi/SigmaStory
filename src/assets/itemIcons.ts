@@ -161,11 +161,6 @@ class Icon {
     this.set(x + 1, y + 1, m, FLAT, 2); this.set(x + 2, y + 2, m, FLAT, -1);
   }
   rivet(x: number, y: number): void { this.shade(Math.round(x), Math.round(y), 2); }
-  /** Ornaments (rarity) as small gems along a list of anchor points. */
-  ornaments(points: readonly Pt[]): void {
-    const n = Math.min(points.length, this.look.ornament - (this.premium ? 0 : 1));
-    for (let i = 0; i < n; i++) this.gem(points[i][0], points[i][1], 1);
-  }
 }
 
 type Drawer = (k: Icon) => void;
@@ -253,6 +248,7 @@ function bowDraw(k: Icon, span: number, bulge: number, thick: number, recurve = 
   if (k.broken) { const p = pts[4 + k.ri(3)]; k.dshade(p[0], p[1], p[0] + 1, p[1] + 1, -2); k.erase(...k.d(p[0] + 1, p[1]).map(Math.round) as [number, number]); }
   if (k.fine) { k.dline(pts[5][0], pts[5][1], pts[8][0], pts[8][1], 1, k.trim, FLAT, 1); k.dline(pts[12][0], pts[12][1], pts[15][0], pts[15][1], 1, k.trim, FLAT, 1); }
   if (k.premium) { k.gem(...k.d(mid[0] + .5, -.5), 2); }
+  bowTheme(k, pts, tipA, tipB);
   // Arrow nocked on good bows.
   if (k.tier >= 2) {
     k.dline(base - 1, 1, base + bulge + 9, 1, 1, WOOD, NO_OUTLINE);
@@ -260,6 +256,31 @@ function bowDraw(k: Icon, span: number, bulge: number, thick: number, recurve = 
     k.dpoly([[tipU, -.5], [tipU + 3, 1], [tipU, 2.5]], k.legendary ? ACCENT : METAL, k.legendary ? FLAT : 0, k.legendary ? 1 : 0);
     k.dline(base - 1, 2, base + 1, 2.5, 1, k.premium ? GOLD : CLOTH, FLAT);
   }
+}
+
+/** Theme marks on bow limbs so bows of one tier still read apart. */
+function bowTheme(k: Icon, pts: readonly Pt[], tipA: Pt, tipB: Pt): void {
+  const t = k.look.theme;
+  if (t === 'star') for (const tip of [tipA, tipB]) { const [x, y] = k.d(tip[0], tip[1]); k.ring(x, y, 2.6, 2.6, 1, GOLD, FLAT); k.set(x + 1, y, -1); }
+  else if (t === 'plasma') for (let i = 3; i < pts.length - 3; i += 2) k.set(...k.d(pts[i][0] - .3, pts[i][1]), ACCENT, FLAT, 1);
+  else if (t === 'magma') for (const tip of [tipA, tipB]) k.dpoly([[tip[0], tip[1] - 1], [tip[0] + 3, tip[1]], [tip[0], tip[1] + 1]], ACCENT, FLAT, 1);
+  else if (t === 'frost') for (const tip of [tipA, tipB]) k.dline(tip[0], tip[1], tip[0] + 2.5, tip[1] * 1.12, 1, WHITE);
+  else if (t === 'rust') for (const i of [6, 7, 13, 14]) k.dline(pts[i][0] - 1.5, pts[i][1], pts[i][0] + 1.5, pts[i][1], 1, WOOD);
+  else if (t === 'wood' || t === 'maple') { const p = pts[6]; k.dpoly([[p[0] + 1, p[1] - 1], [p[0] + 4, p[1] + 1], [p[0] + 1, p[1] + 2]], LEAF); }
+  else if (t === 'brass') { const [x, y] = k.d(pts[10][0] + 1, 0); k.ring(x, y, 2.6, 2.6, 1, GOLD); }
+  else if (t === 'tide') for (const i of [5, 15]) k.set(...k.d(pts[i][0] + .5, pts[i][1]), WHITE, FLAT, 1);
+  else if (t === 'shadow' || t === 'bone') for (const tip of [tipA, tipB]) k.dline(tip[0], tip[1], tip[0] - 1.5, tip[1] * 1.1, 1, t === 'bone' ? WHITE : DARK);
+}
+
+/** Theme crowns on staff heads: leaves, icicles, cut gems, cloud puffs, flame wings. */
+function staffTheme(k: Icon, x: number, y: number, r: number): void {
+  const t = k.look.theme;
+  if (t === 'maple') { k.poly([[x + r - 1, y - r], [x + r + 4, y - r - 3], [x + r + 2, y - r + 2], [x + r + 5, y - r + 1], [x + r, y + 1]], LEAF); }
+  else if (t === 'frost') for (const [dx, dy] of [[0, -r - 3], [r + 3, 0], [r + 2, -r - 2]]) k.line(x, y, x + dx, y + dy, 1, WHITE);
+  else if (t === 'crystal') { k.poly([[x, y - r - 1.5], [x + r + 1.5, y], [x, y + r + 1.5], [x - r - 1.5, y]], ACCENT, FLAT); k.set(x - 1, y - 1, ACCENT, FLAT, 2); k.shadeLine(x + 1, y, x, y + r, -1); }
+  else if (t === 'storm') { k.ellipse(x - r, y - r, 2.4, 1.8, WHITE); k.ellipse(x + r, y - r - 1, 2, 1.6, WHITE); }
+  else if (t === 'magma') for (const s of [-1, 1]) k.poly([[x, y], [x + s * (r + 4), y - r - 2], [x + s * (r + 1), y + 1]], ACCENT, FLAT, 1);
+  else if (t === 'plasma' && k.legendary) for (let i = 0; i < 3; i++) k.line(x + i - 1, y + r, x + i * 2 - 3, y + r + 4, 1, k.trim);
 }
 
 function staffHead(k: Icon, at: number, r: number, prongs: boolean): void {
@@ -277,6 +298,7 @@ function staffHead(k: Icon, at: number, r: number, prongs: boolean): void {
     k.set(x - r * .4, y - r * .4, ACCENT, FLAT, 2);
     if (k.legendary) for (const [dx, dy] of [[-r - 2, 0], [r + 2, 0], [0, -r - 2], [0, r + 2]]) k.set(x + dx, y + dy, ACCENT, FLAT | NO_OUTLINE, 2);
   }
+  staffTheme(k, x, y, r);
   if (prongs && k.fine) {
     k.dline(at + r * 1.2, -1, at + r * 1.5 + 1, 0, 1, k.trim);
     k.dline(at + r * 1.2, 1, at + r * 1.5 + 1, 0, 1, k.trim);
@@ -888,9 +910,13 @@ const BOOTS: Record<string, Drawer> = {
   wraps: k => {
     const s: BootSpec = { top: 7, toe: 3, sole: 0 };
     pair(k, s, (x, y) => {
-      const tilt = k.look.seed % 2 ? 2 : -2;
+      const tilt = (k.look.seed % 3 - 1) * 2;
       for (let i = 0; i < 6; i++) k.shadeLine(x, y + 9 + i * 2, x + 7 + (i > 3 ? 4 : 0), y + 9 + i * 2 + tilt, -1);
       k.line(x + 7, y + 8, x + 10, y + 12, 1, CLOTH);
+      // Each class ties its wraps differently: rope for Warriors, a ribbon for Mages, a leather sole for Archers.
+      if (k.look.classReq === 'Warrior') k.rect(x - .5, y + 9, 8, 1, WOOD);
+      else if (k.look.classReq === 'Mage') k.poly([[x + 6, y + 9], [x + 10, y + 7], [x + 9, y + 11]], TRIM);
+      else if (k.look.classReq === 'Archer') k.rect(x, y + 17, 11, 1, GRIP);
       if (k.broken) { k.erase(x + 3, y + 13); k.set(x + 3, y + 14, SKIN, FLAT); k.set(x + 10, y + 17, SKIN, FLAT); }
     });
     raggedHem(k, 9, 4, 22);
@@ -904,6 +930,8 @@ const BOOTS: Record<string, Drawer> = {
   }),
   softshoes: k => pair(k, { top: 11, toe: 3, sole: 1 }, (x, y) => { k.line(x + 2, y + 13, x + 9, y + 14, 1, GOLD); k.rivet(x + 6, y + 13); }),
   boots: k => pair(k, { top: 4, toe: 3, sole: 2, cuff: true }, (x, y, back) => {
+    if (k.look.theme === 'iron') { k.rect(x + 8, y + 15, 4, 3, METAL); k.rect(x + 1, y + 8, 5, 6, METAL); }
+    else if (k.look.theme === 'leather') for (let yy = 8; yy < 15; yy += 2) k.line(x + 5, y + yy, x + 7, y + yy + 1, 1, PAPER, FLAT);
     const v = k.look.seed % 3;
     if (v === 1) { k.rect(x, y + 12, 7, 1, GRIP); k.set(x + 5, y + 12, METAL, FLAT, 1); }
     else if (v === 2) k.rect(x + 9, y + 15, 3, 3, METAL);
@@ -1121,7 +1149,10 @@ function steam(k: Icon, x: number, y: number): void {
 const CONSUMABLES: Record<string, Drawer> = {
   potion: k => {
     const big = k.tier >= 3 ? 1.2 : 1;
-    bottle(k, () => liquidBody(k, 16, 20, 8 * big, 8 * big, .62), 13, 8, 6, 5);
+    // Uncommon potions are squat flasks with a ribbon; common ones plain round bottles.
+    const squat = k.tier === 2;
+    bottle(k, () => liquidBody(k, 16, squat ? 21 : 20, (squat ? 9.5 : 8) * big, (squat ? 7 : 8) * big, squat ? .75 : .62), 13, 8, 6, 5);
+    if (squat) { k.rect(12, 12, 8, 2, CLOTH); k.poly([[18, 13], [22, 17], [20, 18], [17, 14]], CLOTH); }
     if (k.tier >= 3) { k.rect(10, 18, 12, 3, PAPER); k.set(15, 19, ACCENT, FLAT); k.set(16, 19, ACCENT, FLAT); }
     if (k.worn) k.shadeLine(20, 15, 22, 19, -1);
   },
@@ -1523,6 +1554,30 @@ const DRAWERS: Record<string, Record<string, Drawer>> = {
 // ---------------------------------------------------------------------------------------------
 // Finishing passes
 
+/** Rarity never changes the tier, it only sets small gems into the item's metal and trim (one per rank above common). */
+function applyOrnaments(k: Icon): void {
+  if (k.look.slot === 'consumable' || k.look.slot === 'material' || k.look.slot === 'quest') return;
+  // Gems sit in trim, gold and cloth (bands of metal on rings); never polka-dot a blade or a breastplate.
+  const small = k.look.slot === 'weapon' || k.look.slot === 'boots';
+  const n = Math.min(small ? 2 : 4, k.look.ornament);
+  const metalOk = k.look.slot === 'accessory';
+  const clothOk = k.look.slot !== 'boots';
+  const spots: number[] = [];
+  for (let y = 3; y < S - 3; y++) for (let x = 3; x < S - 3; x++) {
+    const m = k.at(x, y);
+    if ((m !== TRIM && m !== GOLD && !(clothOk && m === CLOTH) && !(metalOk && m === METAL)) || k.flags[y * S + x] & FLAT) continue;
+    if (k.at(x - 1, y) !== m || k.at(x + 1, y) !== m || k.at(x, y - 1) !== m || k.at(x, y + 1) !== m || k.at(x + 1, y + 1) !== m) continue;
+    spots.push(y * S + x);
+  }
+  for (let i = 0; i < n && spots.length; i++) {
+    const at = spots.splice(k.ri(spots.length), 1)[0];
+    const x = at % S, y = Math.floor(at / S);
+    k.set(x, y, ACCENT, FLAT, 2); k.set(x + 1, y, ACCENT, FLAT, 0); k.set(x, y + 1, ACCENT, FLAT, 0); k.set(x + 1, y + 1, ACCENT, FLAT, -1);
+    // Keep later gems from touching this one.
+    for (let j = spots.length - 1; j >= 0; j--) if (Math.abs(spots[j] % S - x) < 4 && Math.abs(Math.floor(spots[j] / S) - y) < 4) spots.splice(j, 1);
+  }
+}
+
 function applyWear(k: Icon): void {
   const { look } = k;
   const hard = (m: number) => m === METAL || m === GOLD || m === TRIM;
@@ -1640,6 +1695,7 @@ export function renderLookRaster(look: ItemLook): Uint8ClampedArray {
   const k = new Icon(look, gearPalette(look));
   const drawer = DRAWERS[look.slot]?.[look.archetype] ?? DRAWERS.material.shard;
   drawer(k);
+  applyOrnaments(k);
   applyWear(k);
   const out = new Uint8ClampedArray(S * S * 4);
   applyShading(k, out);
