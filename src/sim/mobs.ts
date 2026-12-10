@@ -8,6 +8,18 @@ import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './
 import { finishFrontierCast, isFrontierMob, startFrontierCast } from './frontierCombat';
 import { AUTO_STEP_HEIGHT, applyHazardDamage, damagePlayer } from './player';
 import {
+  advanceBossPhase,
+  BOSS_HP_MULTIPLIER,
+  BOSS_REGION_MOBS,
+  bossCooldownRate,
+  bossIncomingDamage,
+  bossSpeedMul,
+  onBossDefeated,
+  resetBossPhases,
+  setBossAddFactory,
+  stepBossPhase,
+} from './bossPhases';
+import {
   GameMap,
   HazardTelegraph,
   MobKind,
@@ -67,8 +79,8 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   tea_hare: { name:'Tea Hare', level:27, isBoss:false, maxHp:1840, minDmg:72, maxDmg:104, xpReward:225, goldMin:51, goldMax:90, speed:3.3, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xbdad7b, ranged:{style:'spore_orb',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xbdad7b } },
   cinder_gecko: { name:'Cinder Gecko', level:32, isBoss:false, maxHp:2670, minDmg:106, maxDmg:152, xpReward:305, goldMin:60, goldMax:102, speed:2.8, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xe88f65, ranged:{style:'magma_bolt',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xe88f65 } },
   bell_crane: { name:'Bell Crane', level:37, isBoss:false, maxHp:3550, minDmg:140, maxDmg:196, xpReward:bellCraneXp.Medium, goldMin:70, goldMax:115, speed:3.2, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xb1b5a3, ranged:{style:'storm_orb',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xb1b5a3 } },
-  kilnmaster: { name:'Kilnmaster Su', level:35, isBoss:true, maxHp:17800, minDmg:176, maxDmg:244, xpReward:1820, goldMin:410, goldMax:650, speed:2.45, radius:.82, height:2.35, respawnSeconds:40, dashColor:0xf19d67, ranged:{style:'magma_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xf19d67 } },
-  bell_keeper: { name:'Keeper of Nine Bells', level:40, isBoss:true, maxHp:29000, minDmg:228, maxDmg:316, xpReward:2540, goldMin:530, goldMax:780, speed:2.6, radius:.82, height:2.35, respawnSeconds:40, dashColor:0x8ac2ac, ranged:{style:'dial_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0x8ac2ac } },
+  kilnmaster: { name:'Kilnmaster Su', level:35, isBoss:true, maxHp:0, minDmg:176, maxDmg:244, xpReward:1820, goldMin:410, goldMax:650, speed:2.45, radius:.82, height:2.35, respawnSeconds:40, dashColor:0xf19d67, ranged:{style:'magma_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xf19d67 } },
+  bell_keeper: { name:'Keeper of Nine Bells', level:40, isBoss:true, maxHp:0, minDmg:228, maxDmg:316, xpReward:2540, goldMin:530, goldMax:780, speed:2.6, radius:.82, height:2.35, respawnSeconds:40, dashColor:0x8ac2ac, ranged:{style:'dial_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0x8ac2ac } },
   slime: { name: 'Slime', level: 2, maxHp: 100, minDmg: 4, maxDmg: 8, xpReward: 12, goldMin: 4, goldMax: 9, speed: 1.45, radius: 0.36, height: 0.72, respawnSeconds: 7.0, dashColor: 0x52e06b, ranged: { style: 'slime_glob', speed: 6.8, count: 1, spread: 0, radius: 0.28, maxLife: 1.5, dmgScale: 0.9, color: 0x52e06b } },
   goblin: { name: 'Baby Goblin', level: 3, maxHp: 125, minDmg: 4, maxDmg: 8, xpReward: 18, goldMin: 6, goldMax: 13, speed: 2.75, radius: 0.34, height: 1.05, respawnSeconds: 3.5, dashColor: 0x84c965, ranged: { style: 'bone_javelin', speed: 8.6, count: 1, spread: 0, radius: 0.25, maxLife: 1.4, dmgScale: 0.95, color: 0xe9d8a6 } },
   mushroom: { name: 'Forest Mushroom', level: 4, maxHp: 175, minDmg: 6, maxDmg: 10, xpReward: 22, goldMin: 8, goldMax: 16, speed: 2.35, radius: 0.36, height: 0.85, respawnSeconds: 4.0, dashColor: 0xc77dff, ranged: { style: 'spore_orb', speed: 6.2, count: 2, spread: 0.26, radius: 0.3, maxLife: 1.7, dmgScale: 0.85, color: 0xc77dff } },
@@ -78,18 +90,18 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   frost_wolf: { name: 'Frost Wolf', level: 10, maxHp: 400, minDmg: 12, maxDmg: 20, xpReward: 50, goldMin: 20, goldMax: 34, speed: 3.8, radius: 0.42, height: 0.95, respawnSeconds: 4.5, dashColor: 0xade8f4, ranged: { style: 'frost_shard', speed: 9.4, count: 2, spread: 0.16, radius: 0.28, maxLife: 1.5, dmgScale: 0.95, color: 0xade8f4 } },
   skeleton: { name: 'Armored Skeleton', level: 9, maxHp: 475, minDmg: 14, maxDmg: 22, xpReward: 62, goldMin: 24, goldMax: 42, speed: 2.65, radius: 0.38, height: 1.2, respawnSeconds: 4.8, dashColor: 0xf1faee, ranged: { style: 'bone_javelin', speed: 9.6, count: 1, spread: 0, radius: 0.28, maxLife: 1.6, dmgScale: 1.05, color: 0xf1faee } },
   magma_golem: { name: 'Magma Golem', level: 13, maxHp: 675, minDmg: 16, maxDmg: 26, xpReward: 88, goldMin: 36, goldMax: 60, speed: 2.2, radius: 0.48, height: 1.35, respawnSeconds: 5.5, dashColor: 0xff6b1a, ranged: { style: 'magma_bolt', speed: 7.2, count: 2, spread: 0.28, radius: 0.36, maxLife: 1.75, dmgScale: 1.0, color: 0xff6b1a } },
-  ignis_rex: { name: 'IGNIS REX', level: 16, isBoss: true, maxHp: 2100, minDmg: 20, maxDmg: 32, xpReward: 260, goldMin: 140, goldMax: 220, speed: 2.6, radius: 0.72, height: 2.1, respawnSeconds: 20.0, dashColor: 0xff4500, ranged: { style: 'boss_fire', speed: 8.2, count: 3, spread: 0.28, radius: 0.44, maxLife: 1.7, dmgScale: 0.95, color: 0xff4500 } },
+  ignis_rex: { name: 'IGNIS REX', level: 16, isBoss: true, maxHp: 0, minDmg: 20, maxDmg: 32, xpReward: 260, goldMin: 140, goldMax: 220, speed: 2.6, radius: 0.72, height: 2.1, respawnSeconds: 20.0, dashColor: 0xff4500, ranged: { style: 'boss_fire', speed: 8.2, count: 3, spread: 0.28, radius: 0.44, maxLife: 1.7, dmgScale: 0.95, color: 0xff4500 } },
   cloud_zombie: { name: 'Cloud Zombie', level: 16, maxHp: 725, minDmg: 22, maxDmg: 34, xpReward: 96, goldMin: 44, goldMax: 72, speed: 2.5, radius: 0.38, height: 1.25, respawnSeconds: 4.8, dashColor: 0x74c0fc, ranged: { style: 'cloud_bolt', speed: 8.2, count: 2, spread: 0.24, radius: 0.3, maxLife: 1.65, dmgScale: 0.95, color: 0x74c0fc } },
   cloud_slime: { name: 'Winged Cloud Slime', level: 15, maxHp: 600, minDmg: 18, maxDmg: 30, xpReward: 82, goldMin: 38, goldMax: 62, speed: 1.62, radius: 0.4, height: 0.9, respawnSeconds: 6.0, dashColor: 0xb197fc, ranged: { style: 'storm_orb', speed: 8.0, count: 2, spread: 0.3, radius: 0.32, maxLife: 1.6, dmgScale: 0.9, color: 0xb197fc } },
-  cloud_colossus: { name: 'STRATUS COLOSSUS', level: 20, isBoss: true, maxHp: 3100, minDmg: 28, maxDmg: 44, xpReward: 420, goldMin: 240, goldMax: 360, speed: 2.55, radius: 0.85, height: 2.4, respawnSeconds: 22.0, dashColor: 0xa594ff, ranged: { style: 'storm_orb', speed: 8.6, count: 3, spread: 0.3, radius: 0.46, maxLife: 1.75, dmgScale: 0.95, color: 0xa594ff } },
+  cloud_colossus: { name: 'STRATUS COLOSSUS', level: 20, isBoss: true, maxHp: 0, minDmg: 28, maxDmg: 44, xpReward: 420, goldMin: 240, goldMax: 360, speed: 2.55, radius: 0.85, height: 2.4, respawnSeconds: 22.0, dashColor: 0xa594ff, ranged: { style: 'storm_orb', speed: 8.6, count: 3, spread: 0.3, radius: 0.46, maxLife: 1.75, dmgScale: 0.95, color: 0xa594ff } },
   tide_crab: { name: 'Tide Crab', level: 41, maxHp: 4400, minDmg: 170, maxDmg: 250, xpReward: 800, goldMin: 76, goldMax: 110, speed: 2.65, radius: 0.52, height: 0.8, respawnSeconds: 12, dashColor: 0x54efd8, ranged: { style: 'pearl_shot', speed: 8.0, count: 2, spread: 0.22, radius: 0.3, maxLife: 1.65, dmgScale: 0.85, color: 0x54efd8 } },
   reef_lancer: { name: 'Reef Lancer', level: 45, maxHp: 6200, minDmg: 200, maxDmg: 290, xpReward: 1000, goldMin: 86, goldMax: 122, speed: 3.25, radius: 0.42, height: 1.45, respawnSeconds: 14, dashColor: 0xffb7ab, ranged: { style: 'pearl_shot', speed: 9.8, count: 1, spread: 0, radius: 0.3, maxLife: 1.6, dmgScale: 0.95, color: 0xffb7ab } },
   brine_seer: { name: 'Brine Seer', level: 48, maxHp: 5500, minDmg: 230, maxDmg: 330, xpReward: 1200, goldMin: 98, goldMax: 140, speed: 2.4, radius: 0.42, height: 1.2, respawnSeconds: 14, dashColor: 0x54efd8, ranged: { style: 'pearl_shot', speed: 8.0, count: 2, spread: 0.28, radius: 0.32, maxLife: 1.8, dmgScale: 0.9, color: 0x54efd8 } },
-  pearl_regent: { name: 'Pearl Regent', level: 50, isBoss: true, maxHp: 72000, minDmg: 340, maxDmg: 490, xpReward: 3600, goldMin: 650, goldMax: 850, speed: 2.6, radius: 0.98, height: 2.2, respawnSeconds: 44, dashColor: 0xffb7ab, ranged: { style: 'pearl_shot', speed: 8.8, count: 3, spread: 0.3, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xffb7ab } },
+  pearl_regent: { name: 'Pearl Regent', level: 50, isBoss: true, maxHp: 0, minDmg: 340, maxDmg: 490, xpReward: 3600, goldMin: 650, goldMax: 850, speed: 2.6, radius: 0.98, height: 2.2, respawnSeconds: 44, dashColor: 0xffb7ab, ranged: { style: 'pearl_shot', speed: 8.8, count: 3, spread: 0.3, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xffb7ab } },
   dial_wisp: { name: 'Dial Wisp', level: 51, maxHp: 6400, minDmg: 250, maxDmg: 340, xpReward: 680, goldMin: 105, goldMax: 150, speed: 3.05, radius: 0.37, height: 1.05, respawnSeconds: 12, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 9.2, count: 2, spread: 0.22, radius: 0.3, maxLife: 1.8, dmgScale: 0.9, color: 0xffc86d } },
   brass_knight: { name: 'Brass Knight', level: 55, maxHp: 9250, minDmg: 310, maxDmg: 430, xpReward: 780, goldMin: 120, goldMax: 165, speed: 2.4, radius: 0.5, height: 1.6, respawnSeconds: 15, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 8.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.65, dmgScale: 0.9, color: 0xffc86d } },
   eclipse_moth: { name: 'Eclipse Moth', level: 58, maxHp: 7850, minDmg: 310, maxDmg: 450, xpReward: 880, goldMin: 135, goldMax: 180, speed: 3.45, radius: 0.48, height: 1.2, respawnSeconds: 14, dashColor: 0xc59aff, ranged: { style: 'storm_orb', speed: 8.8, count: 2, spread: 0.3, radius: 0.32, maxLife: 1.75, dmgScale: 0.9, color: 0xc59aff } },
-  last_astronomer: { name: 'Last Astronomer', level: 60, isBoss: true, maxHp: 114000, minDmg: 450, maxDmg: 620, xpReward: 5300, goldMin: 900, goldMax: 1200, speed: 2.8, radius: 0.85, height: 2.55, respawnSeconds: 52, dashColor: 0xc59aff, ranged: { style: 'dial_bolt', speed: 9.4, count: 3, spread: 0.32, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xc59aff } },
+  last_astronomer: { name: 'Last Astronomer', level: 60, isBoss: true, maxHp: 0, minDmg: 450, maxDmg: 620, xpReward: 5300, goldMin: 900, goldMax: 1200, speed: 2.8, radius: 0.85, height: 2.55, respawnSeconds: 52, dashColor: 0xc59aff, ranged: { style: 'dial_bolt', speed: 9.4, count: 3, spread: 0.32, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xc59aff } },
   // --- LV.70+ ALIEN EXPANSE MONSTERS (Plasma Monster, Space Reindeer, Clown Astronaut!) ---
   plasma_fiend: { name: 'Plasma Monster', level: 72, maxHp: 36000, minDmg: 460, maxDmg: 620, xpReward: 10400, goldMin: 260, goldMax: 380, speed: 3.3, radius: 0.46, height: 1.35, respawnSeconds: 9.5, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 9.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.8, dmgScale: 0.95, color: 0xff3df2 } },
   space_reindeer: { name: 'Space Reindeer', level: 76, maxHp: 44000, minDmg: 520, maxDmg: 690, xpReward: 17600, goldMin: 310, goldMax: 440, speed: 3.9, radius: 0.5, height: 1.5, respawnSeconds: 10.5, dashColor: 0x3ef7ff, ranged: { style: 'star_antler', speed: 10.2, count: 2, spread: 0.2, radius: 0.32, maxLife: 1.75, dmgScale: 0.95, color: 0x3ef7ff } },
@@ -99,8 +111,28 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   // --- HOLLOWVALE CURSED CULT GOBLIN (Lv.8 Whispering Woods Cult Questline) ---
   hollow_goblin: { name: 'Hollow Cult Goblin', level: 8, maxHp: 340, minDmg: 12, maxDmg: 20, xpReward: 56, goldMin: 20, goldMax: 36, speed: 2.9, radius: 0.36, height: 1.12, respawnSeconds: 5.0, dashColor: 0x9d4edd, ranged: { style: 'shadow_fang', speed: 8.6, count: 2, spread: 0.22, radius: 0.26, maxLife: 1.5, dmgScale: 0.9, color: 0x9d4edd } },
   // --- XENON CASTLE ARENA BOSS: XENON OCTOPUS OVERLORD (Lv.85 Flying Boss!) ---
-  xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 280000, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
+  xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 0, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
 };
+
+// Boss HP is derived, never authored: 7× the toughest regular monster of the boss's region
+// (BOSS_REGION_MOBS in bossPhases.ts). Bosses with `maxHp: 0` above must have a region row;
+// a boss without a row keeps whatever maxHp it authored.
+for (const kind of Object.keys(MOB_CONFIGS) as MobKind[]) {
+  const cfg = MOB_CONFIGS[kind];
+  const region = BOSS_REGION_MOBS[kind];
+  if (!cfg.isBoss || !region) continue;
+  let toughest = 0;
+  for (const regular of region) {
+    const r = MOB_CONFIGS[regular];
+    if (!r.isBoss && regular !== 'healing_pillar') toughest = Math.max(toughest, r.maxHp);
+  }
+  if (toughest > 0) cfg.maxHp = BOSS_HP_MULTIPLIER * toughest;
+}
+
+/** Base (Medium-size) max HP from the monster table, after boss HP derivation. */
+export function mobBaseMaxHp(kind: MobKind): number {
+  return MOB_CONFIGS[kind].maxHp;
+}
 
 function isHopKind(kind: MobKind): boolean {
   return kind === 'slime' || kind === 'snow_slime' || kind === 'mushroom' || kind === 'cloud_slime' || kind === 'crag_hopper';
@@ -181,7 +213,20 @@ function createMob(
   };
 }
 
+// Boss phases summon adds through createMob without importing this module.
+setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
+  const add = createMob(id, kind, x, z, map, bounds, 'Medium');
+  if (statsFrom) {
+    const s = MOB_CONFIGS[statsFrom];
+    Object.assign(add, { level: s.level, hp: s.maxHp, maxHp: s.maxHp, minDmg: s.minDmg, maxDmg: s.maxDmg });
+  }
+  if (name) add.name = name;
+  return add;
+});
+
 export function resetAllMobsOnPlayerDeath(mobs: MobState[]): void {
+  // Bosses first: resetting phases also despawns their summoned adds.
+  for (const mob of mobs) if (mob.isBoss) resetBossPhases(mob);
   for (const mob of mobs) {
     if (!mob.alive) continue;
     mob.hp = mob.maxHp;
@@ -460,6 +505,11 @@ export function damageMob(
   events: SimEvent[],
 ): boolean {
   if (!mob.alive) return false;
+  if (mob.isBoss) {
+    // Invulnerable during the phase roar; heavily reduced while a shell phase holds.
+    damage = bossIncomingDamage(mob, damage);
+    if (damage <= 0) return false;
+  }
 
   mob.hp = Math.max(0, mob.hp - damage);
   mob.hitFlashTimer = 0.16;
@@ -487,11 +537,14 @@ export function damageMob(
     mob.alive = false;
     // 50% slower respawn rate across the entire world (2× respawn time)!
     mob.respawnTimer = MOB_CONFIGS[mob.kind].respawnSeconds * 2 * (mob.isBoss ? 1 : monsterSizes[mob.size].wait/3);
-    if (!mob.ownerId) spawnLootForMob(mob, drops);
+    if (!mob.ownerId && !mob.summonerId) spawnLootForMob(mob, drops);
     if (mob.isBoss) {
+      onBossDefeated(mob);
       events.push({ type: 'sfx', sound: 'level_up' });
       events.push({ type: 'toast', text: mob.name + ' defeated! Collect the spoils.', tone: 'epic' });
     }
+  } else if (mob.isBoss) {
+    advanceBossPhase(mob, events);
   }
 
   events.push({
@@ -998,6 +1051,8 @@ export function stepMobs(
       mob.hitFlashTimer=Math.max(0,mob.hitFlashTimer-dt);
       continue;
     }
+    // Summoned boss adds never respawn on their own; the boss re-summons them.
+    if (mob.summonerId && !mob.alive) continue;
     const cfg = MOB_CONFIGS[mob.kind];
     if (!mob.alive) {
       mob.respawnTimer -= dt;
@@ -1023,6 +1078,7 @@ export function stepMobs(
         mob.evadeDir = Math.random() < 0.5 ? 1 : -1;
         mob.specialCount = 0;
         mob.hitFlashTimer = 0;
+        if (mob.isBoss) resetBossPhases(mob);
         if(mob.healingTimer!==undefined){
           mob.healingTimer=2.4;
           for(const pillar of mobs.filter(p=>p.ownerId===mob.id)){pillar.alive=true;pillar.hp=pillar.maxHp;}
@@ -1043,11 +1099,13 @@ export function stepMobs(
     mob.freezeTimer = Math.max(0, (mob.freezeTimer ?? 0) - dt);
     const freezeFactor = (mob.freezeTimer ?? 0) > 0 ? 0.25 : 1.0;
     const actDt = dt * freezeFactor;
-    mob.attackCooldown = Math.max(0, mob.attackCooldown - actDt);
-    mob.rangedCooldown = Math.max(0, mob.rangedCooldown - actDt);
-    mob.specialCooldown = Math.max(0, mob.specialCooldown - actDt);
-    mob.dashCooldown = Math.max(0, mob.dashCooldown - actDt);
-    mob.jumpCooldown = Math.max(0, mob.jumpCooldown - actDt);
+    // Boss phases speed up cooldowns (rate 1 for regular monsters and the opening phase).
+    const cdDt = mob.isBoss ? actDt * bossCooldownRate(mob) : actDt;
+    mob.attackCooldown = Math.max(0, mob.attackCooldown - cdDt);
+    mob.rangedCooldown = Math.max(0, mob.rangedCooldown - cdDt);
+    mob.specialCooldown = Math.max(0, mob.specialCooldown - cdDt);
+    mob.dashCooldown = Math.max(0, mob.dashCooldown - cdDt);
+    mob.jumpCooldown = Math.max(0, mob.jumpCooldown - cdDt);
     mob.stateTimer -= actDt;
 
     const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
@@ -1116,8 +1174,14 @@ export function stepMobs(
 
     const triggerRange = mob.isBoss ? 2.1 : 1.25;
     const hitRange = mob.isBoss ? 2.0 : 1.15;
+    // Phase roar / channelled mechanics keep the boss in place and pause its regular kit.
+    const bossBusy = mob.isBoss &&
+      stepBossPhase(mob, player, map, mobs, hazards, projectiles, dt, canAggro, events);
 
-    if (mob.state === 'hurt') {
+    if (bossBusy) {
+      mob.vx = 0;
+      mob.vz = 0;
+    } else if (mob.state === 'hurt') {
       const drag = Math.exp(-9 * dt);
       mob.vx *= drag;
       mob.vz *= drag;
@@ -1317,7 +1381,8 @@ export function stepMobs(
     }
 
     // Horizontal movement strictly clamped inside mob's zone (slowed to 25% while frozen by Mage Frost Blink!)
-    const nextX = mob.x + mob.vx * actDt;
+    const moveDt = mob.isBoss ? actDt * bossSpeedMul(mob) : actDt;
+    const nextX = mob.x + mob.vx * moveDt;
     if (
       nextX >= mob.roamBounds.minX &&
       nextX <= mob.roamBounds.maxX &&
@@ -1330,7 +1395,7 @@ export function stepMobs(
       if (mob.state === 'move') mob.stateTimer = 0;
     }
 
-    const nextZ = mob.z + mob.vz * actDt;
+    const nextZ = mob.z + mob.vz * moveDt;
     if (
       nextZ >= mob.roamBounds.minZ &&
       nextZ <= mob.roamBounds.maxZ &&
