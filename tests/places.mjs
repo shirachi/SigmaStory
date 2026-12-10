@@ -198,6 +198,21 @@ try {
     assert(source.lastIndexOf('// pizza gear reward: pizza_slice_charm') > source.lastIndexOf('{ giver:') - 200, 'charm goes on the last quest');
     console.log(`Verified the Pizza Outpost: ${props.length} props, ${folk.length} pizza folk, town protection, stable spawns and ${ids.length} quests.`);
   }
+
+  // ------------------------------------------------------------------ Dusk Orrery golden bell
+  {
+    const bell = w.map.props.find(p => p.kind === 'golden_bell');
+    assert(bell && Math.hypot(bell.x - 877, bell.z - 85) < 4 && map.getZoneInfoAt(bell.x, bell.z).id === 'dusk-orrery');
+    const tile = (x, z) => w.map.tiles[Math.floor(z) * w.map.width + Math.floor(x)];
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) assert(tile(bell.x + dx * bell.halfWidth, bell.z + dz * bell.halfDepth).walkable, 'bell frame over the void');
+    const wizard = w.map.npcs.find(n => n.id === 'npc_orrery_bell_wizard');
+    assert(wizard && wizard.role === 'wizard' && wizard.lines.length >= 3 && wizard.dialogueZone === 'dusk-orrery');
+    assert(Math.hypot(wizard.x - bell.x, wizard.z - bell.z) < 6 && !map.isPositionBlocked(w.map, wizard.x, wizard.z, wizard.baseY, 0.32));
+    assert(!/sigma|jesus/i.test(wizard.greeting + wizard.lines.join(' ')), 'keep the hint subtle');
+    const stone = w.map.fastTravelPoints.find(p => p.id === 'dusk-orrery');
+    assert(walkableRoute(stone, wizard), 'bell wizard unreachable');
+    console.log('Verified the Dusk Orrery bell and its keeper.');
+  }
 } finally {
   await vite.close();
 }
