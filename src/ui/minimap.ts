@@ -1,4 +1,5 @@
 import { getPropWorldHalfExtents } from '../sim/map';
+import { getNpcQuestMarker } from '../sim/player';
 import { GameMap, MobState, PlayerState, SurfaceType, WorldDrop } from '../sim/types';
 
 const INV_SQRT2 = Math.SQRT1_2;
@@ -51,6 +52,11 @@ export class MinimapController {
   private readonly cacheScale = 2;
   private readonly size = 264;
   private expanded = false;
+  // Quest markers are refreshed a few times a second, never per frame.
+  private readonly npcMarkers = new Map<string, 'ready' | 'available'>();
+  private markerStamp = -1;
+  private markerLevel = -1;
+  private markerMap: GameMap | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap) {
     this.canvas = canvas;
@@ -260,16 +266,39 @@ export class MinimapController {
       ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
     }
 
-    // Nearby Town NPCs (golden diamond markers with dark outline)
+    // Nearby Town NPCs (2x golden markers with dark outline) + quest "!" / "?" above them
+    if (this.markerMap !== this.map || this.markerLevel !== player.level || time - this.markerStamp > 0.25 || time < this.markerStamp) {
+      this.markerMap = this.map;
+      this.markerLevel = player.level;
+      this.markerStamp = time;
+      this.npcMarkers.clear();
+      for (const npc of this.map.npcs) {
+        const m = getNpcQuestMarker(player, npc.id);
+        if (m === 'ready' || m === 'available') this.npcMarkers.set(npc.id, m);
+      }
+    }
+    ctx.font = 'bold 16px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
     for (const npc of this.map.npcs) {
       const [sx, sy] = toLocal(npc.x, npc.z);
-      if (sx < -6 || sx > this.size + 6 || sy < -6 || sy > this.size + 6) continue;
+      if (sx < -14 || sx > this.size + 14 || sy < -26 || sy > this.size + 14) continue;
       const rx = Math.round(sx);
       const ry = Math.round(sy);
       ctx.fillStyle = '#0b0e16';
-      ctx.fillRect(rx - 3, ry - 3, 6, 6);
+      ctx.fillRect(rx - 6, ry - 6, 12, 12);
       ctx.fillStyle = '#ffd43b';
-      ctx.fillRect(rx - 2, ry - 2, 4, 4);
+      ctx.fillRect(rx - 4, ry - 4, 8, 8);
+      const marker = this.npcMarkers.get(npc.id);
+      if (marker) {
+        const glyph = marker === 'ready' ? '?' : '!';
+        ctx.strokeStyle = '#10141c';
+        ctx.strokeText(glyph, rx, ry - 9);
+        ctx.fillStyle = marker === 'ready' ? '#ffd43b' : '#fff06a';
+        ctx.fillText(glyph, rx, ry - 9);
+      }
     }
 
     // Nearby alive mobs (crimson dots) & Area Bosses (pulsing beacons) with fast range skip
