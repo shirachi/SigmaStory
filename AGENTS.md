@@ -38,7 +38,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/sim/map.ts` | Main world builder (authored in the legacy `854`-wide space, then shifted by `padWest()`), terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
 | `src/sim/trainingGrounds.ts` | Post-pass after `padWest`: clears the Training Meadow deck and dirt road of wild props and furnishes the deck (armor stands, weapon racks, dummies) with stable `training-*` ids |
 | `src/sim/zoneProgression.ts` | `ZONE_PROGRESSION`: the one ordered route of areas (world-space centres, level ranges) shared by the map's recommended area and the Path of Sigma |
-| `src/sim/exploration.ts` | World-map fog of war: `trackExploration` (explored zones, reached area centres, recommended-area toast) and one-time `seedFog` for new and pre-fog saves |
+| `src/sim/exploration.ts` | World-map fog of war: `trackExploration` (stamps the 21-tile reveal circle, reached area centres, recommended-area toast) and one-time `seedFog` (spawn circle for new heroes; waystone, area and position circles for older saves) |
 | `src/data/mainQuests.ts`, `src/sim/mainLine.ts`, `src/sim/mainQuestNpcs.ts` | The Path of Sigma main quest line (96 quests, 2× `payFor` XP), its auto-accept/bracket-start logic and visit objectives, and its NPCs (the Quiet Traveller and rival-creed leaders) |
 | `src/sim/frontierMap.ts` | Upper Sky Archipelago outer wings: **Brineglass Reach (Lv.40–50)** & **Dusk Orrery (Lv.50–60)** + ornate observatory bridges |
 | `src/sim/silkRoad.ts` | Southern Silk Road 5-district corridor (**Reed Lantern Ferry → Nine Bells Monastery**), organic biome feathering (`blendBorders`), road furnishings |
@@ -46,7 +46,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/sim/world.ts` | Fixed-timestep (`60 Hz`) simulation loop, doors/signs/chests/healing shrines/bounce shrooms/campfires, alien border guard lasers, projectiles, hazards, drops, save/load |
 | `src/sim/player.ts` | Movement, swimming (water & lava DoT + post-lava burn), debuff ticking (`burn`/`chill`/`poison`/`shock`), Level 1–100 progression, Arch Sigma skills, Double Jump (Lv.10+), death/respawn |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
-| `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`) |
+| `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`, `revealed` base64 bitset of uncovered 4×4-tile map cells with `stampReveal`/`isRevealed`) |
 | `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st, 2nd & 3rd Tier Arch Sigma skill tables (`CLASS_SKILLS_TIER3`: tier-3 damage is derived as 2× the tier-2 skill in the same slot) |
 | `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
 | `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |

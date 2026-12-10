@@ -1,4 +1,4 @@
-import { HUNTS, huntPay, SEALS, canTravel, FRONTIER_LEVELS } from '../sim/fieldJournal';
+import { HUNTS, huntPay, SEALS, canTravel, FRONTIER_LEVELS, isRevealed, revealGrid, REVEAL_CELL, REVEAL_COLS, REVEAL_ROWS } from '../sim/fieldJournal';
 import { WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
 import { FRANKFURT, HOT_DOG_THRONE } from '../sim/hotDogKingdom';
 
@@ -23,7 +23,6 @@ const tabs = ['Atlas', 'Hunts', 'Bestiary', 'Seals'] as const;
 type Tab = typeof tabs[number];
 
 const INV_SQRT2 = Math.SQRT1_2;
-const FOG_STEP = 3;
 
 interface MapAreaLabel {
   id: string;
@@ -79,10 +78,11 @@ export class FieldGuide {
   private dragOriginPanY = 0;
   private canvasEl: HTMLCanvasElement | null = null;
   private fullscreen = false;
-  /** Fog-of-war mask: one pixel per FOG_STEP x FOG_STEP tiles, rebuilt only when the explored set changes. */
+  /** Fog-of-war mask: one pixel per reveal cell, rebuilt only when the revealed bitset (or character) changes. */
   private fogMask: HTMLCanvasElement | null = null;
-  private fogKey = '';
-  private fogZones = new Set<string>();
+  private fogImage: ImageData | null = null;
+  private fogJournal: object | null = null;
+  private fogCount = -1;
   private readonly landBounds: {centerX:number; centerZ:number; spanX:number; spanY:number};
 
   constructor(
@@ -181,32 +181,34 @@ export class FieldGuide {
     return { x: worldCx + dx, z: worldCz + dz };
   }
 
-  /** Refreshes the cached fog mask when (and only when) the explored zone list has changed. */
+  /** Refreshes the cached fog mask when (and only when) the revealed cell count or the character has changed. */
   private syncFog(p: Readonly<PlayerState>): void {
-    const key = p.journal.exploredZones.join('|');
-    if (key === this.fogKey && this.fogMask) return;
-    this.fogKey = key;
-    this.fogZones = new Set(p.journal.exploredZones);
-    const w = Math.ceil(this.map.width / FOG_STEP);
-    const h = Math.ceil(this.map.depth / FOG_STEP);
+    const grid = revealGrid(p.journal);
+    if (this.fogMask && this.fogJournal === p.journal && this.fogCount === grid.count) return;
+    const w = REVEAL_COLS;
+    const h = REVEAL_ROWS;
     const mask = this.fogMask ?? document.createElement('canvas');
-    mask.width = w;
-    mask.height = h;
+    if (mask.width !== w) mask.width = w;
+    if (mask.height !== h) mask.height = h;
     const mctx = mask.getContext('2d');
     if (!mctx) return;
-    const img = mctx.createImageData(w, h);
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
-        const zone = getZoneInfoAt((i + 0.5) * FOG_STEP, (j + 0.5) * FOG_STEP).id;
-        const o = (j * w + i) * 4;
+    let img = this.fogImage;
+    if (!img) {
+      img = mctx.createImageData(w, h);
+      for (let o = 0; o < img.data.length; o += 4) {
         img.data[o] = 4;
         img.data[o + 1] = 6;
         img.data[o + 2] = 10;
-        img.data[o + 3] = this.fogZones.has(zone) ? 0 : 246;
       }
+      this.fogImage = img;
     }
+    const bits = grid.bits;
+    const data = img.data;
+    for (let i = 0, n = w * h; i < n; i++) data[i * 4 + 3] = bits[i >> 3] & (1 << (i & 7)) ? 0 : 246;
     mctx.putImageData(img, 0, 0);
     this.fogMask = mask;
+    this.fogJournal = p.journal;
+    this.fogCount = grid.count;
   }
 
   private centerOnPlayer(): void {
@@ -359,7 +361,7 @@ export class FieldGuide {
     ctx.drawImage(this.terrain, -worldCx * cacheScale, -worldCz * cacheScale);
     ctx.restore();
 
-    // Fog of war: unexplored zones stay black (admins see everything). The mask is cached.
+    // Fog of war: only cells the hero has brushed past are uncovered (admins see everything). The mask is cached.
     const fogged = !this.actions.isAdmin();
     if (fogged) {
       this.syncFog(p);
@@ -367,14 +369,14 @@ export class FieldGuide {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(Math.PI / 4);
-        ctx.scale(scale * FOG_STEP, scale * FOG_STEP);
+        ctx.scale(scale * REVEAL_CELL, scale * REVEAL_CELL);
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(this.fogMask, -worldCx / FOG_STEP, -worldCz / FOG_STEP);
+        ctx.drawImage(this.fogMask, -worldCx / REVEAL_CELL, -worldCz / REVEAL_CELL);
         ctx.restore();
         ctx.imageSmoothingEnabled = this.zoom < 1.6;
       }
     }
-    const seen = (wx: number, wz: number) => !fogged || this.fogZones.has(getZoneInfoAt(wx, wz).id);
+    const seen = (wx: number, wz: number) => !fogged || isRevealed(p.journal, wx, wz);
 
     // Draw Town NPC dots
     for (const npc of this.map.npcs) {

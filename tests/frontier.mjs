@@ -497,6 +497,7 @@ try {
     assert.equal(fresh.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine).length,1);
     // The auto-started main quest must not make fog seeding treat a new hero as an old save.
     assert.deepEqual(fresh.player.journal.exploredZones,['training-meadow'],JSON.stringify(fresh.player.journal.exploredZones));
+    assert.deepEqual(fresh.player.journal.reachedAreas,[],JSON.stringify(fresh.player.journal.reachedAreas));
     // Toasts carry the label for the next chapter.
     const toastEvents=[];
     assert(player.completeQuest(fresh.player,MAIN_QUESTS[0].id,toastEvents));
@@ -857,10 +858,10 @@ try {
     for (let y = top; y < 26; y++) for (const x of [27, 28, 60, 61]) assert.equal(heroPixels[(y * FW + x) * 4 + 3], 0, `${item.id} spills past the portrait crop at ${x},${y}`);
   }
   console.log('Verified every weapon and helmet on the hero stays inside the sprite frame in all poses and facings, and headgear inside the portrait crop.');
-  // Fog of war: progression centres are walkable, tracking marks zones and areas, legacy saves seed once.
+  // Fog of war: progression centres are walkable, the reveal brush uncovers a circle along the path, legacy saves seed once.
   {
     const { ZONE_PROGRESSION, recommendedZone } = await vite.ssrLoadModule('/src/sim/zoneProgression.ts');
-    const { restoreJournal } = await vite.ssrLoadModule('/src/sim/fieldJournal.ts');
+    const { restoreJournal, revealGrid, isRevealed, stampReveal, REVEAL_RADIUS, REVEAL_CELL, REVEAL_COLS, REVEAL_ROWS, REVEAL_BYTES } = await vite.ssrLoadModule('/src/sim/fieldJournal.ts');
     const { seedFog, trackExploration } = await vite.ssrLoadModule('/src/sim/exploration.ts');
     for (const a of ZONE_PROGRESSION) {
       const t = map.getTileAt(w.map, Math.floor(a.x), Math.floor(a.z));
@@ -874,15 +875,78 @@ try {
       }
       assert(t.walkable && open, `${a.id} centre is not on walkable ground`);
     }
+    // The brush is a circle with 1/5 of the Training Meadow's area, and the grid covers the whole map.
+    let meadowTiles = 0;
+    for (const tile of w.map.tiles) if (map.getZoneInfoAt(tile.tx + .5, tile.tz + .5).id === 'training-meadow') meadowTiles++;
+    assert(Math.abs(Math.PI * REVEAL_RADIUS ** 2 - meadowTiles / 5) < meadowTiles * .02, `brush ${REVEAL_RADIUS} vs meadow ${meadowTiles}`);
+    assert(REVEAL_COLS * REVEAL_CELL >= w.map.width && REVEAL_ROWS * REVEAL_CELL >= w.map.depth, 'reveal grid does not cover the map');
+    const eachCell = fn => { for (let r = 0; r < REVEAL_ROWS; r++) for (let c = 0; c < REVEAL_COLS; c++) fn((c + .5) * REVEAL_CELL, (r + .5) * REVEAL_CELL, c, r); };
+    const revealedCells = j => { let n = 0; eachCell((x, z) => { if (isRevealed(j, x, z)) n++; }); return n; };
+    const farthestRevealed = (j, px, pz) => { let d = 0; eachCell((x, z) => { if (isRevealed(j, x, z)) d = Math.max(d, Math.hypot(x - px, z - pz)); }); return d; };
+    // A fresh hero has only the circle around the spawn uncovered, and no zone is revealed wholesale.
     w.resetForClass('Warrior');
     const fresh = w.player.journal;
-    assert(fresh.fogSeeded && fresh.exploredZones.length <= 1 && fresh.reachedAreas.length === 0, JSON.stringify(fresh));
+    const spawn = w.map.spawn;
+    assert(fresh.fogSeeded && fresh.reachedAreas.length === 0, JSON.stringify(fresh.reachedAreas));
+    assert(fresh.revealed.length > 0 && revealGrid(fresh).count === revealedCells(fresh));
+    assert(isRevealed(fresh, spawn.x, spawn.z) && isRevealed(fresh, spawn.x + 18, spawn.z) && !isRevealed(fresh, spawn.x + 30, spawn.z));
+    assert(farthestRevealed(fresh, spawn.x, spawn.z) <= REVEAL_RADIUS, 'fresh reveal reaches past the brush');
+    const circleCells = Math.PI * REVEAL_RADIUS ** 2 / REVEAL_CELL ** 2;
+    assert(Math.abs(revealGrid(fresh).count - circleCells) < circleCells * .2, `fresh reveal ${revealGrid(fresh).count} cells`);
+    const havenbrook = w.map.fastTravelPoints.find(p => p.id === 'havenbrook-town');
+    assert(!isRevealed(fresh, havenbrook.x, havenbrook.z), 'a new hero already sees Havenbrook');
     assert.equal(recommendedZone(fresh.reachedAreas).id, ZONE_PROGRESSION[0].id);
+    // Walking 60 tiles east brushes open a corridor about 2 * REVEAL_RADIUS wide and nothing far off the path.
+    {
+      const walker = new GameWorld(); walker.resetForClass('Archer');
+      const j = walker.player.journal;
+      const z0 = walker.player.z, x0 = walker.player.x;
+      for (let step = 0; step <= 60; step += 2) { Object.assign(walker.player, { x: x0 + step, z: z0 }); trackExploration(walker.player, []); }
+      for (const x of [x0 + 10, x0 + 30, x0 + 50]) {
+        let north = 0, south = 0;
+        while (isRevealed(j, x, z0 - north - 1)) north++;
+        while (isRevealed(j, x, z0 + south + 1)) south++;
+        const width = north + south + 1;
+        assert(Math.abs(width - 2 * REVEAL_RADIUS) <= REVEAL_CELL + 1, `corridor at x=${x} is ${width} tiles wide`);
+      }
+      assert(isRevealed(j, x0 + 60 + 18, z0) && !isRevealed(j, x0 + 60 + 30, z0) && !isRevealed(j, x0 - 30, z0));
+      eachCell((x, z, c, r) => {
+        if (!isRevealed(j, x, z)) return;
+        const along = Math.max(x0, Math.min(x0 + 60, x));
+        assert(Math.hypot(x - along, z - z0) <= REVEAL_RADIUS, `cell ${c},${r} revealed off the path`);
+      });
+      // The bitset survives the real save path (exportSavePayload -> JSON -> applySavePayload) without a manual flush.
+      const before = revealGrid(j).count;
+      const loaded = new GameWorld(); loaded.applySavePayload(JSON.parse(JSON.stringify(walker.exportSavePayload())));
+      const lj2 = loaded.player.journal;
+      assert.equal(revealGrid(lj2).count, before);
+      assert(Buffer.from(lj2.revealed, 'base64').equals(Buffer.from(revealGrid(j).bits)));
+      assert(isRevealed(lj2, x0 + 60, z0) && !isRevealed(lj2, havenbrook.x, havenbrook.z));
+      assert.equal(lj2.revealed.length, Math.ceil(REVEAL_BYTES / 3) * 4);
+      assert(lj2.revealed.length < 8000, `saved bitset is ${lj2.revealed.length} chars`);
+    }
+    // Stamping is cheap: it only visits the circle's bounding cells, and clamps at the map edges.
+    {
+      const scratch = restoreJournal();
+      const span = Math.ceil(2 * REVEAL_RADIUS / REVEAL_CELL) + 1;
+      for (const [x, z] of [[spawn.x, spawn.z], [2.1, 2.1], [w.map.width - 1, w.map.depth - 1], [500.3, 280.7]]) {
+        const touched = stampReveal(scratch, x, z);
+        assert(touched > 0 && touched <= span * span, `stamp touched ${touched} cells`);
+      }
+      assert.equal(stampReveal(scratch, NaN, 0), 0);
+      // A stamp at the east edge must not wrap into the next row's west edge.
+      const edge = restoreJournal();
+      stampReveal(edge, w.map.width - 1, 200);
+      assert(!isRevealed(edge, 2, 200) && !isRevealed(edge, 2, 204) && revealGrid(edge).count === revealedCells(edge));
+    }
+    // Bad or missing bitsets restore as empty.
+    for (const bad of [undefined, '', 'abc', 42, null, 'A'.repeat(10), '!'.repeat(fresh.revealed.length)]) assert.equal(restoreJournal({ revealed: bad }).revealed, '');
+    assert.equal(restoreJournal({ revealed: fresh.revealed }).revealed, fresh.revealed);
     const events = [];
     const first = ZONE_PROGRESSION[1];
     Object.assign(w.player, { x: first.x, z: first.z });
     trackExploration(w.player, events);
-    assert(fresh.exploredZones.includes(map.getZoneInfoAt(first.x, first.z).id));
+    assert(isRevealed(fresh, first.x, first.z));
     assert(!fresh.reachedAreas.includes(first.id) || first.id !== ZONE_PROGRESSION[0].id);
     const target = recommendedZone(fresh.reachedAreas);
     Object.assign(w.player, { x: target.x, z: target.z });
@@ -891,33 +955,64 @@ try {
     assert.notEqual(recommendedZone(fresh.reachedAreas)?.id, target.id);
     assert(events.some(e => e.type === 'toast' && e.text.startsWith('Next recommended area')));
     assert(!fresh.exploredZones.some(z => z.startsWith('interior-')));
-    // Legacy save: level 40 with extra waystones is seeded once, not blacked out.
+    // Zone-fog save (from before the brush): circles at every attuned waystone, reached area and the current spot.
+    {
+      const zoneSave = w.exportSavePayload();
+      zoneSave.level = 12;
+      zoneSave.journal = { ...zoneSave.journal, exploredZones: ['training-meadow', 'east-wilds'], reachedAreas: ['training-meadow'], fogSeeded: true, waystones: ['training-meadow', 'havenbrook-town', 'reed-ferry'] };
+      delete zoneSave.journal.revealed;
+      w.applySavePayload(JSON.parse(JSON.stringify(zoneSave)));
+      const zj = w.player.journal;
+      for (const id of zj.waystones) {
+        const pt = w.map.fastTravelPoints.find(p => p.id === id);
+        assert(pt && isRevealed(zj, pt.x, pt.z), `waystone ${id} not revealed after migration`);
+      }
+      const meadow = ZONE_PROGRESSION.find(a => a.id === 'training-meadow');
+      if (meadow) assert(isRevealed(zj, meadow.x, meadow.z));
+      assert(isRevealed(zj, w.player.x, w.player.z));
+      assert.deepEqual(zj.reachedAreas, ['training-meadow'], 'a zone-fog save keeps its reached areas');
+      // An explored zone is no longer uncovered as a whole.
+      let hidden = false;
+      for (const tile of w.map.tiles) if (map.getZoneInfoAt(tile.tx + .5, tile.tz + .5).id === 'east-wilds' && !isRevealed(zj, tile.tx + .5, tile.tz + .5)) { hidden = true; break; }
+      assert(hidden, 'an explored zone was revealed wholesale');
+    }
+    // Pre-fog save: level 40 with extra waystones is seeded once, not blacked out.
     const legacy = w.exportSavePayload();
     legacy.level = 40;
     legacy.journal = { ...legacy.journal, exploredZones: [], reachedAreas: [], fogSeeded: false, waystones: ['training-meadow', 'havenbrook-town', 'reed-ferry'] };
+    delete legacy.journal.revealed;
     w.applySavePayload(legacy);
     const lj = w.player.journal;
-    assert(lj.fogSeeded && lj.exploredZones.length > 3);
+    assert(lj.fogSeeded && lj.revealed.length > 0);
     assert(lj.reachedAreas.length > 0 && ZONE_PROGRESSION.every(a => lj.reachedAreas.includes(a.id) === (a.maxLevel < 40)));
-    const snapshot = JSON.stringify([lj.exploredZones, lj.reachedAreas]);
+    for (const id of lj.waystones) { const pt = w.map.fastTravelPoints.find(p => p.id === id); assert(isRevealed(lj, pt.x, pt.z), id); }
+    for (const a of ZONE_PROGRESSION) if (lj.reachedAreas.includes(a.id)) assert(isRevealed(lj, a.x, a.z), a.id);
+    const snapshot = JSON.stringify([lj.exploredZones, lj.reachedAreas, lj.revealed]);
     seedFog(w.player, w.map);
-    assert.equal(JSON.stringify([lj.exploredZones, lj.reachedAreas]), snapshot);
+    assert.equal(JSON.stringify([lj.exploredZones, lj.reachedAreas, lj.revealed]), snapshot);
     const rt = restoreJournal(JSON.parse(JSON.stringify(lj)));
-    assert.deepEqual([rt.exploredZones, rt.reachedAreas, rt.fogSeeded], [lj.exploredZones, lj.reachedAreas, true]);
-    // A brand-new unseeded save (level 1, no quests) starts with only its current zone.
+    assert.deepEqual([rt.exploredZones, rt.reachedAreas, rt.fogSeeded, rt.revealed], [lj.exploredZones, lj.reachedAreas, true, lj.revealed]);
+    // A brand-new unseeded save (level 1, no quests, no zone fog) starts with only the circle where it stands.
     const newbie = w.exportSavePayload();
     newbie.level = 1; newbie.quests = [{ questId: 'q_first_steps', status: 'active', count: 1 }];
+    Object.assign(newbie, { x: spawn.x, y: spawn.y, z: spawn.z });
     newbie.journal = { ...newbie.journal, exploredZones: [], reachedAreas: [], fogSeeded: false, waystones: ['training-meadow', 'havenbrook-town'] };
+    delete newbie.journal.revealed;
     w.applySavePayload(newbie);
-    assert(w.player.journal.reachedAreas.length === 0 && w.player.journal.exploredZones.length <= 1);
+    const nj = w.player.journal;
+    assert(nj.reachedAreas.length === 0 && nj.exploredZones.length <= 1);
+    assert(isRevealed(nj, spawn.x, spawn.z) && !isRevealed(nj, havenbrook.x, havenbrook.z));
+    assert(farthestRevealed(nj, w.player.x, w.player.z) <= REVEAL_RADIUS);
     // Exploration survives the real save path (exportSavePayload -> JSON -> applySavePayload).
     {
       const a=new GameWorld(); a.resetForClass('Archer');
       a.player.journal.exploredZones.push('east-wilds'); a.player.journal.reachedAreas.push('training-meadow');
+      stampReveal(a.player.journal, havenbrook.x, havenbrook.z);
       const b=new GameWorld(); b.applySavePayload(JSON.parse(JSON.stringify(a.exportSavePayload())));
       assert(b.player.journal.exploredZones.includes('east-wilds')&&b.player.journal.reachedAreas.includes('training-meadow')&&b.player.journal.fogSeeded);
+      assert(isRevealed(b.player.journal, havenbrook.x, havenbrook.z) && revealGrid(b.player.journal).count === revealGrid(a.player.journal).count);
     }
-    console.log('Verified fog of war: centres walkable, exploration and reach tracking, legacy seeding and journal round-trip.');
+    console.log('Verified fog of war: centres walkable, reveal brush corridor, cheap stamping, legacy seeding and bitset save round-trip.');
   }
   console.log(`Verified ${FRONTIER_ITEMS.length} obtainable items, ${FRONTIER_QUESTS.length} quests for all classes, six gear sets, twelve skill clips, both boss routes and attack phases, hunt payout, seals and save migration.`);
   // 3rd job: every class plays all five phases of each slot's clip at tier 3 too (no cursor, so null-aim fallbacks run).
