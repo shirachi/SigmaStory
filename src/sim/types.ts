@@ -610,9 +610,11 @@ export interface PlayerState {
   xp: number;
   xpToNext: number;
   ap: number;
-  sp: number;
   stats: StatAllocation;
-  skillLevels: [number, number, number, number];
+  /** Skill ranks per job tier (index 0 = 1st job … 3 = reserved 4th); rank 0 = not learned yet (locked). */
+  skillRanks: import('./progression').TierRanks;
+  /** Unspent SP per job tier, same indexing as skillRanks. */
+  tierSp: import('./progression').TierSp;
   jobTier: 1 | 2 | 3;
   dead: boolean;
   deathCause: string;
@@ -801,7 +803,7 @@ export type SimEvent =
   | { type: 'tidal_wave'; x: number; y: number; z: number; angle: number; reach: number }
   | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
-  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic' };
+  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; /** Skill icon id shown before the text. */ icon?: string };
 
 export interface WorldSnapshot {
   time: import('./worldClock').WorldTime;

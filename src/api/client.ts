@@ -1,4 +1,5 @@
 import { CharacterAppearance, EquippedGear, InventoryEntry, PlayerClass, QuestProgress, StatAllocation } from '../sim/types';
+import type { TierRanks, TierSp } from '../sim/progression';
 
 export interface AuthUser {
   id: number;
@@ -15,9 +16,14 @@ export interface PlayerSavePayload {
   xpToNext: number;
   gold: number;
   ap: number;
-  sp: number;
+  /** Total unspent SP over every job tier (kept for older readers; tierSp is authoritative). */
+  sp?: number;
   stats: StatAllocation;
-  skillLevels: [number, number, number, number];
+  /** Per job tier skill ranks and unspent SP (see sim/progression.ts). */
+  skillRanks?: TierRanks;
+  tierSp?: TierSp;
+  /** Legacy saves: one flat rank list shared by every tier, migrated on load by normalizeSkillTree. */
+  skillLevels?: unknown;
   weaponStars: number;
   bossKills: number;
   totalKills: number;
@@ -141,7 +147,8 @@ export async function adminUpdatePlayer(
     level?: number;
     gold?: number;
     ap?: number;
-    sp?: number;
+    /** Unspent SP per job tier (1st, 2nd, 3rd, reserved 4th). */
+    tierSp?: TierSp;
     inventory?: InventoryEntry[];
     equipped?: EquippedGear;
   },

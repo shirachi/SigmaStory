@@ -5,6 +5,7 @@ import {
   SKIN_SWATCHES,
 } from '../assets/classSprites';
 import { itemIconHtml, itemIconUrl } from '../assets/itemIcons';
+import { skillIconHtml } from '../assets/skillIcons';
 import {
   ADMIN_ITEM_TABS,
   ADMIN_SLOT_FILTERS,
@@ -24,7 +25,6 @@ import {
   ITEM_BY_ID,
   ITEMS,
   SECOND_JOB_LEVEL,
-  SKILL_UNLOCK_LEVELS,
   THIRD_JOB_LEVEL,
 } from '../data/items';
 import { equippedSets, itemGearSet } from '../data/frontierGear';
@@ -54,6 +54,8 @@ import {
   isItemEquipped,
   isSkillUnlocked,
   recalcPlayerDerivedStats,
+  skillRank,
+  spendableSp,
   respawnSecondsRemaining,
   starterEquipment,
 } from '../sim/player';
@@ -79,7 +81,9 @@ import {
 } from '../sim/types';
 import { CameraMode } from '../render/camera';
 import { houseResidents, outsideDoor } from '../sim/interiors';
-import { levelBudget, reallocateForLevel } from '../sim/progression';
+import {
+  levelBudget, MAX_SKILL_LEVEL, MAX_TIER_SP, normalizeSkillTree, reallocateForLevel, skillRankReqLevel, TierSp,
+} from '../sim/progression';
 import { weatherDialogue } from '../sim/regionalDialogue';
 import { clockLabel, type WorldTime } from '../sim/worldClock';
 import { MinimapController } from './minimap';
@@ -139,7 +143,7 @@ export interface HudCallbacks {
       level?: number;
       gold?: number;
       ap?: number;
-      sp?: number;
+      tierSp?: TierSp;
       inventory?: InventoryEntry[];
     },
   ) => Promise<AdminPlayerRecord>;
@@ -152,7 +156,7 @@ export interface HudCallbacks {
   onBuyItem: (itemId: string) => void;
   onSellItem: (itemId: string) => void;
   onAllocateStat: (stat: keyof StatAllocation, count?: number) => void;
-  onUpgradeSkill: (slot: 0 | 1 | 2 | 3, count?: number) => void;
+  onUpgradeSkill: (tier: 1 | 2 | 3, slot: 0 | 1 | 2 | 3, count?: number) => void;
   onSetJobTier: (tier: 1 | 2 | 3) => void;
   onRespawn: () => boolean;
   onAcceptQuest: (questId: string) => void;
@@ -225,7 +229,8 @@ export class HudController {
   private adminDraftLevel = 1;
   private adminDraftGold = 60;
   private adminDraftAp = 3;
-  private adminDraftSp = 1;
+  /** Unspent SP per job tier (1st, 2nd, 3rd, reserved 4th) for the selected player. */
+  private adminDraftTierSp: TierSp = [0, 0, 0, 0];
   private adminDraftClass: PlayerClass = 'Warrior';
   private adminPickTab: AdminItemTab = 'all';
   private adminPickSlot: AdminSlotFilter = 'any';
@@ -1662,7 +1667,7 @@ export class HudController {
     this.adminDraftLevel = s?.level ?? 1;
     this.adminDraftGold = s?.gold ?? 60;
     this.adminDraftAp = s?.ap ?? 3;
-    this.adminDraftSp = s?.sp ?? 1;
+    this.adminDraftTierSp = s ? normalizeSkillTree(s).tierSp : [0, 0, 0, 0];
     this.adminDraftInv = s ? s.inventory.map((e) => ({ ...e })) : [];
   }
 
@@ -1805,10 +1810,10 @@ export class HudController {
               <input class="pixel-input" type="number" min="0" value="${this.adminDraftGold}" data-admin-field="gold" />
             </label>
             <label class="admin-field">
-              <span>AP / SP</span>
+              <span>AP / SP 1st · 2nd · 3rd job</span>
               <div style="display:flex;gap:4px;">
-                <input class="pixel-input" type="number" min="0" value="${this.adminDraftAp}" data-admin-field="ap" style="width:50%;" title="AP" />
-                <input class="pixel-input" type="number" min="0" value="${this.adminDraftSp}" data-admin-field="sp" style="width:50%;" title="SP" />
+                <input class="pixel-input" type="number" min="0" value="${this.adminDraftAp}" data-admin-field="ap" style="width:25%;" title="AP" />
+                ${[0, 1, 2].map((t) => `<input class="pixel-input" type="number" min="0" value="${this.adminDraftTierSp[t]}" data-admin-field="sp" data-sp-tier="${t}" style="width:25%;" title="${['1st', '2nd', '3rd'][t]} Job SP" />`).join('')}
               </div>
             </label>
           </div>
@@ -1898,12 +1903,13 @@ export class HudController {
       const lvEl = this.adminBody.querySelector('[data-admin-field="level"]') as HTMLInputElement | null;
       const gEl = this.adminBody.querySelector('[data-admin-field="gold"]') as HTMLInputElement | null;
       const apEl = this.adminBody.querySelector('[data-admin-field="ap"]') as HTMLInputElement | null;
-      const spEl = this.adminBody.querySelector('[data-admin-field="sp"]') as HTMLInputElement | null;
       if (clsEl) this.adminDraftClass = clsEl.value as PlayerClass;
       if (lvEl) this.adminDraftLevel = Math.max(1, Math.min(100, Math.floor(Number(lvEl.value) || 1)));
       if (gEl) this.adminDraftGold = Math.max(0, Number(gEl.value) || 0);
       if (apEl && !apEl.disabled) this.adminDraftAp = Math.max(0, Number(apEl.value) || 0);
-      if (spEl && !spEl.disabled) this.adminDraftSp = Math.max(0, Number(spEl.value) || 0);
+      for (const spEl of this.adminBody.querySelectorAll<HTMLInputElement>('[data-admin-field="sp"]')) {
+        if (!spEl.disabled) this.adminDraftTierSp[Number(spEl.dataset.spTier)] = Math.max(0, Math.floor(Number(spEl.value) || 0));
+      }
     };
 
     const refreshPointFields = () => {
@@ -1915,7 +1921,8 @@ export class HudController {
       for (const input of this.adminBody.querySelectorAll<HTMLInputElement>('[data-admin-field="ap"], [data-admin-field="sp"]')) {
         input.disabled = changed;
         const ap = input.dataset.adminField === 'ap';
-        input.value = String(changed ? (ap ? points.ap : points.sp) : (ap ? this.adminDraftAp : this.adminDraftSp));
+        const tier = Number(input.dataset.spTier);
+        input.value = String(changed ? (ap ? points.ap : points.tierSp[tier]) : (ap ? this.adminDraftAp : this.adminDraftTierSp[tier]));
       }
       this.adminBody.querySelector('[data-role="admin-level-hint"]')?.classList.toggle('hidden', !changed);
     };
@@ -2005,7 +2012,7 @@ export class HudController {
           className: this.adminDraftClass,
           level: this.adminDraftLevel,
           gold: this.adminDraftGold,
-          ...(changesAllocation() ? {} : { ap: this.adminDraftAp, sp: this.adminDraftSp }),
+          ...(changesAllocation() ? {} : { ap: this.adminDraftAp, tierSp: [...this.adminDraftTierSp] as TierSp }),
           inventory: this.adminDraftInv,
         });
         const idx = this.adminPlayers.findIndex((p) => p.id === updated.id);
@@ -2295,7 +2302,6 @@ export class HudController {
       equipped: { ...player.equipped, [target]: equipped ? null : item.id },
       inventory: player.inventory,
       quests: player.quests,
-      skillLevels: [...player.skillLevels] as [number, number, number, number],
       skillCooldowns: [...player.skillCooldowns] as [number, number, number, number],
     };
     recalcPlayerDerivedStats(sim);
@@ -2730,7 +2736,9 @@ export class HudController {
             const locked = (t === 2 && player.level < SECOND_JOB_LEVEL) || (t === 3 && player.level < THIRD_JOB_LEVEL) || t === 4;
             const active = this.activeJobTab === t;
             const equippedMark = t !== 4 && player.jobTier === t ? '★' : '';
-            return `<button type="button" class="tab-btn job-tab-btn ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-job-tab="${t}">${equippedMark}${label}${locked ? ' 🔒' : ''}</button>`;
+            const pool = player.tierSp[t - 1] ?? 0;
+            const spBadge = pool > 0 && !locked ? ` <span class="job-tab-sp" title="Unspent ${label} Job SP">${pool}</span>` : '';
+            return `<button type="button" class="tab-btn job-tab-btn ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-job-tab="${t}">${equippedMark}${label}${locked ? ' 🔒' : ''}${spBadge}</button>`;
           })
           .join('')}
       </div>
@@ -2741,12 +2749,12 @@ export class HudController {
     const mountTransition = player.mountState === 'summoning' || player.mountState === 'dismissing';
     const mobilitySkills = `
       <div class="stat-alloc-row passive-skill-row ${doubleJumpUnlocked ? '' : 'skill-locked-row'}">
-        <div><strong>${doubleJumpUnlocked ? '↑' : '🔒'} Double Jump</strong>
+        <div><strong>${skillIconHtml('double_jump', 20, doubleJumpUnlocked ? 'skill-row-icon' : 'skill-row-icon greyed')} Double Jump</strong>
           <div class="skill-row-hint">Press ${formatKeyCode(this.keybinds.jump)} again in midair.</div></div>
         <span class="skill-level-tag">${doubleJumpUnlocked ? '✓ ' : ''}Lv.${DOUBLE_JUMP_LEVEL}</span>
       </div>
       <div class="stat-alloc-row mount-skill-row ${mountUnlocked ? '' : 'skill-locked-row'}">
-        <div><strong>🐌 Giant Snail Mount [${formatKeyCode(this.keybinds.mount)}]</strong>
+        <div><strong>${skillIconHtml('snail_mount', 20, mountUnlocked ? 'skill-row-icon' : 'skill-row-icon greyed')} Giant Snail Mount [${formatKeyCode(this.keybinds.mount)}]</strong>
           <div class="skill-row-hint">${mountUnlocked ? '2× move speed · Triple Jump · +50% jump height · Combat locked while riding' : `Unlocks at Level ${SNAIL_MOUNT_LEVEL}`}</div></div>
         <button type="button" class="pixel-btn primary" data-toggle-mount="1" ${!mountUnlocked || mountTransition ? 'disabled' : ''}>${player.mountState === 'riding' ? 'Dismount' : mountUnlocked ? 'Mount' : '🔒'}</button>
       </div>`;
@@ -2756,6 +2764,7 @@ export class HudController {
         <div class="stats-box" style="text-align:center;padding:18px 12px;">
           <div style="font-size:13px;font-weight:900;color:var(--gold);margin-bottom:6px;">🔒 4th Arch Sigma Skills</div>
           <div style="font-size:11px;color:var(--hud-muted);">Evolved 4th Arch Sigma mastery unlocks at <strong>Level 60</strong> (future tier).</div>
+          ${player.tierSp[3] > 0 ? `<div style="font-size:11px;color:var(--hud-muted);margin-top:6px;"><strong>${player.tierSp[3]} SP</strong> banked for the 4th job.</div>` : ''}
         </div>
       `;
     } else {
@@ -2764,41 +2773,55 @@ export class HudController {
       const tierReq = tier === 3 ? THIRD_JOB_LEVEL : SECOND_JOB_LEVEL;
       const tierLocked = tier > 1 && player.level < tierReq;
       const ord = (t: number) => (t === 3 ? '3rd' : t === 2 ? '2nd' : '1st');
+      const ranks = player.skillRanks[tier - 1];
+      const pool = player.tierSp[tier - 1];
+      const basicLearned = ranks[0] >= 1;
+      const activateBtn = basicLearned
+        ? `<button type="button" class="pixel-btn${tier > player.jobTier ? ' primary' : ''}" style="padding:2px 8px;font-size:9px;" data-activate-tier="${tier}">${tier > player.jobTier ? `Activate ${ord(tier)} Tier` : `Use ${ord(tier)} Tier`}</button>`
+        : `<span class="skill-row-hint">Learn ${tierSkills[0].name} to activate</span>`;
       const tierBanner = tierLocked
-        ? `<div class="job-tier-status locked">🔒 ${ord(tier)} Arch Sigma Skills unlock at <strong>Level ${tierReq}</strong> (Current: LV.${player.level})</div>`
+        ? `<div class="job-tier-status locked">🔒 ${ord(tier)} Arch Sigma Skills unlock at <strong>Level ${tierReq}</strong> (Current: LV.${player.level})${pool > 0 ? ` · ${pool} SP banked` : ''}</div>`
         : player.jobTier === tier
           ? `<div class="job-tier-status active">${tier === 1 ? '✓' : '⚡'} ${ord(tier)} Arch Sigma Active${tier > 1 ? ' (Evolved Skills Equipped)' : ''}</div>`
-          : `<div class="job-tier-status"><span>${ord(player.jobTier)} Arch Sigma Currently Active</span><button type="button" class="pixel-btn${tier > player.jobTier ? ' primary' : ''}" style="padding:2px 8px;font-size:9px;" data-activate-tier="${tier}">${tier > player.jobTier ? `Activate ${ord(tier)} Tier` : `Use ${ord(tier)} Tier`}</button></div>`;
+          : `<div class="job-tier-status"><span>${ord(player.jobTier)} Arch Sigma Currently Active</span>${activateBtn}</div>`;
+      const spent = ranks.reduce((total, rank) => total + rank, 0);
+      const poolLine = `<div class="job-sp-line"><strong>${ord(tier)} Job SP: ${pool}</strong><span>${spent}/${MAX_TIER_SP} points in this tab</span></div>`;
 
       const skillRows = tierSkills
         .map((s) => {
-          const lv = player.skillLevels[s.slot];
+          const lv = ranks[s.slot];
           const dmg = getScaledSkillDamage(s, player);
           const cd = getEffectiveSkillCooldown(s, lv, player.stats.cdr);
-          const reqLv = tier === 3 ? THIRD_JOB_LEVEL : tier === 2 ? SECOND_JOB_LEVEL : (SKILL_UNLOCK_LEVELS[s.slot] ?? 1);
-          const unlocked = player.level >= reqLv;
-          const can1 = unlocked && player.sp >= 1 && lv < 10;
-          const can5 = unlocked && player.sp >= 2 && lv < 10;
-          const can10 = unlocked && player.sp >= 2 && lv < 10;
+          const reqLv = skillRankReqLevel(tier, s.slot);
+          const levelOk = player.level >= reqLv;
+          const learned = levelOk && lv >= 1;
+          const room = levelOk && lv < MAX_SKILL_LEVEL;
+          const can1 = room && pool >= 1;
+          const can5 = room && pool >= 2;
+          const can10 = room && pool >= 2;
           const linesTag = s.hitLines && s.hitLines > 1 ? ` ×${s.hitLines} hits` : s.shots && s.shots > 1 ? ` ×${s.shots} shots` : '';
+          const rankTag = !levelOk
+            ? `<span class="skill-unlock-level">[Lv.${reqLv}]</span>`
+            : learned ? `(Lv.${lv}/${MAX_SKILL_LEVEL})` : `<span class="skill-unlock-level">(Lv.0/${MAX_SKILL_LEVEL})</span>`;
           return `
-            <div class="stat-alloc-row ${unlocked ? '' : 'skill-locked-row'}">
+            <div class="stat-alloc-row skill-alloc-row ${learned ? '' : 'skill-locked-row'}">
               <div>
-                <strong>${s.icon} ${s.name} ${unlocked ? `(Lv.${lv}/10)` : `<span class="skill-unlock-level">[Lv.${reqLv}]</span>`}</strong>
+                <strong>${skillIconHtml(s.id, 24, learned ? 'skill-row-icon' : 'skill-row-icon greyed')} ${s.name} ${rankTag}</strong>
+                ${levelOk && !learned ? `<div class="skill-learn-hint">Put a skill point in to unlock</div>` : ''}
                 <div style="font-size:9px;color:var(--hud-muted);">${dmg.min}-${dmg.max} dmg${linesTag} · ${s.mpCost} MP · ${cd}s CD</div>
                 ${tier === 3 ? `<div style="font-size:9px;color:var(--hud-muted);">${s.description}</div>` : ''}
               </div>
               <div class="stat-btn-group">
-                <button type="button" class="pixel-btn ${can1 ? 'primary' : ''}" data-up-skill="${s.slot}" data-count="1" ${!can1 ? 'disabled' : ''}>+1</button>
-                <button type="button" class="pixel-btn ${can5 ? 'primary' : ''}" data-up-skill="${s.slot}" data-count="5" ${!can5 ? 'disabled' : ''}>+5</button>
-                <button type="button" class="pixel-btn ${can10 ? 'primary' : ''}" data-up-skill="${s.slot}" data-count="10" ${!can10 ? 'disabled' : ''}>+10</button>
+                <button type="button" class="pixel-btn ${can1 ? 'primary' : ''}" data-up-tier="${tier}" data-up-skill="${s.slot}" data-count="1" ${!can1 ? 'disabled' : ''}>+1</button>
+                <button type="button" class="pixel-btn ${can5 ? 'primary' : ''}" data-up-tier="${tier}" data-up-skill="${s.slot}" data-count="5" ${!can5 ? 'disabled' : ''}>+5</button>
+                <button type="button" class="pixel-btn ${can10 ? 'primary' : ''}" data-up-tier="${tier}" data-up-skill="${s.slot}" data-count="10" ${!can10 ? 'disabled' : ''}>+10</button>
               </div>
             </div>
           `;
         })
         .join('');
 
-      skillPaneHtml = `${tierBanner}${skillRows}`;
+      skillPaneHtml = `${tierBanner}${poolLine}${skillRows}`;
     }
 
     this.charBody.innerHTML = `
@@ -2812,7 +2835,7 @@ export class HudController {
           ${statRows}
         </section>
         <section class="equip-col sheet-section">
-          <h2 class="sheet-heading">Arch Sigma Skills (SP: ${player.sp})</h2>
+          <h2 class="sheet-heading">Arch Sigma Skills (SP: ${this.activeJobTab === 4 ? player.tierSp[3] : player.tierSp[this.activeJobTab - 1]})</h2>
           ${skillPaneHtml}
           ${this.activeJobTab === 1 ? mobilitySkills : ''}
         </section>
@@ -2844,7 +2867,9 @@ export class HudController {
     this.charBody.querySelectorAll('[data-up-skill]').forEach((b) => {
       b.addEventListener('click', () => {
         const count = Number(b.getAttribute('data-count') || '1');
-        this.callbacks.onUpgradeSkill(Number(b.getAttribute('data-up-skill')) as 0 | 1 | 2 | 3, count);
+        const tier = Number(b.getAttribute('data-up-tier') || '1') as 1 | 2 | 3;
+        this.callbacks.onUpgradeSkill(tier, Number(b.getAttribute('data-up-skill')) as 0 | 1 | 2 | 3, count);
+        this.lastSkillSig = '';
         this.renderCharacterModal(player);
       });
     });
@@ -3109,9 +3134,11 @@ export class HudController {
     this.debugPanel.classList.toggle('hidden', !this.debugVisible);
   }
 
-  pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info'): void {
+  pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info', icon?: string): void {
     const el = document.createElement('div');
     el.className = `pixel-panel toast-item ${tone}`;
+    // Skill toasts lead with the skill's pixel icon.
+    if (icon) el.insertAdjacentHTML('afterbegin', skillIconHtml(icon, 16, 'toast-skill-icon'));
     // Main-line toasts carry a red "Path of Sigma" label; the rest of the text stays plain text.
     text.split(MAIN_LINE_LABEL).forEach((part, i) => {
       if (i > 0) {
@@ -3148,7 +3175,7 @@ export class HudController {
 
   private ensureSkillDockBuilt(player: Readonly<PlayerState>): void {
     const keySig = `${this.keybinds.skill0}_${this.keybinds.skill1}_${this.keybinds.skill2}_${this.keybinds.skill3}`;
-    const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.weaponStars}_${player.skillLevels.join(',')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
+    const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.weaponStars}_${player.skillRanks.join('/')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
     if (this.lastSkillSig === sig) return;
     this.lastSkillSig = sig;
 
@@ -3164,16 +3191,18 @@ export class HudController {
     this.skillDock.innerHTML = skills
       .map((s) => {
         const unlocked = isSkillUnlocked(player, s.slot);
-        const reqLv = SKILL_UNLOCK_LEVELS[s.slot] ?? 1;
+        const reqLv = skillRankReqLevel(player.jobTier, s.slot);
+        const levelOk = player.level >= reqLv;
         const dmg = getScaledSkillDamage(s, player);
         const costTxt = s.mpCost > 0 ? `${s.mpCost}MP · ` : '';
         const linesTxt = s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : s.shots && s.shots > 1 ? `×${s.shots}` : '';
+        const lockedTxt = levelOk ? 'Put a skill point in to unlock' : `Unlocks at Level ${reqLv}`;
         return `
-          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}">
-            <div class="skill-icon" aria-hidden="true">${unlocked && !mountLocked ? s.icon : '🔒'}</div>
+          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}" title="${unlocked ? s.name : `${s.name}: ${lockedTxt}`}">
+            <div class="skill-icon" aria-hidden="true">${skillIconHtml(s.id, 32)}${unlocked && !mountLocked ? '' : '<span class="skill-lock-badge">🔒</span>'}</div>
             <div class="skill-meta">
-              <span class="skill-title">${s.name} ${unlocked ? `Lv.${player.skillLevels[s.slot]}` : `(Lv.${reqLv})`}</span>
-              <span class="skill-sub">${mountLocked ? 'Locked while mounted' : unlocked ? `${slotHints[s.slot]} · ${costTxt}${dmg.min}-${dmg.max}${linesTxt}` : `Unlocks at Level ${reqLv}`}</span>
+              <span class="skill-title">${s.name} ${unlocked ? `Lv.${skillRank(player, player.jobTier, s.slot)}` : levelOk ? '(Lv.0)' : `(Lv.${reqLv})`}</span>
+              <span class="skill-sub">${mountLocked ? 'Locked while mounted' : unlocked ? `${slotHints[s.slot]} · ${costTxt}${dmg.min}-${dmg.max}${linesTxt}` : lockedTxt}</span>
             </div>
             <div class="skill-cd-overlay hidden" data-skill-cd="${s.slot}"></div>
           </div>
@@ -3447,15 +3476,17 @@ export class HudController {
         : `${player.xp.toLocaleString()}/${player.xpToNext.toLocaleString()} EXP (${xpPct}%) · ${xpRem.toLocaleString()} left`,
     );
     this.setTxt(this.goldValue, `🪙 ${player.gold}G`);
+    // Only SP that can go into a skill right now (banked SP of locked tiers is not shown here).
+    const freeSp = spendableSp(player);
     this.setTxt(
       this.apSpHint,
-      player.ap > 0 || player.sp > 0
-        ? `+${player.ap} AP · +${player.sp} SP [${formatKeyCode(this.keybinds.character)}]`
+      player.ap > 0 || freeSp > 0
+        ? `+${player.ap} AP · +${freeSp} SP [${formatKeyCode(this.keybinds.character)}]`
         : `Stats & Skills [${formatKeyCode(this.keybinds.character)}]`,
     );
 
     // Flashing yellow exclamation mark (!) in Settings button & Stats tile whenever AP or SP can be upgraded!
-    const hasUpgrade = player.ap > 0 || (player.sp > 0 && player.skillLevels.some((lv) => lv < 10));
+    const hasUpgrade = player.ap > 0 || freeSp > 0;
     this.settingsUpgradeBang.classList.toggle('hidden', !hasUpgrade);
     this.statsUpgradeBang.classList.toggle('hidden', !hasUpgrade);
 
@@ -3551,8 +3582,13 @@ export class HudController {
     if (player.atkBuffTimer > 0) chips.push({ text: `+6 ATK ${Math.ceil(player.atkBuffTimer)}s`, cls: 'buff-chip' });
     if (player.defBuffTimer > 0) chips.push({ text: `+5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
     if (player.speedBuffTimer > 0) chips.push({ text: `HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
-    if (player.buffTimer > 0) chips.push({ text: `AURA ${Math.ceil(player.buffTimer)}s`, cls: 'buff-chip' });
-    if (player.guardBuffTimer > 0) chips.push({ text: `BASTION ${Math.ceil(player.guardBuffTimer)}s`, cls: 'buff-chip' });
+    // Skill buffs carry their skill's pixel icon (data URLs are cached, so this string stays cheap to diff).
+    if (player.buffTimer > 0) {
+      const roar = getActiveClassSkills(player.className, player.jobTier)[3];
+      const icon = skillIconHtml(roar.kind === 'warcry_aoe' ? roar.id : 'w_war_cry', 14, 'buff-chip-icon');
+      chips.push({ text: `${icon}AURA ${Math.ceil(player.buffTimer)}s`, cls: 'buff-chip' });
+    }
+    if (player.guardBuffTimer > 0) chips.push({ text: `${skillIconHtml('w3_iron_bastion', 14, 'buff-chip-icon')}BASTION ${Math.ceil(player.guardBuffTimer)}s`, cls: 'buff-chip' });
     const nextBuffHtml = chips.map((c) => `<span class="${c.cls}">${c.text}</span>`).join('');
     if (nextBuffHtml !== this.lastBuffHtml) {
       this.lastBuffHtml = nextBuffHtml;
@@ -3671,7 +3707,8 @@ export class HudController {
         `Zone: ${zone.id} ("${zone.name}") | ${zone.region} | ${zone.levelRange ?? zone.subtitle}${player.journal.roomId ? ` | Room: ${player.journal.roomId}` : ''}`,
         `Hero: LV.${player.level} ${player.className} (Arch Sigma Tier ${player.jobTier}) | HP ${player.hp}/${player.maxHp} | MP ${player.mp}/${player.maxMp} | XP ${player.xp}/${player.xpToNext}`,
         `Stats: STR ${player.stats.str} DEX ${player.stats.dex} INT ${player.stats.int} LUK ${player.stats.luk} HST ${player.stats.cdr} (-${getCdrPercent(player.stats.cdr)}%CD) | ATK+${player.bonusAtk} DEF+${player.bonusDef} Crit ${Math.round(player.critChance * 100)}%`,
-        `AP/SP: ${player.ap}/${player.sp} | Skills: [${player.skillLevels.join(',')}] | Jumps: ${player.jumpsRemaining}/${player.maxJumps} | Gold: ${player.gold}G`,
+        `AP: ${player.ap} | SP 1st/2nd/3rd/4th: ${player.tierSp.join('/')} | Skills: 1st[${player.skillRanks[0].join(',')}] 2nd[${player.skillRanks[1].join(',')}] 3rd[${player.skillRanks[2].join(',')}]`,
+        `Jumps: ${player.jumpsRemaining}/${player.maxJumps} | Gold: ${player.gold}G`,
         `Gear: ${eqSummary}`,
         `Nearby: ${nearbyCount} mobs in 34m | Closest: ${nearestMob ? `${nearestMob.kind}(LV.${nearestMob.level} ${nearestMob.hp}/${nearestMob.maxHp} ${nearestMob.state} ${nearestDist.toFixed(1)}m)` : 'none'}`,
         `Interact: NPC=${nearbyNpc?.id ?? 'none'} | Door/Sign=${doorway ?? 'none'} | Boss=${activeBoss?.kind ?? 'none'}`,

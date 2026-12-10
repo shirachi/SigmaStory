@@ -15,6 +15,8 @@ try {
   const idle = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressedThisTick: false, skillSlotPressed: null,
     skillFromMouse: false, interactPressed: false, useHpPotionPressed: false, useMpPotionPressed: false };
   const sources = new Set(w.map.npcs.flatMap(n => n.shopItemIds ?? []));
+  /** Skills start locked (rank 0) until a point goes in; tests that jump a hero's level learn every skill at `rank`. */
+  const learnAll = (hero, rank = 1) => { hero.skillRanks = [0, 1, 2].map(() => [rank, rank, rank, rank]).concat([[0, 0, 0, 0]]); };
   for (const [kind, drops] of Object.entries(FRONTIER_LOOT)) {
     assert(w.mobs.some(m => m.kind === kind), kind);
     for (const drop of drops) { assert(ITEM_BY_ID[drop.itemId] && drop.chance > 0); sources.add(drop.itemId); }
@@ -23,6 +25,7 @@ try {
     w.resetForClass(cls);
     const p = w.player;
     p.level = 60;
+    learnAll(p);
     p.xpToNext = player.xpForNextLevel(60);
     for (const quest of FRONTIER_QUESTS) {
       assert(w.map.npcs.some(n => n.id === quest.giverNpcId));
@@ -747,6 +750,7 @@ try {
   const skills=await vite.ssrLoadModule('/src/data/items.ts');
   w.resetForClass('Warrior');
   w.player.level=16;
+  learnAll(w.player);
   player.setPlayerJobTier(w.player,2,[]);
   w.player.mp=100;
   const slashes=[];
@@ -1021,6 +1025,7 @@ try {
     w.resetForClass(cls);
     const p = w.player;
     p.level = skillData.THIRD_JOB_LEVEL;
+    learnAll(p);
     p.jobTier = 3;
     p.invulnTimer = 1e9;
     for (let slot = 0; slot < 4; slot++) {
@@ -1048,10 +1053,12 @@ try {
     const p = w.player;
     const states = [
       ['fresh Lv30', () => { p.level = 30; }],
-      ['skill Lv10', () => { p.level = 30; p.skillLevels = [10, 10, 10, 10]; }],
+      ['skill Lv10', () => { p.level = 30; learnAll(p, 10); }],
       ['geared Lv75', () => {
         p.level = 75; p.stats.str += 140; p.stats.int += 140; p.stats.dex += 140; p.weaponStars = 7; p.bonusAtk = 95;
-        p.buffTimer = 5; p.atkBuffTimer = 5; p.skillLevels = [7, 3, 10, 1];
+        p.buffTimer = 5; p.atkBuffTimer = 5;
+        // Tier 2 and tier 3 ranks match, so the 2x rule compares like with like.
+        p.skillRanks = [[7, 3, 10, 1], [7, 3, 10, 1], [7, 3, 10, 1], [0, 0, 0, 0]];
       }],
     ];
     for (const [label, apply] of states) {
@@ -1073,8 +1080,8 @@ try {
           // (checked above), but the held beam pulses AETHER_BEAM_PULSE_SPEEDUP times per Lance cooldown, so its
           // sustained DPS is 4x tier 2. The user asked for the faster tick knowing it raises the beam's damage.
           assert.equal(skillData.AETHER_BEAM_PULSE_SPEEDUP, 2, 'beam pulses twice per Astral Lance cast');
-          const lanceCd = player.getEffectiveSkillCooldown(t2, p.skillLevels[0], p.stats.cdr);
-          const beamPulse = player.getEffectiveSkillCooldown(t3, p.skillLevels[0], p.stats.cdr) / skillData.AETHER_BEAM_PULSE_SPEEDUP;
+          const lanceCd = player.getEffectiveSkillCooldown(t2, player.skillRankOf(p, t2), p.stats.cdr);
+          const beamPulse = player.getEffectiveSkillCooldown(t3, player.skillRankOf(p, t3), p.stats.cdr) / skillData.AETHER_BEAM_PULSE_SPEEDUP;
           assert(Math.abs(lanceCd / beamPulse - 2) < 1e-9, `beam pulse ${beamPulse}s vs lance ${lanceCd}s`);
         }
       }

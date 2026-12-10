@@ -13,7 +13,6 @@ import {
   RICOCHET_LEG_TIME,
   RICOCHET_SPEED,
   SECOND_JOB_LEVEL,
-  SKILL_UNLOCK_LEVELS,
   SKYFALL_GLIDE_SPEED,
   SKYFALL_HOVER_TIME,
   SKYFALL_JUMP_HEIGHT,
@@ -35,7 +34,10 @@ import { recordFieldKill, resetUnhurtHunt, restoreJournal } from './fieldJournal
 import { questLabel, syncMainLine } from './mainLine';
 import { damageMob, shoveMob } from './mobs';
 import { inBrineglassTown } from './frontierMap';
-import { AP_PER_LEVEL, HP_PER_LEVEL, MAX_LEVEL, MAX_SKILL_LEVEL, MP_PER_LEVEL, SP_PER_LEVEL, levelBudget, startingStats, xpForNextLevel } from './progression';
+import {
+  AP_PER_LEVEL, HP_PER_LEVEL, MAX_LEVEL, MAX_SKILL_LEVEL, MP_PER_LEVEL, canRankSkill, levelBudget, skillRankReqLevel,
+  starterSkillTree, startingStats, tierSpBudget, xpForNextLevel,
+} from './progression';
 export { xpForNextLevel } from './progression';
 import {
   CharacterAppearance,
@@ -94,7 +96,8 @@ function isRangedBasicSkill(skill: SkillDef): boolean {
 }
 
 export function getEffectiveSkillCooldown(skill: SkillDef, skillLevel: number, cdrStat = 0): number {
-  const skillRed = Math.min(0.25, (skillLevel - 1) * 0.025);
+  // A locked (rank 0) skill previews at rank 1.
+  const skillRed = Math.min(0.25, (Math.max(1, skillLevel) - 1) * 0.025);
   const statRed = Math.min(0.4, Math.max(0, cdrStat * 0.025));
   const totalRed = Math.min(0.55, skillRed + statRed);
   const reduced = Math.max(0.18, Number((skill.cooldown * (1 - totalRed)).toFixed(2)));
@@ -110,9 +113,29 @@ export function getMaxJumpsForLevel(level: number): number {
   return level >= DOUBLE_JUMP_LEVEL ? 2 : 1;
 }
 
+/** Rank of a job tier's skill slot (0 = not learned). */
+export function skillRank(player: Readonly<PlayerState>, tier: number, slot: number): number {
+  return player.skillRanks[tier - 1]?.[slot] ?? 0;
+}
+
+/** Rank of a skill in its own job tier. */
+export function skillRankOf(player: Readonly<PlayerState>, skill: SkillDef): number {
+  return skillRank(player, skill.tier ?? 1, skill.slot);
+}
+
+/** The active tier's skill in this slot can be cast: the level allows it and at least 1 point is in it. */
 export function isSkillUnlocked(player: Readonly<PlayerState>, slot: number): boolean {
-  const req = SKILL_UNLOCK_LEVELS[slot] ?? 1;
-  return player.level >= req;
+  return player.level >= skillRankReqLevel(player.jobTier, slot) && skillRank(player, player.jobTier, slot) >= 1;
+}
+
+/** SP the hero can put in right now: unspent points of unlocked tiers that still have a skill below max rank. */
+export function spendableSp(player: Readonly<PlayerState>): number {
+  let total = 0;
+  for (let tier = 1; tier <= 3; tier++) {
+    const open = [0, 1, 2, 3].some((slot) => canRankSkill(player.level, tier, slot) && skillRank(player, tier, slot) < MAX_SKILL_LEVEL);
+    if (open) total += player.tierSp[tier - 1] ?? 0;
+  }
+  return total;
 }
 
 const TIER_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
@@ -122,16 +145,31 @@ export function maxJobTierForLevel(level: number): 1 | 2 | 3 {
   return level >= THIRD_JOB_LEVEL ? 3 : level >= SECOND_JOB_LEVEL ? 2 : 1;
 }
 
+/**
+ * Highest tier at or below `tier` the hero can fight with: open at their level and with its basic attack (slot 0)
+ * learned. The 1st tier always qualifies (a new hero starts with its basic attack learned).
+ */
+export function usableJobTier(player: Readonly<PlayerState>, tier: number): 1 | 2 | 3 {
+  let t = Math.min(tier, maxJobTierForLevel(player.level));
+  while (t > 1 && skillRank(player, t, 0) < 1) t--;
+  return Math.max(1, t) as 1 | 2 | 3;
+}
+
 export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: SimEvent[]): boolean {
   if (tier > maxJobTierForLevel(player.level)) {
     const req = tier === 3 ? THIRD_JOB_LEVEL : SECOND_JOB_LEVEL;
     events.push({ type: 'toast', text: `${TIER_ORDINAL[tier]} Arch Sigma Skills unlock at Level ${req}!`, tone: 'warn' });
     return false;
   }
+  if (usableJobTier(player, tier) !== tier) {
+    const basic = getActiveClassSkills(player.className, tier)[0];
+    events.push({ type: 'toast', text: `Put a skill point into ${basic.name} to use the ${TIER_ORDINAL[tier]} tier! [K]`, tone: 'warn' });
+    return false;
+  }
   player.jobTier = tier;
   player.beamTimer = 0;
   events.push({ type: 'sfx', sound: 'equip' });
-  events.push({ type: 'toast', text: `Switched to ${TIER_ORDINAL[tier]} Arch Sigma Skills!`, tone: 'epic' });
+  events.push({ type: 'toast', text: `Switched to ${TIER_ORDINAL[tier]} Arch Sigma Skills!`, tone: 'epic', icon: getActiveClassSkills(player.className, tier)[0].id });
   return true;
 }
 
@@ -145,19 +183,22 @@ export function getScaledSkillDamage(
   skill: SkillDef,
   player: Readonly<PlayerState>,
 ): { min: number; max: number } {
+  // Each skill scales with its own tier's rank; the tier-3 formula borrows the tier-2 base but not its rank.
+  const rank = skillRankOf(player, skill);
   if (skill.tier === 3) {
     const base = CLASS_SKILLS_TIER2[skill.classId][skill.slot];
-    const raw = rawSkillDamage(base, player);
+    const raw = rawSkillDamage(base, player, rank);
     const k = (TIER3_DAMAGE_MULT * skillStrikes(base)) / skillStrikes(skill);
     return { min: Math.max(1, Math.round(raw.min * k)), max: Math.max(1, Math.round(raw.max * k)) };
   }
-  const raw = rawSkillDamage(skill, player);
+  const raw = rawSkillDamage(skill, player, rank);
   return { min: Math.max(1, Math.round(raw.min)), max: Math.max(1, Math.round(raw.max)) };
 }
 
-function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>): { min: number; max: number } {
+function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>, rank: number): { min: number; max: number } {
   const lvBonus = Math.max(0, player.level - 1);
-  const skillLv = player.skillLevels[skill.slot] ?? 1;
+  // A locked (rank 0) skill previews at rank 1.
+  const skillLv = Math.max(1, rank);
   let skillMult = 1 + (skillLv - 1) * 0.12;
   if (player.activeGearSet === 'parallax' && player.mp >= player.maxMp * 0.75) skillMult *= 1.14;
   if (player.activeGearSet === 'nightjar' && !player.grounded) skillMult *= 1.2;
@@ -237,8 +278,8 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
   player.mp = Math.min(player.mp, player.maxMp);
   player.maxJumps = player.mountState === 'riding' ? 3 : getMaxJumpsForLevel(player.level);
   player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
-  // Only ever lowers the tier: a Lv.30 hero may still choose the 1st or 2nd tier.
-  player.jobTier = Math.min(player.jobTier, maxJobTierForLevel(player.level)) as 1 | 2 | 3;
+  // Only ever lowers the tier (a Lv.30 hero may still choose the 1st or 2nd tier), and never to one without a basic attack.
+  player.jobTier = usableJobTier(player, player.jobTier);
 }
 
 export function isMountCombatLocked(player: Readonly<PlayerState>): boolean {
@@ -259,7 +300,7 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
     player.attackAnimTimer = player.beamTimer = 0;
     events.push({ type: 'sfx', sound: 'mount_whistle' });
     events.push({ type: 'mount_changed', state: 'summoning' });
-    events.push({ type: 'toast', text: '🐌 Summoning Giant Snail Mount!', tone: 'info' });
+    events.push({ type: 'toast', text: 'Summoning Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
   } else {
     player.mountState = 'dismissing';
     player.mountAnimTimer = SNAIL_DISMOUNT_ANIM_TIME;
@@ -269,7 +310,7 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
     player.grounded = false;
     events.push({ type: 'sfx', sound: 'jump' });
     events.push({ type: 'mount_changed', state: 'dismissing' });
-    events.push({ type: 'toast', text: '🐌 Hopped off Giant Snail Mount!', tone: 'info' });
+    events.push({ type: 'toast', text: 'Hopped off Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
   }
 }
 
@@ -288,21 +329,33 @@ export function allocateStatPoint(
   return true;
 }
 
+/** Put SP from a job tier's own pool into one of that tier's skills. Rank 0 → 1 learns (unlocks) the skill. */
 export function upgradeSkillLevel(
   player: PlayerState,
+  tier: 1 | 2 | 3,
   slot: 0 | 1 | 2 | 3,
   events: SimEvent[],
   count = 1,
 ): boolean {
-  const room = MAX_SKILL_LEVEL - player.skillLevels[slot];
-  const spend = Math.min(Math.max(1, Math.floor(count)), player.sp, room);
+  const skill = getActiveClassSkills(player.className, tier)[slot];
+  if (!skill) return false;
+  if (!canRankSkill(player.level, tier, slot)) {
+    events.push({ type: 'toast', text: `${skill.name} unlocks at Level ${skillRankReqLevel(tier, slot)}!`, tone: 'warn' });
+    return false;
+  }
+  const ranks = player.skillRanks[tier - 1];
+  const before = ranks[slot];
+  const spend = Math.min(Math.max(1, Math.floor(count)), player.tierSp[tier - 1], MAX_SKILL_LEVEL - before);
   if (spend <= 0) return false;
-  player.sp -= spend;
-  player.skillLevels[slot] += spend;
-  const skills = getActiveClassSkills(player.className, player.jobTier);
-  const skill = skills[slot];
+  player.tierSp[tier - 1] -= spend;
+  ranks[slot] += spend;
   events.push({ type: 'sfx', sound: 'equip' });
-  events.push({ type: 'toast', text: `${skill.name} upgraded to Lv.${player.skillLevels[slot]}!`, tone: 'epic' });
+  events.push({
+    type: 'toast',
+    text: before === 0 ? `Learned ${skill.name} (Lv.${ranks[slot]})!` : `${skill.name} upgraded to Lv.${ranks[slot]}!`,
+    tone: 'epic',
+    icon: skill.id,
+  });
   return true;
 }
 
@@ -627,7 +680,8 @@ export function createInitialPlayer(
   className: PlayerClass = 'Warrior',
   appearance: CharacterAppearance = DEFAULT_APPEARANCE,
 ): PlayerState {
-  const { ap, sp, baseMaxHp: startHp, baseMaxMp: startMp } = levelBudget(1, className);
+  const { ap, baseMaxHp: startHp, baseMaxMp: startMp } = levelBudget(1, className);
+  const { skillRanks, tierSp } = starterSkillTree();
   const { weapon: starterWeapon, armor: starterRags, boots: starterWraps } = starterEquipment(className);
 
   const player: PlayerState = {
@@ -644,9 +698,10 @@ export function createInitialPlayer(
     xp: 0,
     xpToNext: xpForNextLevel(1),
     ap,
-    sp,
     stats: startingStats(className),
-    skillLevels: [1, 1, 1, 1],
+    // The Lv.1 SP is already in the basic attack, so a new hero can fight at once.
+    skillRanks,
+    tierSp,
     jobTier: 1,
     dead: false,
     deathCause: '',
@@ -749,7 +804,16 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
     player.xp -= player.xpToNext;
     player.level += 1;
     player.ap += AP_PER_LEVEL;
-    player.sp += SP_PER_LEVEL;
+    // This level's SP goes to the job pools by the earning rule (progression.ts tierSpBudget).
+    const spBefore = tierSpBudget(player.level - 1);
+    const spAfter = tierSpBudget(player.level);
+    const spGains: string[] = [];
+    for (let t = 0; t < 4; t++) {
+      const gain = spAfter[t] - spBefore[t];
+      if (gain <= 0) continue;
+      player.tierSp[t] += gain;
+      spGains.push(`+${gain} SP (${['1st', '2nd', '3rd', '4th'][t]} Job${t >= maxJobTierForLevel(player.level) ? ', banked' : ''})`);
+    }
     player.baseMaxHp += HP_PER_LEVEL;
     player.baseMaxMp += MP_PER_LEVEL;
     recalcPlayerDerivedStats(player);
@@ -758,24 +822,23 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
     player.xpToNext = xpForNextLevel(player.level);
     events.push({ type: 'sfx', sound: 'level_up' });
     events.push({ type: 'level_up', level: player.level, x: player.x, y: player.y + 1.4, z: player.z });
-    events.push({ type: 'toast', text: `LEVEL ${player.level}! +${AP_PER_LEVEL} AP, +${SP_PER_LEVEL} SP!`, tone: 'epic' });
+    events.push({ type: 'toast', text: `LEVEL ${player.level}! +${AP_PER_LEVEL} AP${spGains.length ? ', ' + spGains.join(', ') : ''}!`, tone: 'epic' });
     if (player.level === 4) {
-      events.push({ type: 'toast', text: 'Skill 2 Unlocked! Press [L / RMB] to unleash your Special Attack!', tone: 'epic' });
+      events.push({ type: 'toast', text: 'Skill 2 can be learned! Put a skill point into it in [K], then press [L / RMB].', tone: 'epic' });
     }
     if (player.level === 7) {
-      events.push({ type: 'toast', text: 'Skill 3 Unlocked! Press [2] for your Mobility Skill!', tone: 'epic' });
+      events.push({ type: 'toast', text: 'Skill 3 can be learned! Put a skill point into it in [K], then press [2].', tone: 'epic' });
     }
     if (player.level === DOUBLE_JUMP_LEVEL) {
-      events.push({ type: 'toast', text: 'Double Jump & 4th Ultimate Skill [3] Unlocked!', tone: 'epic' });
+      events.push({ type: 'toast', text: 'Double Jump unlocked & the Ultimate Skill [3] can be learned in [K]!', tone: 'epic', icon: 'double_jump' });
     }
+    // A new job tier opens with its own SP pool; its skills stay locked until points go in, and the tier is
+    // activated from [K] once its basic attack is learned (so the hero is never left without an attack).
     if (player.level === SECOND_JOB_LEVEL) {
-      player.jobTier = 2;
-      events.push({ type: 'toast', text: '2nd Arch Sigma Skills Unlocked & Activated! Check [K]!', tone: 'epic' });
+      events.push({ type: 'toast', text: '2nd Arch Sigma Skills unlocked! Put 2nd Job SP into them in [K], then activate the tier.', tone: 'epic' });
     }
     if (player.level === THIRD_JOB_LEVEL) {
-      player.jobTier = 3;
-      player.beamTimer = 0;
-      events.push({ type: 'toast', text: '3rd Arch Sigma Skills Unlocked & Activated! Check [K]!', tone: 'epic' });
+      events.push({ type: 'toast', text: '3rd Arch Sigma Skills unlocked! Put 3rd Job SP into them in [K], then activate the tier.', tone: 'epic' });
     }
   }
   if (player.level >= player.maxLevel) player.xp = 0;
@@ -1273,7 +1336,7 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
     player.skillCooldowns[1] = Math.max(0, player.skillCooldowns[1] - 2);
     player.skillCooldowns[2] = Math.max(0, player.skillCooldowns[2] - 2);
   }
-  player.skillCooldowns[skill.slot] = getEffectiveSkillCooldown(skill, player.skillLevels[skill.slot], player.stats.cdr);
+  player.skillCooldowns[skill.slot] = getEffectiveSkillCooldown(skill, skillRankOf(player, skill), player.stats.cdr);
   player.lastSkillSlot = skill.slot;
   const pulses = isPulseSkill(skill);
   const wing = skill.kind === 'wing_scissor';
@@ -1839,7 +1902,7 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
       && Math.abs(prop.baseY - player.y) < 1.35) {
       if (!dmg) {
         dmg = getScaledSkillDamage(skill, player);
-        interval = getEffectiveSkillCooldown(skill, player.skillLevels[0], player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
+        interval = getEffectiveSkillCooldown(skill, skillRankOf(player, skill), player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
       }
       beamReadyAt.set(prop.id, beamClock + interval);
       hitDummyLines(player, prop, lines, dmg.min, dmg.max, dirX, dirZ, false, events);
@@ -1855,7 +1918,7 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
       && Math.abs(mob.y - player.y) < 1.5) {
       if (!dmg) {
         dmg = getScaledSkillDamage(skill, player);
-        interval = getEffectiveSkillCooldown(skill, player.skillLevels[0], player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
+        interval = getEffectiveSkillCooldown(skill, skillRankOf(player, skill), player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
       }
       beamReadyAt.set(mob.id, beamClock + interval);
       hitMobLines(player, mob, lines, dmg.min, dmg.max, dirX, dirZ, false, drops, events);
@@ -2303,8 +2366,10 @@ export function stepPlayer(
     if (skill?.kind === 'arcane_beam' && player.beamTimer <= 0) skill = CLASS_SKILLS_TIER2[player.className][0];
     if (skill) {
       if (!isSkillUnlocked(player, slot)) {
-        const reqLv = SKILL_UNLOCK_LEVELS[slot] ?? 1;
-        pushSkillWarn(events, `${skill.name} unlocks at Level ${reqLv}!`);
+        const reqLv = skillRankReqLevel(player.jobTier, slot);
+        pushSkillWarn(events, player.level < reqLv
+          ? `${skill.name} unlocks at Level ${reqLv}!`
+          : `Put a skill point in to unlock ${skill.name}! [K]`);
       } else if (player.skillCooldowns[skill.slot] <= 0) {
         if (player.mp < skill.mpCost) {
           pushSkillWarn(events, `Need ${skill.mpCost} MP for ${skill.name}!`);

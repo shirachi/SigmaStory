@@ -510,16 +510,22 @@ body {
 
 .skill-slot.disabled { opacity: 0.52; }
 
+/* The pixel-art icon brings its own class-coloured frame. */
 .skill-icon {
-  width: 26px;
-  height: 26px;
+  position: relative;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
-  background: var(--hud-surface-hi);
-  border: 2px solid var(--hud-border-hi);
   flex-shrink: 0;
+}
+
+.skill-icon .skill-icon-img {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .skill-meta {
@@ -1726,9 +1732,67 @@ body {
   color: #ff9e9e;
 }
 
-.skill-locked-row {
+/* Locked skills (level gate or rank 0) grey out; the +1 buttons stay bright so the first point is easy to spend. */
+.skill-locked-row > :first-child {
   opacity: 0.62;
+  filter: grayscale(0.85);
 }
+
+.skill-learn-hint {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.job-sp-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+.job-sp-line strong { color: var(--gold); }
+
+.job-tab-sp {
+  display: inline-block;
+  min-width: 14px;
+  margin-left: 3px;
+  padding: 0 3px;
+  background: var(--gold);
+  color: #1a1208;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 13px;
+  text-align: center;
+}
+
+/* 32×32 pixel-art skill icons (src/assets/skillIcons.ts). */
+.skill-icon-img {
+  display: inline-block;
+  vertical-align: middle;
+  image-rendering: pixelated;
+}
+
+.skill-icon-img.greyed,
+.skill-slot.locked .skill-icon-img,
+.skill-slot.mount-locked .skill-icon-img {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.skill-lock-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-size: 10px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 #000);
+}
+
+.skill-row-icon { margin-right: 3px; vertical-align: -6px; }
+.buff-chip-icon { margin-right: 3px; vertical-align: -3px; }
+.toast-skill-icon { margin-right: 5px; vertical-align: -3px; }
 
 /* --- MINECRAFT-STYLE DEATH SCREEN WITH PIRATE SKULL --- */
 .death-backdrop {

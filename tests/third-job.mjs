@@ -10,8 +10,8 @@ const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery
 const idle = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressedThisTick: false, skillSlotPressed: null,
   skillFromMouse: false, interactPressed: false, useHpPotionPressed: false, useMpPotionPressed: false };
 try {
-  const [{ GameWorld }, player, mobs, items, map, tidal, { SkillVfx }] = await Promise.all(
-    ['sim/world', 'sim/player', 'sim/mobs', 'data/items', 'sim/map', 'sim/tidalWave', 'render/skillVfx']
+  const [{ GameWorld }, player, mobs, items, map, tidal, { SkillVfx }, progression] = await Promise.all(
+    ['sim/world', 'sim/player', 'sim/mobs', 'data/items', 'sim/map', 'sim/tidalWave', 'render/skillVfx', 'sim/progression']
       .map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
   const w = new GameWorld();
   const tick = (input = idle) => w.update(1 / 60, input).events;
@@ -26,6 +26,8 @@ try {
     w.resetForClass(cls);
     const p = w.player;
     p.level = level;
+    // Skills start locked (rank 0); the arena hero has learned every skill at rank 1.
+    p.skillRanks = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0]];
     p.jobTier = tier;
     p.invulnTimer = 1e9;
     p.mp = p.maxMp = 5000;
@@ -60,8 +62,17 @@ try {
     const events = [];
     player.grantPlayerXp(p, p.xpToNext - p.xp, events);
     assert.equal(p.level, items.THIRD_JOB_LEVEL);
-    assert.equal(p.jobTier, 3, 'levelling to 30 activates tier 3');
+    // Reaching Lv.30 opens the tier but never switches to it on its own: the hero activates it from [K].
+    assert.equal(p.jobTier, 2, 'levelling to 30 does not switch tiers by itself');
     assert(events.some(e => e.type === 'toast' && e.text.includes('3rd Arch Sigma Skills')));
+    const learned = p.skillRanks[2];
+    p.skillRanks[2] = [0, 0, 0, 0];
+    const refused = [];
+    assert.equal(player.setPlayerJobTier(p, 3, refused), false, 'a tier without its basic attack learned stays inactive');
+    assert(refused.some(e => e.type === 'toast' && e.text.includes('Put a skill point')));
+    p.skillRanks[2] = learned;
+    assert.equal(player.setPlayerJobTier(p, 3, []), true);
+    assert.equal(p.jobTier, 3);
     assert.equal(player.setPlayerJobTier(p, 1, []), true);
     player.recalcPlayerDerivedStats(p);
     assert.equal(p.jobTier, 1, 'recalc never raises the tier');
@@ -77,8 +88,111 @@ try {
       w.applySavePayload({ ...save, level });
       assert.equal(w.player.jobTier, tier, 'loaded Lv.' + level);
     }
+    // A Lv.30 save that has not learned any 3rd job skill loads on the 2nd tier, so it can still attack.
+    w.applySavePayload({ ...save, level: 30, skillRanks: [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]] });
+    assert.equal(w.player.jobTier, 2);
     // 25% wider than the old 70%-of-screen circle (9.24 m).
     assert(Math.abs(items.INFERNO_PULSE_RADIUS - 9.24 * 1.25) < 0.02, String(items.INFERNO_PULSE_RADIUS));
+  }
+
+  // ---- Per-job skill points: separate pools, locked rank-0 skills, 40-point tabs, legacy migration
+  {
+    const sum = values => values.reduce((total, value) => total + value, 0);
+    const { tierSpBudget, totalSpForLevel, normalizeSkillTree, MAX_TIER_SP, JOB_TIER_LEVELS } = progression;
+    assert.equal(JOB_TIER_LEVELS[1], items.SECOND_JOB_LEVEL);
+    assert.equal(JOB_TIER_LEVELS[2], items.THIRD_JOB_LEVEL);
+    assert.equal(MAX_TIER_SP, 40);
+    // Earning rule: SP fills the job tabs in order, 40 each; the rest is banked for the reserved 4th job.
+    for (const [level, pools] of [[1, [1, 0, 0, 0]], [14, [40, 0, 0, 0]], [15, [40, 3, 0, 0]], [28, [40, 40, 2, 0]],
+      [30, [40, 40, 8, 0]], [41, [40, 40, 40, 1]], [90, [40, 40, 40, 148]]]) {
+      assert.deepEqual(tierSpBudget(level), pools, 'SP pools at Lv.' + level);
+    }
+    for (let level = 1; level <= 100; level++) {
+      assert.equal(sum(tierSpBudget(level)), totalSpForLevel(level), 'no SP lost at Lv.' + level);
+      if (level >= items.SECOND_JOB_LEVEL) assert.equal(tierSpBudget(level)[0], 40, '1st job tab full by Lv.14');
+      if (level >= 28) assert.equal(tierSpBudget(level)[1], 40, '2nd job tab full by Lv.28');
+      if (level >= 41) assert.equal(tierSpBudget(level)[2], 40, '3rd job tab full by Lv.41');
+    }
+
+    // A new hero starts with the Lv.1 SP already in the basic attack and can fight at once.
+    w.resetForClass('Warrior');
+    assert.deepEqual(w.player.skillRanks, [[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    assert.deepEqual(w.player.tierSp, [0, 0, 0, 0]);
+    assert.equal(w.player.jobTier, 1);
+    const { p: hero, target } = arena('Warrior', { level: 1, tier: 1 });
+    hero.skillRanks = [[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    assert(player.isSkillUnlocked(hero, 0), 'the basic attack works at Lv.1');
+    const swing = [...press(0, target), ...run(0.6)];
+    assert(hitsOn(swing, target).length >= 1, 'a Lv.1 hero hits with the basic attack');
+
+    // Levelling fills the 1st job pool, then opens the 2nd job's own pool at Lv.15 without switching tiers.
+    const levelEvents = [];
+    while (hero.level < 15) player.grantPlayerXp(hero, hero.xpToNext - hero.xp, levelEvents);
+    assert.deepEqual(hero.tierSp, [39, 3, 0, 0]);
+    assert.equal(hero.jobTier, 1, 'the 2nd tier waits until its basic attack is learned');
+    assert(levelEvents.some(e => e.type === 'toast' && e.text.includes('2nd Job')));
+    // Slot 1 is open but locked until a point goes in.
+    assert(!player.isSkillUnlocked(hero, 1));
+    hero.skillCooldowns = [0, 0, 0, 0];
+    const lockedEvents = run(0.05, { ...idle, skillSlotPressed: 1 });
+    assert.notEqual(hero.lastSkillSlot, 1, 'a locked skill does not cast');
+    assert(lockedEvents.some(e => e.type === 'toast' && e.text.includes('Put a skill point in')));
+    assert(player.upgradeSkillLevel(hero, 1, 1, [], 1));
+    assert(player.isSkillUnlocked(hero, 1), 'one point unlocks the skill');
+    // Points come only from that tier's pool, and a tab tops out at 4 × 10 = 40.
+    assert.equal(player.upgradeSkillLevel(hero, 1, 0, [], 99), true);
+    assert.equal(hero.skillRanks[0][0], 10);
+    for (const slot of [1, 2, 3]) player.upgradeSkillLevel(hero, 1, slot, [], 99);
+    assert.deepEqual(hero.skillRanks[0], [10, 10, 10, 10]);
+    assert.equal(hero.tierSp[0], 39 - 39, 'the 1st job pool is spent exactly on its 40-point tab');
+    assert.equal(player.upgradeSkillLevel(hero, 1, 0, [], 1), false, 'a full tab takes no more points');
+    assert.equal(hero.tierSp[1], 3, '1st job spending never touches the 2nd job pool');
+    assert.equal(player.upgradeSkillLevel(hero, 3, 0, [], 1), false, '3rd job skills wait for Lv.30');
+    assert.equal(player.setPlayerJobTier(hero, 2, []), false);
+    assert(player.upgradeSkillLevel(hero, 2, 0, [], 1));
+    assert.equal(player.setPlayerJobTier(hero, 2, []), true);
+    assert(player.isSkillUnlocked(hero, 0) && !player.isSkillUnlocked(hero, 1), 'the 2nd tier keeps its own locks');
+    // Damage and cooldown follow the skill's own tier rank.
+    const t1 = items.CLASS_SKILLS.Warrior[0], t2 = items.CLASS_SKILLS_TIER2.Warrior[0];
+    assert.equal(player.skillRankOf(hero, t1), 10);
+    assert.equal(player.skillRankOf(hero, t2), 1);
+    // Save round trip keeps per-tier ranks and pools.
+    const saved = JSON.parse(JSON.stringify(w.exportSavePayload()));
+    assert.deepEqual(saved.skillRanks, hero.skillRanks);
+    assert.deepEqual(saved.tierSp, hero.tierSp);
+    assert.equal(saved.sp, sum(hero.tierSp));
+    w.applySavePayload(saved);
+    assert.deepEqual(w.player.skillRanks, saved.skillRanks);
+    assert.deepEqual(w.player.tierSp, saved.tierSp);
+    assert.equal(w.player.jobTier, 2);
+
+    // Legacy saves: one shared rank list and one SP pool. Every point is refunded by level and the old ranks are
+    // re-applied to every unlocked tier, so existing heroes keep their skills usable.
+    const legacy = (className, level, skillLevels, sp) => {
+      const out = { ...saved, className, level, skillLevels, sp };
+      delete out.skillRanks; delete out.tierSp;
+      return out;
+    };
+    w.applySavePayload(legacy('Warrior', 90, [10, 10, 10, 10], 232));
+    assert.deepEqual(w.player.skillRanks, [[10, 10, 10, 10], [10, 10, 10, 10], [10, 10, 10, 10], [0, 0, 0, 0]]);
+    assert.deepEqual(w.player.tierSp, [0, 0, 0, 148]);
+    assert.equal(w.player.jobTier, 3);
+    assert(!('skillLevels' in w.player) && !('sp' in w.player));
+    for (const [className, level] of [['Mage', 100], ['Archer', 80], ['Warrior', 15], ['Archer', 5], ['Mage', 1]]) {
+      for (const ranks of [[10, 10, 10, 10], [1, 1, 1, 1], [7, 2, 10, 4]]) {
+        const tree = normalizeSkillTree({ level, skillLevels: ranks, sp: 0 });
+        assert.equal(sum(tree.tierSp) + sum(tree.skillRanks.flat()), totalSpForLevel(level), className + ' keeps every point');
+        assert.deepEqual(normalizeSkillTree({ level, ...tree }), tree, 'migration is idempotent');
+        for (let tier = 1; tier <= 3; tier++) for (let slot = 0; slot < 4; slot++) {
+          const open = progression.canRankSkill(level, tier, slot);
+          const rank = tree.skillRanks[tier - 1][slot];
+          if (!open) assert.equal(rank, 0);
+          else if (tierSpBudget(level)[tier - 1] >= 4) assert(rank >= 1, `${className} Lv.${level} tier ${tier} slot ${slot} stays usable`);
+          if (open && level >= 41) assert.equal(rank, ranks[slot], 'high-level heroes keep their exact ranks');
+        }
+        assert(tree.skillRanks[0][0] >= 1, 'the basic attack stays learned');
+      }
+    }
   }
 
   // ---- Real hit counts: the 2x rule reaches the mob, not just the formula. Fixed RNG, no crits.
@@ -350,7 +464,7 @@ try {
     const pulseTicks = [0];
     for (let i = 1; i <= 150; i++) if (hitsOn(tick(onto), target).length) pulseTicks.push(i);
     const beam = items.CLASS_SKILLS_TIER3.Mage[0];
-    const castTicks = Math.ceil(player.getEffectiveSkillCooldown(beam, p.skillLevels[0], p.stats.cdr) * 60 - 1e-9);
+    const castTicks = Math.ceil(player.getEffectiveSkillCooldown(beam, player.skillRankOf(p, beam), p.stats.cdr) * 60 - 1e-9);
     const gaps = pulseTicks.slice(1).map((t, i) => t - pulseTicks[i]);
     assert(gaps.length >= 5 && gaps.every(g => g === gaps[0]), 'steady pulses: ' + gaps.join(','));
     assert(Math.abs(castTicks / gaps[0] - items.AETHER_BEAM_PULSE_SPEEDUP) <= 0.05,
@@ -677,7 +791,38 @@ try {
     assert(p.grounded);
   }
 
-  console.log('Verified 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
+  // ---- Skill icons: every class skill in every tier, plus Double Jump and the Snail Mount, has its own 32×32 pixel icon.
+  {
+    const icons = await vite.ssrLoadModule('/src/assets/skillIcons.ts');
+    const ids = [];
+    for (const table of [items.CLASS_SKILLS, items.CLASS_SKILLS_TIER2, items.CLASS_SKILLS_TIER3]) {
+      for (const cls of ['Warrior', 'Mage', 'Archer']) for (const skill of table[cls]) ids.push(skill.id);
+    }
+    ids.push('double_jump', 'snail_mount');
+    assert.equal(ids.length, 3 * 3 * 4 + 2);
+    assert.deepEqual([...icons.SKILL_ICON_IDS].sort(), [...ids].sort(), 'icons exist for exactly the skills');
+    const prints = new Set();
+    for (const id of ids) {
+      assert(icons.hasSkillIcon(id), id + ' has an icon');
+      const raster = icons.skillIconRaster(id);
+      assert.equal(raster.length, icons.SKILL_ICON_SIZE * icons.SKILL_ICON_SIZE * 4);
+      assert.equal(icons.skillIconRaster(id), raster, id + ' raster is cached');
+      const colours = new Set();
+      for (let i = 0; i < raster.length; i += 4) {
+        assert.equal(raster[i + 3], 255, id + ' tile is opaque');
+        colours.add((raster[i] << 16) | (raster[i + 1] << 8) | raster[i + 2]);
+      }
+      assert(colours.size >= 8, id + ' has a shaded picture, not a blank tile (' + colours.size + ' colours)');
+      prints.add(Buffer.from(raster).toString('base64'));
+    }
+    assert.equal(prints.size, ids.length, 'every skill icon is distinct');
+    assert.equal(icons.skillIconRaster('not_a_skill'), null);
+    // Without a canvas (SSR) the HTML falls back to the skill's emoji.
+    assert.equal(icons.skillIconUrl('w_slash'), null);
+    assert(icons.skillIconHtml('w_slash', 24).includes(items.CLASS_SKILLS.Warrior[0].icon));
+  }
+
+  console.log('Verified 38 distinct 32x32 skill icons, per-job skill point pools (earning, locked skills, 40-point tabs, legacy migration), 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
 } finally {
   await vite.close();
 }
