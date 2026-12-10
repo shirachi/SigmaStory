@@ -1283,7 +1283,7 @@ body {
 }
 
 .admin-dialog {
-  width: min(820px, 95vw);
+  width: min(1000px, 96vw);
 }
 
 .admin-layout {
@@ -2649,5 +2649,79 @@ body {
 .item-card-top .item-icon,
 .quest-reward .item-icon,
 .admin-inv-row .item-icon { width: 16px; height: 16px; margin: -2px 2px 0 0; }
+/* --- Admin console item panels (give picker + remove list) --- */
+.admin-item-panel { display: flex; flex-direction: column; gap: 6px; }
+.admin-panel-title { font-size: 11px; font-weight: 800; color: var(--teal-ink); }
+.admin-item-panel .tab-bar { padding-bottom: 6px; }
+.admin-item-panel .tab-btn { font-size: 10px; padding: 4px 8px; }
+.admin-pick-tools { display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; }
+.admin-pick-tools input[type="search"] { flex: 1; min-width: 180px; }
+.admin-qty-field { width: 62px; }
+.admin-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.admin-item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.admin-item-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--hud-border);
+  background: rgba(0, 0, 0, 0.25);
+}
+.admin-item-icon.rarity-uncommon { border-color: var(--rarity-uncommon); }
+.admin-item-icon.rarity-rare { border-color: var(--rarity-rare); }
+.admin-item-icon.rarity-epic { border-color: var(--rarity-epic); }
+.admin-item-icon.rarity-legendary { border-color: var(--rarity-legendary); }
+.admin-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.admin-item-name { font-weight: 800; }
+.admin-item-qty { color: var(--hud-text); }
+.admin-item-equipped { color: var(--gold); font-size: 9px; }
+.admin-item-meta { font-size: 9px; color: var(--hud-muted); text-transform: capitalize; }
+.admin-item-class { color: var(--teal-ink); }
+.admin-item-stats { display: flex; flex-wrap: wrap; gap: 3px; }
+.admin-stat-chip {
+  font-size: 9px;
+  padding: 1px 5px;
+  color: var(--hud-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hud-border);
+}
+.admin-stat-chip strong { color: var(--hud-text); }
+.admin-item-actions { display: flex; gap: 4px; flex: 0 0 auto; align-items: center; }
+.admin-mini-btn { padding: 2px 6px; font-size: 9px; }
+.admin-mini-btn.danger { color: var(--danger-ink); }
+.admin-empty { color: var(--hud-muted); font-size: 10px; padding: 6px 2px; }
+.admin-equipped { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.admin-equipped:empty { display: none; }
+.admin-equip-label { font-size: 9px; color: var(--hud-muted); font-weight: 800; }
+.admin-equip-chip {
+  font-size: 9px;
+  padding: 1px 5px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.admin-equip-chip em { color: var(--hud-muted); font-style: normal; text-transform: capitalize; }
+.admin-equip-chip small { color: var(--hud-muted); }
+.admin-item-icon .item-icon { width: 24px; height: 24px; }
+
 .pickup-feed-row .item-icon { width: 16px; height: 16px; margin-right: 5px; }
 .slot-icon:has(.item-icon) { filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.6)); }

@@ -7,9 +7,9 @@ globalThis.window = { localStorage: { getItem: key => values.get(key), setItem: 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const [{ GameWorld }, player, map, { FRONTIER_ITEMS, FRONTIER_LOOT, FRONTIER_SETS }, { FRONTIER_QUESTS },
-    { ITEM_BY_ID }, combat, animation] = await Promise.all([
+    { ITEM_BY_ID, ITEMS }, combat, animation, adminItems] = await Promise.all([
     'sim/world', 'sim/player', 'sim/map', 'data/frontierGear', 'data/frontierQuests', 'data/items',
-    'sim/frontierCombat', 'assets/heroAnimation',
+    'sim/frontierCombat', 'assets/heroAnimation', 'ui/adminItems',
   ].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
   const w = new GameWorld();
   const idle = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressedThisTick: false, skillSlotPressed: null,
@@ -974,6 +974,18 @@ try {
       }
     }
   }
+  const { itemStatLines, adminItemMatches, adminTabCounts } = adminItems;
+  assert.deepEqual(itemStatLines({ stats: { atk: 5, critChance: 0.05, buffDef: 3 } }),
+    [{ label: 'ATK', value: '+5' }, { label: 'Crit', value: '+5%' }, { label: 'DEF Buff', value: '+3 (45s)' }]);
+  assert.deepEqual(itemStatLines({}), []);
+  const counts = adminTabCounts(ITEMS);
+  assert.equal(counts.all, ITEMS.length);
+  assert.equal(counts.equipment + counts.consumable + counts.material + counts.quest, ITEMS.length);
+  const equip = ITEMS.filter(i => i.category === 'equipment' && i.slot === 'weapon');
+  assert(equip.length > 0 && equip.every(i => adminItemMatches(i, 'equipment', 'weapon', '')));
+  assert(!equip.some(i => adminItemMatches(i, 'equipment', 'boots', '')) && !equip.some(i => adminItemMatches(i, 'consumable', 'any', '')));
+  assert(adminItemMatches(equip[0], 'all', 'any', equip[0].name.toUpperCase()));
+  assert(!adminItemMatches(equip[0], 'all', 'any', 'zzzz-no-such-item'));
   console.log('Verified tier 3 pose clips for all slots and that every tier 3 skill deals 2x its tier 2 counterpart (hit lines and shots included).');
   {
     // Minimap / world NPC quest markers: "?" (ready) beats "!" (available).
