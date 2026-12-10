@@ -1,5 +1,6 @@
 import type { GameMap, MobKind, MobState, PlayerState, SimEvent } from './types';
 import { WORLD_DEPTH, WORLD_WIDTH } from './worldLayout';
+import { HOT_DOG_GATED_WAYSTONES, isHotDogGateOpen } from './hotDogGate';
 
 /** World-map reveal brush: everything within this many tiles of the hero's path is uncovered (≈1/5 of the Training Meadow). */
 export const REVEAL_RADIUS = 21;
@@ -212,6 +213,7 @@ export const FRONTIER_LEVELS: Readonly<Record<string, number>> = {
 export function canTravel(player: PlayerState, pointId: string, zoneId: string): boolean {
   const minLevel = FRONTIER_LEVELS[pointId];
   if (minLevel && player.level < minLevel) return false;
+  if (HOT_DOG_GATED_WAYSTONES.has(pointId) && !isHotDogGateOpen(player)) return false;
   return player.journal.waystones.includes(pointId) || Boolean(minLevel && zoneId === 'havenbrook-town');
 }
 

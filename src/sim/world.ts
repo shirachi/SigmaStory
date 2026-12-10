@@ -20,6 +20,7 @@ import {
 } from './map';
 import { applyVenom, createInitialMobs, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
+import { HOT_DOG_GATE, HOT_DOG_GATE_ALERT, HOT_DOG_GATE_BARRIER_ID, HOT_DOG_GATE_QUEST_ID, isHotDogGateOpen, syncHotDogGate } from './hotDogGate';
 import { activeMainQuest, MAIN_GATE_QUEST_ID, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
   acceptQuest,
@@ -208,6 +209,7 @@ export class GameWorld {
   private readonly signProps: MapProp[];
   private readonly alienGuardProps: MapProp[];
   private readonly alienGateSealProp: MapProp | null;
+  private readonly hotDogGateBarrier: MapProp | null;
   private readonly shrineProps: MapProp[];
   private readonly chestProps: MapProp[];
   private readonly bounceProps: MapProp[];
@@ -218,13 +220,20 @@ export class GameWorld {
     this.signProps = this.map.props.filter((p) => (p.kind === 'signpost' || p.kind === 'bulletin_board') && Boolean(p.signTitle));
     this.alienGuardProps = this.map.props.filter((p) => p.kind === 'alien_guard');
     this.alienGateSealProp = this.map.props.find((p) => p.kind === 'alien_gate_seal') ?? null;
+    this.hotDogGateBarrier = this.map.props.find((p) => p.id === HOT_DOG_GATE_BARRIER_ID) ?? null;
     this.shrineProps = this.map.props.filter((p) => p.kind === 'healing_shrine');
     this.chestProps = this.map.props.filter((p) => p.kind === 'treasure_chest');
     this.bounceProps = this.map.props.filter((p) => p.kind === 'bounce_shroom');
     this.campfireProps = this.map.props.filter((p) => p.kind === 'campfire');
     this.player = createInitialPlayer(this.map, initialClass);
     seedFog(this.player, this.map);
+    syncHotDogGate(this.hotDogGateBarrier, this.player);
     this.mobs = createInitialMobs(this.map);
+  }
+
+  /** The causeway guards let this hero into the Hot Dog Kingdom (src/sim/hotDogGate.ts). */
+  isHotDogGateOpen(): boolean {
+    return isHotDogGateOpen(this.player);
   }
 
   isXenonGateUnlocked(): boolean {
@@ -359,6 +368,7 @@ export class GameWorld {
     const mainLineEvents: SimEvent[] = [];
     syncMainLine(p, mainLineEvents);
     this.player = p;
+    syncHotDogGate(this.hotDogGateBarrier, p);
     this.resetEncounter();
     this.pendingEvents.push(...mainLineEvents);
   }
@@ -390,6 +400,7 @@ export class GameWorld {
     this.clockSeconds = START_TIME;
     this.player = createInitialPlayer(this.map, cls, appearance);
     seedFog(this.player, this.map);
+    syncHotDogGate(this.hotDogGateBarrier, this.player);
     this.resetEncounter();
     const first = activeMainQuest(this.player);
     if (first) this.pendingEvents.push({ type: 'toast', text: questLabel(first), tone: 'epic' });
@@ -531,6 +542,14 @@ export class GameWorld {
         this.pendingEvents.push({
           type: 'toast',
           text: '🗝 Xenon Rift Gate UNSEALED! Head south of Cloudstep Terraces to enter Xenon Expanse!',
+          tone: 'epic',
+        });
+      }
+      if (questId === HOT_DOG_GATE_QUEST_ID) {
+        syncHotDogGate(this.hotDogGateBarrier, this.player);
+        this.pendingEvents.push({
+          type: 'toast',
+          text: 'Word travels west: the causeway guards Natty and Zaymoney raise their swords. The Hot Dog Kingdom is open to you.',
           tone: 'epic',
         });
       }
@@ -804,6 +823,7 @@ export class GameWorld {
       if(this.room){
         stepPlayer(this.player,{...tickInput,skillSlotPressed:null},this.room,[],[],[],FIXED_DT,frameEvents);
       } else {
+        syncHotDogGate(this.hotDogGateBarrier, this.player);
         stepPlayer(this.player, tickInput, this.map, this.mobs, this.drops, this.projectiles, FIXED_DT, frameEvents, this.summons);
         stepMobs(this.mobs, this.player, this.map, this.projectiles, this.hazards, FIXED_DT, frameEvents);
         this.stepAfflictions(FIXED_DT, frameEvents);
@@ -924,6 +944,14 @@ export class GameWorld {
         };
       }
     }
+    const hotDogGateOpen = this.isHotDogGateOpen();
+    // The causeway guards call out to anyone approaching the crossed swords before earning passage.
+    if (!guardAlert && !house && !hotDogGateOpen && !this.player.dead && this.player.x > HOT_DOG_GATE.x &&
+      Math.abs(this.player.x - HOT_DOG_GATE.guardX) < 9 && Math.abs(this.player.z - HOT_DOG_GATE.z) < 9) {
+      const [north, south] = HOT_DOG_GATE.guardZ;
+      const guardZ = Math.abs(this.player.z - north) < Math.abs(this.player.z - south) ? north : south;
+      guardAlert = { x: HOT_DOG_GATE.guardX, y: (this.hotDogGateBarrier?.baseY ?? 0) + 5.4, z: guardZ, text: HOT_DOG_GATE_ALERT };
+    }
 
     return {
       room: this.room,
@@ -941,6 +969,7 @@ export class GameWorld {
       activeBoss:this.room?null:activeBoss,
       nearbyNpc: this.findNearbyNpc(),
       xenonGateUnlocked,
+      hotDogGateOpen,
       guardAlert,
       events: frameEvents,
     };

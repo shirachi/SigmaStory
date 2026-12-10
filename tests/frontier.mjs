@@ -593,6 +593,13 @@ try {
   assert(kingdomRatio>.45&&kingdomRatio<.55,'kingdom size '+kingdomRatio);
   const glacier=w.map.fastTravelPoints.find(p=>p.id==='glacier-ridge');
   const { HOT_DOG_THRONE } = await vite.ssrLoadModule('/src/sim/hotDogKingdom.ts');
+  // The causeway guards hold the kingdom shut until the Zephira line is done (tests/places.mjs covers the gate).
+  const { HOT_DOG_GATE_QUEST_ID } = await vite.ssrLoadModule('/src/sim/hotDogGate.ts');
+  w.teleportToTown(true);
+  w.update(1/60,idle);
+  assert(!walkableRoute(glacier,w.map.fastTravelPoints.find(p=>p.id==='hot-dog-kingdom')),'causeway gate shut');
+  w.player.quests.push({questId:HOT_DOG_GATE_QUEST_ID,status:'completed',count:1});
+  w.update(1/60,idle);
   for(const id of ['hot-dog-kingdom','frankfurt-city']){
     const stone=w.map.fastTravelPoints.find(p=>p.id===id);
     assert.equal(stone.minLevel,85);
