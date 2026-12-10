@@ -47,6 +47,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/sim/player.ts` | Movement, swimming (water & lava DoT + post-lava burn), debuff ticking (`burn`/`chill`/`poison`/`shock`), Level 1–100 progression, Arch Sigma skills, Double Jump (Lv.10+), death/respawn |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
 | `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`, `revealed` base64 bitset of uncovered 4×4-tile map cells with `stampReveal`/`isRevealed`) |
+| `src/data/gearExpansion.ts` | Seven gap-filling class sets (Lv.21–81), 30 universal rings, pizza outpost rewards, and every expansion item's source (drops, Foundry shop, quest-only and boss-only lists) |
 | `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st, 2nd & 3rd Tier Arch Sigma skill tables (`CLASS_SKILLS_TIER3`: tier-3 damage is derived as 2× the tier-2 skill in the same slot) |
 | `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
 | `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |
@@ -112,6 +113,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 ## 6. Gameplay & Naming Invariants
 
 - **Class-Exclusive Equipment**: All armor/weapons/accessories (except rare universal storyline relics) MUST define `classReq: 'Warrior' | 'Mage' | 'Archer'` and enforce class-only equipping.
+- **Rings & Gear Holders**: Heroes wear 5 rings (`ring1`–`ring5`) plus 1 `accessory`. Items with `slot: 'ring'` are universal jewellery (no `classReq`), fill the first free ring holder, never go into `accessory`, and are never worn twice. Ring stats stay modest (a fifth to a third of a same-level accessory; five regular rings add about 2–7% skill damage; budget in `src/data/gearExpansion.ts`). Holder lists, `emptyGear()` and save normalisation live in `src/sim/gearSlots.ts`.
 - **Rare Equipment Drops**: Keep equipment drops rare (~5%) so collecting gear feels rewarding.
 - **Sigma Naming Rule**: Do NOT put `"Sigma"` in generic items or skill names. Only these uses are allowed:
   1. The rare item **`Sigma Trace`** (`sigma_trace`),

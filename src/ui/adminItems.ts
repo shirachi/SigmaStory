@@ -1,4 +1,4 @@
-import type { EquipSlot, ItemDef, ItemStats } from '../sim/types';
+import type { ItemDef, ItemSlot, ItemStats } from '../sim/types';
 
 /** Pure helpers for the admin console's item give / remove lists (no DOM, unit-testable). */
 
@@ -12,7 +12,7 @@ export const ADMIN_ITEM_TABS: ReadonlyArray<{ id: AdminItemTab; label: string }>
   { id: 'quest', label: '📜 Quest' },
 ];
 
-export type AdminSlotFilter = 'any' | EquipSlot;
+export type AdminSlotFilter = 'any' | ItemSlot;
 
 export const ADMIN_SLOT_FILTERS: ReadonlyArray<{ id: AdminSlotFilter; label: string }> = [
   { id: 'any', label: 'Any slot' },
@@ -21,6 +21,7 @@ export const ADMIN_SLOT_FILTERS: ReadonlyArray<{ id: AdminSlotFilter; label: str
   { id: 'armor', label: 'Armor' },
   { id: 'boots', label: 'Boots' },
   { id: 'accessory', label: 'Accessory' },
+  { id: 'ring', label: 'Ring' },
 ];
 
 /** Stat lines formatted like the in-game item tooltip, as plain "Label +value" pairs. */

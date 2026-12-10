@@ -1,5 +1,6 @@
 import type { MobKind, PlayerClass, QuestDef } from '../sim/types';
 import { MOB_LOOT_TABLES } from './items';
+import { RING_QUEST_REWARDS, SET_QUEST_REWARDS, setPieceId } from './gearExpansion';
 
 /**
  * Town quest lines: one storyline per settlement (4–8 quests) and per city (10–20 quests).
@@ -552,6 +553,19 @@ export const TOWN_QUESTS: QuestDef[] = [
   ...CLAY, ...BELL, ...SALT_QUAY, ...STAR_HOUSES, ...XENON_HARBOR, ...XENON_AURORA, ...XENON_CROWN,
   ...THISTLEWICK, ...RIMEHOLLOW, ...CINDERREACH, ...WOODS_KEEP, ...GROVE_KEEP,
 ];
+
+// Quest-only gear (src/data/gearExpansion.ts): one set piece per quest along a line, and universal rings as extra items.
+{
+  const byId = new Map(TOWN_QUESTS.map(q => [q.id, q]));
+  const quest = (id: string) => { const q = byId.get(id); if (!q) throw new Error('gear reward quest missing: ' + id); return q; };
+  for (const [set, bySlot] of Object.entries(SET_QUEST_REWARDS))
+    for (const [slot, id] of Object.entries(bySlot) as Array<[keyof typeof bySlot, string]>)
+      quest(id).rewardByClass = gear(setPieceId(set, 'Warrior', slot), setPieceId(set, 'Mage', slot), setPieceId(set, 'Archer', slot));
+  for (const [id, itemId] of Object.entries(RING_QUEST_REWARDS)) {
+    const q = quest(id);
+    q.rewardItems = [...(q.rewardItems ?? []), { itemId, qty: 1 }];
+  }
+}
 
 const ids = (quests: QuestDef[]) => quests.map(q => q.id);
 

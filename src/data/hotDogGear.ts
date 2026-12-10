@@ -1,10 +1,10 @@
-import type { EquipSlot, ItemDef, ItemStats, MobKind, PlayerClass } from '../sim/types';
+import type { CoreSlot, ItemDef, ItemStats, MobKind, PlayerClass } from '../sim/types';
 
 /** Hot Dog Kingdom (Lv.85–95) loot: monster materials, royal food and three class gear lines. */
-type Piece = [id: string, name: string, slot: EquipSlot, level: number, stats: ItemStats, from: MobKind, description: string];
+type Piece = [id: string, name: string, slot: CoreSlot, level: number, stats: ItemStats, from: MobKind, description: string];
 
-const icons: Record<EquipSlot, string> = { weapon: '⚔', armor: '🛡', helmet: '🪖', boots: '🥾', accessory: '💍' };
-const classIcons: Partial<Record<PlayerClass, Partial<Record<EquipSlot, string>>>> = {
+const icons: Record<CoreSlot, string> = { weapon: '⚔', armor: '🛡', helmet: '🪖', boots: '🥾', accessory: '💍' };
+const classIcons: Partial<Record<PlayerClass, Partial<Record<CoreSlot, string>>>> = {
   Mage: { weapon: '🔮', armor: '👘', helmet: '🎩' },
   Archer: { weapon: '🏹', armor: '🧥', helmet: '🎩' },
 };

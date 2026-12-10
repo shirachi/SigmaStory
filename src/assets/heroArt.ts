@@ -1,4 +1,4 @@
-import { CharacterAppearance, EquipSlot, PlayerClass } from '../sim/types';
+import { CharacterAppearance, CoreSlot, PlayerClass } from '../sim/types';
 import { FRAME_HEIGHT, FRAME_WIDTH, HeroPose, SOLE } from './heroAnimation';
 import { gearPalette, ItemLook } from './itemLook';
 
@@ -81,7 +81,7 @@ const colors = {
 };
 
 /** The visual recipe of each equipped item; a missing slot draws the class default (hair, rags, class weapon). */
-export type GearLooks = Partial<Record<EquipSlot, ItemLook | null>>;
+export type GearLooks = Partial<Record<CoreSlot, ItemLook | null>>;
 
 const HARD_ARMOR = new Set<string>(['plate', 'mail', 'cuirass', 'shell', 'brigandine', 'suit']);
 const DRAPE_ARMOR = new Set<string>(['cloak', 'cape', 'mantle']);

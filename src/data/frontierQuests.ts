@@ -1,9 +1,9 @@
-import type { EquipSlot, PlayerClass, QuestDef } from '../sim/types';
+import type { CoreSlot, PlayerClass, QuestDef } from '../sim/types';
 
 const mara = 'npc_tidekeeper';
 const ivo = 'npc_clockwarden';
 
-function setReward(district: 'brine' | 'dusk', slot: EquipSlot): Record<PlayerClass, string> {
+function setReward(district: 'brine' | 'dusk', slot: CoreSlot): Record<PlayerClass, string> {
   const ids = district === 'brine' ? ['breakwater', 'sounding', 'foamrunner'] : ['meridian', 'parallax', 'nightjar'];
   return { Warrior: ids[0] + '_' + slot, Mage: ids[1] + '_' + slot, Archer: ids[2] + '_' + slot };
 }

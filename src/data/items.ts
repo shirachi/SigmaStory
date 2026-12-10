@@ -2,6 +2,7 @@ import { ItemDef, MobKind, PlayerClass, SkillDef } from '../sim/types';
 import { screenCoverRadius } from '../sim/viewMetrics';
 import { FRONTIER_ITEMS, FRONTIER_LOOT } from './frontierGear';
 import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
+import { EXPANSION_ITEMS, EXPANSION_LOOT } from './gearExpansion';
 
 // ============================================================================
 // ARCH SIGMA SKILLS (1st Tier Lv.1/4/7/10 + 2nd Evolved Tier Unlocked at Lv.15!)
@@ -792,6 +793,7 @@ export function computeSocialRank(level: number, bossKills: number): { name: str
 export const ITEMS: ItemDef[] = [
   ...FRONTIER_ITEMS,
   ...HOT_DOG_ITEMS,
+  ...EXPANSION_ITEMS,
   // --- STARTER TORN RAG CLOTHES (EVERY NEW CHARACTER STARTS IN TORN RAGS!) ---
   { id: 'warrior_rags', name: 'Torn Burlap Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Frayed, torn-up Warrior starter rags.', stats: { def: 1, maxHp: 2 } },
   { id: 'mage_rags', name: 'Torn Linen Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Patched, torn-up Mage starter rags.', stats: { def: 1, maxMp: 4 } },
@@ -1230,3 +1232,8 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
     { itemId: 'xenon_void_longbow', chance: 0.3 },
   ],
 };
+
+// Gear expansion drops (sets, rings, boss-only pieces) join each monster's table.
+for (const [kind, extra] of Object.entries(EXPANSION_LOOT) as Array<[MobKind, MobDropRule[]]>) {
+  MOB_LOOT_TABLES[kind] = [...MOB_LOOT_TABLES[kind], ...extra];
+}

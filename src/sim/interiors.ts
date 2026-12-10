@@ -2,6 +2,7 @@ import { localDialogue } from './regionalDialogue';
 import { worldX, worldZ } from './worldLayout';
 import { BUILDING_KINDS, getTileAt, getZoneInfoAt, isPositionBlocked } from './map';
 import type { GameMap, MapProp, NpcDef, SurfaceType, Vec3, ZoneInfo } from './types';
+import { FOUNDRY_SHOP_ITEMS } from '../data/gearExpansion';
 
 type Furnishing = 'bed' | 'table' | 'rack' | 'hearth' | 'shelf' | 'anvil';
 export interface Fixture {
@@ -345,10 +346,11 @@ export const houses: House[] = [
       baseY: 0,
       shirtColor: '#553c9a',
       accentColor: '#f5c451',
-      greeting: 'Clockwork Foundry crafts armor exclusive to Dusk Orrery — built for Lv.50+ legends!',
+      greeting: 'Clockwork Foundry crafts armor exclusive to Dusk Orrery — built for Lv.50+ legends, and our Lv.66 Foundry line for heroes headed south!',
       lines: ['Once you master Dusk Orrery, seek the Lv.70+ Xenon Expanse alien rift far to the south!'],
       shopItemIds: [
         'orrery_brass_aegis', 'orrery_star_mantle', 'orrery_eclipse_coat',
+        ...FOUNDRY_SHOP_ITEMS,
         'ember_archrobe', 'cinder_mask', 'pink_cape',
       ],
     },
