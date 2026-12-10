@@ -4,6 +4,7 @@ import { START_TIME, worldTime } from './worldClock';
 import { buildRoom, insideDoor, outsideDoor, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
 import { ITEM_BY_ID } from '../data/items';
+import { seedFog, trackExploration } from './exploration';
 import { canTravel, discoverWaystone, HUNTS, huntPay, restoreJournal, SEALS } from './fieldJournal';
 import {
   ALIEN_Z,
@@ -213,6 +214,7 @@ export class GameWorld {
     this.bounceProps = this.map.props.filter((p) => p.kind === 'bounce_shroom');
     this.campfireProps = this.map.props.filter((p) => p.kind === 'campfire');
     this.player = createInitialPlayer(this.map, initialClass);
+    seedFog(this.player, this.map);
     this.mobs = createInitialMobs(this.map);
   }
 
@@ -339,6 +341,7 @@ export class GameWorld {
     recalcPlayerDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
+    seedFog(p, this.map, Boolean(this.room));
     this.player = p;
     this.resetEncounter();
   }
@@ -369,6 +372,7 @@ export class GameWorld {
     this.room = null;
     this.clockSeconds = START_TIME;
     this.player = createInitialPlayer(this.map, cls, appearance);
+    seedFog(this.player, this.map);
     this.resetEncounter();
   }
 
@@ -789,6 +793,7 @@ export class GameWorld {
         this.stepDrops(FIXED_DT, frameEvents);
         if (this.tickCount % 12 === 0) {
           discoverWaystone(this.player, this.map, frameEvents);
+          trackExploration(this.player, frameEvents);
           // Auto-clear custom double-click map pin once player arrives!
           const cp = this.player.journal.customPin;
           if (cp && Math.hypot(this.player.x - cp.x, this.player.z - cp.z) <= 5.5) {
