@@ -258,8 +258,16 @@ export interface SkillDef {
   reach: number;
   unlockLevel?: number;
   hitLines?: number;
+  /** Parallel projectiles per cast that all strike the same target (twin shots, 3-arrow bursts). */
+  shots?: number;
   tier?: 1 | 2 | 3;
-  kind: 'melee' | 'flaming_melee' | 'dash_melee' | 'warcry_aoe' | 'projectile' | 'fireball' | 'blink' | 'chain_lightning' | 'arrow' | 'volley' | 'vault_shot' | 'arrow_rain';
+  kind:
+    | 'melee' | 'flaming_melee' | 'dash_melee' | 'warcry_aoe' | 'projectile' | 'fireball' | 'blink' | 'chain_lightning'
+    | 'arrow' | 'volley' | 'vault_shot' | 'arrow_rain'
+    // 3rd job kinds
+    | 'rapid_thrust' | 'guard_buff' | 'wing_scissor'
+    | 'arrow_burst' | 'poison_volley' | 'sky_volley' | 'bounce_arrow'
+    | 'arcane_beam' | 'tidal_wave' | 'summon_spirit' | 'fire_pulse';
   description: string;
 }
 
@@ -343,7 +351,9 @@ export interface ProjectileState {
     | 'cloud_bolt'
     | 'plasma_orb'
     | 'star_antler'
-    | 'confetti_blast';
+    | 'confetti_blast'
+    | 'venom_arrow'
+    | 'comet_arrow';
   x: number;
   y: number;
   z: number;
@@ -355,6 +365,25 @@ export interface ProjectileState {
   life: number;
   maxLife: number;
   hitIds: Set<string>;
+  /** Player shots: apply this affliction on hit. */
+  onHit?: 'poison' | 'frost';
+  /** Player shots: remaining ricochets to fresh targets after a hit. */
+  bounces?: number;
+}
+
+/** A player-owned summon (the Mage's ice spirit). Lives in GameWorld.summons, never in the mob list. */
+export interface SummonState {
+  id: string;
+  kind: 'ice_spirit';
+  x: number;
+  y: number;
+  z: number;
+  life: number;
+  maxLife: number;
+  attackTimer: number;
+  min: number;
+  max: number;
+  reach: number;
 }
 
 export interface HazardTelegraph {
@@ -539,6 +568,15 @@ export interface MobState {
   enraged?: boolean;
   /** Set on adds summoned by a boss phase. Adds never respawn on their own. */
   summonerId?: string;
+  /** Archer venom: seconds of poison left and the tick accumulator. */
+  poisonTimer?: number;
+  poisonTick?: number;
+  /** Movement and attack slow (50%) from venom. */
+  slowTimer?: number;
+  /** Terrain-safe knockback still to travel (Tidal Surge), along shoveX/shoveZ. */
+  shoveLeft?: number;
+  shoveX?: number;
+  shoveZ?: number;
 }
 
 export interface PlayerState {
@@ -615,7 +653,8 @@ export interface PlayerState {
   attackAnimTimer: number;
   attackAnimDuration: number;
   lastSkillSlot: SkillDef['slot'];
-  pendingStrike: { min: number; max: number; delay: number; pulse?: number } | null;
+  /** `tier` pins the skill table the strike was cast from (the Mage beam falls back to tier 2). */
+  pendingStrike: { min: number; max: number; delay: number; pulse?: number; tier?: 1 | 2 | 3; tx?: number; tz?: number } | null;
   bufferedSkill: { slot: number; aim: InputState['aimWorld'] } | null;
   travelAttack: { dx: number; dz: number; remaining: number; angle: number; min: number; max: number; strike: boolean } | null;
   leapSlamAttack?: {
@@ -629,6 +668,14 @@ export interface PlayerState {
     evolved: boolean;
     speed: number;
   } | null;
+  /** Archer Skyfall: float in the air, then rain a ring of arrows on the target point. */
+  skyVolley?: { timer: number; x: number; z: number; min: number; max: number; lines: number; fired: boolean } | null;
+  /** Warrior Iron Bastion: +50% DEF and +50% max HP while above zero (applied in recalcPlayerDerivedStats). */
+  guardBuffTimer: number;
+  /** Mage Aether Beam: seconds the beam stays lit, its aim and the MP drain accumulator. */
+  beamTimer: number;
+  beamAngle: number;
+  beamMpAccum: number;
   mountState: 'none' | 'summoning' | 'riding' | 'dismissing';
   mountAnimTimer: number;
   townTeleportCooldown: number;
@@ -724,6 +771,12 @@ export type SimEvent =
       z: number;
     }
   | { type: 'mount_changed'; state: 'summoning' | 'riding' | 'dismissing' | 'none' }
+  | { type: 'thrust'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'ember_storm'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'scissor_slash'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'arrow_ring'; x: number; y: number; z: number; radius: number }
+  | { type: 'tidal_wave'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
   | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic' };
 
 export interface WorldSnapshot {
@@ -736,6 +789,7 @@ export interface WorldSnapshot {
   mobs: readonly Readonly<MobState>[];
   drops: readonly Readonly<WorldDrop>[];
   projectiles: readonly Readonly<ProjectileState>[];
+  summons: readonly Readonly<SummonState>[];
   hazards: readonly Readonly<HazardTelegraph>[];
   zone: ZoneInfo;
   activeBoss: Readonly<MobState> | null;

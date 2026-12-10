@@ -17,8 +17,12 @@ export const DIRECTIONS: Record<Direction8, [number, boolean]> = {
 export function currentHeroPose(player: Readonly<PlayerState>, landing: number, reduceMotion: boolean): number {
   if (player.attackAnimTimer > 0) {
     const elapsed = player.attackAnimDuration - player.attackAnimTimer;
-    const triple = player.className === 'Warrior' && player.jobTier === 2 && player.lastSkillSlot === 1;
-    const progress = triple && elapsed<.345 ? (elapsed%.115)/.115 : triple ? .9 : elapsed/player.attackAnimDuration;
+    // Warrior pulse skills replay the swing per pulse: triple cleaves (tier 2 and 3) and Tempest Thrust (tier 3).
+    const warrior = player.className === 'Warrior';
+    const triple = warrior && player.jobTier >= 2 && player.lastSkillSlot === 1;
+    const thrust = warrior && player.jobTier === 3 && player.lastSkillSlot === 0;
+    const period = triple ? .115 : thrust ? .08 : 0;
+    const progress = period && elapsed < period * 3 ? (elapsed % period) / period : period ? .9 : elapsed / player.attackAnimDuration;
     const phase = progress < 0.13 ? 0 : progress < 0.32 ? 1 : progress < 0.56 ? 2 : progress < 0.81 ? 3 : 4;
     return attackStart + (player.grounded ? 0 : 20) + player.lastSkillSlot * attackFrames + phase;
   }

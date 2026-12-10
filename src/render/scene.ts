@@ -35,6 +35,7 @@ import {
   vectorToDirection8,
 } from '../sim/types';
 import { CameraController } from './camera';
+import { SkillVfx } from './skillVfx';
 import { SNAIL_DISMOUNT_ANIM_TIME, SNAIL_MOUNT_ANIM_TIME } from '../sim/player';
 import { ITEM_BY_ID } from '../data/items';
 import { itemIconRaster } from '../assets/itemIcons';
@@ -182,6 +183,8 @@ const PROJECTILE_COLORS: Record<ProjectileState['style'], number> = {
   plasma_orb: 0xff3df2,
   star_antler: 0x3ef7ff,
   confetti_blast: 0xffe066,
+  venom_arrow: 0x8ce99a,
+  comet_arrow: 0xffd43b,
 };
 
 export class GameRenderer {
@@ -267,6 +270,7 @@ export class GameRenderer {
   private ambientParticleTimer = 0;
   private readonly npcMeshes: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
   private readonly projVisuals = new Map<string, THREE.Mesh>();
+  private readonly skillVfx: SkillVfx;
   private readonly hazardVisuals = new Map<string, THREE.Mesh>();
 
   private readonly slashTexture = createSlashArcTexture();
@@ -378,6 +382,11 @@ export class GameRenderer {
     });
     this.playerShadow = new THREE.Mesh(shadowGeo, shadowMat);
     this.scene.add(this.playerShadow);
+    this.skillVfx = new SkillVfx(
+      this.scene,
+      (x, y, z, vx, vy, vz, color, life, gravity) => this.spawnSpark(x, y, z, vx, vy, vz, color, life, gravity),
+      (x, y, z, radius, color) => this.spawnRingVfx(x, y, z, radius, color),
+    );
   }
 
   setPortraitChangeHook(cb: (url: string) => void): void {
@@ -549,6 +558,7 @@ export class GameRenderer {
     this.updateMobs(snapshot.mobs, player.x, player.z);
     this.updateDrops(snapshot.drops);
     this.updateProjectiles(snapshot.projectiles);
+    this.skillVfx.update(player, snapshot.summons, dt, this.elapsedTime);
     this.updateHazards(snapshot.hazards);
     this.updateAmbientAtmosphere(snapshot, dt);
 
@@ -677,6 +687,21 @@ export class GameRenderer {
         this.spawnBurst(ev.x, ev.y + 1.2, ev.z, 18, color);
         break;
       }
+      case 'scissor_slash':
+        this.flameFlashTimer = 0.28;
+        this.triggerShake(0.4, 0.22);
+        this.skillVfx.handle(ev);
+        break;
+      case 'tidal_wave':
+        this.triggerShake(0.2, 0.14);
+        this.skillVfx.handle(ev);
+        break;
+      case 'thrust':
+      case 'ember_storm':
+      case 'arrow_ring':
+      case 'affliction_fx':
+        this.skillVfx.handle(ev);
+        break;
       case 'alien_laser':
         this.triggerShake(0.35, 0.22);
         this.spawnAlienLaserBeam(ev.x1, ev.y1, ev.z1, ev.x2, ev.y2, ev.z2);
@@ -833,6 +858,17 @@ export class GameRenderer {
     const line = new THREE.Line(lineGeo, lineMat);
     this.scene.add(line);
     this.lineEffects.push({ line, life: 0, maxLife: 0.36 });
+  }
+
+  /** One particle with an explicit velocity (skill embers, beam sparks); respects the 90-particle combat cap. */
+  private spawnSpark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life: number, gravity: number): void {
+    if (this.particles.length >= 90) return;
+    const mat = this.particleMat.clone();
+    mat.color.setHex(color);
+    const mesh = new THREE.Mesh(this.particleGeo, mat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.particles.push({ mesh, vx, vy, vz, life: 0, maxLife: life, gravity });
   }
 
   private spawnBurst(x: number, y: number, z: number, count: number, colorHex: number): void {
@@ -1445,7 +1481,9 @@ export class GameRenderer {
           p.style === 'bone_javelin' ||
           p.style === 'frost_shard' ||
           p.style === 'shadow_fang' ||
-          p.style === 'star_antler';
+          p.style === 'star_antler' ||
+          p.style === 'venom_arrow' ||
+          p.style === 'comet_arrow';
         const color = PROJECTILE_COLORS[p.style];
         mesh = new THREE.Mesh(isArrow ? this.projArrowGeo : this.projOrbGeo, new THREE.MeshBasicMaterial({ color }));
         if (
@@ -1457,6 +1495,8 @@ export class GameRenderer {
           p.style === 'confetti_blast'
         ) {
           mesh.scale.setScalar(1.65);
+        } else if (p.style === 'comet_arrow') {
+          mesh.scale.set(1.6, 1.8, 1.8);
         }
         addBlackOutline(mesh, 1.22, 1.22, 1.22);
         this.scene.add(mesh);

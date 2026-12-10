@@ -43,7 +43,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/sim/player.ts` | Movement, swimming (water & lava DoT + post-lava burn), debuff ticking (`burn`/`chill`/`poison`/`shock`), Level 1–100 progression, Arch Sigma skills, Double Jump (Lv.10+), death/respawn |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
 | `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`) |
-| `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st & 2nd Tier Arch Sigma skill tables |
+| `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st, 2nd & 3rd Tier Arch Sigma skill tables (`CLASS_SKILLS_TIER3`: tier-3 damage is derived as 2× the tier-2 skill in the same slot) |
 | `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
 | `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |
 | `src/render/camera.ts` | 45° isometric camera (`CAMERA_YAW`), smooth follow, movement-skill anti-dizzy lock |
@@ -52,6 +52,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
+| `tests/third-job.mjs` | 3rd job skill mechanics: unlocks, real hit counts, venom caps, knockback, ice spirit, ricochets, beam fallback |
 
 ---
 
