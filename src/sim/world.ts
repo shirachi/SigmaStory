@@ -141,10 +141,11 @@ export class GameWorld {
     if (!boss || boss.alive) return;
     const journal = this.player.journal;
     if (!journal.clearedEncounters.includes(e.boss)) journal.clearedEncounters.push(e.boss);
-    // Its adds already despawned (onBossDefeated); hostile shots and telegraphs end with the fight.
+    // Its adds already despawned (onBossDefeated). Shots and telegraphs end with the fight: the calm
+    // room step no longer moves projectiles, so any left in flight would hang in the air.
     this.roomMobs.length = 0;
     this.hazards.length = 0;
-    for (let i = this.projectiles.length - 1; i >= 0; i--) if (!this.projectiles[i].fromPlayer) this.projectiles.splice(i, 1);
+    this.projectiles.length = 0;
     room.npcs = presentResidents(h, journal);
     events.push({ type: 'aoe_burst', x: boss.x, y: 1, z: boss.z, radius: 3.6, color: 0xfff3b0 });
     events.push({ type: 'toast', text: e.winText, tone: 'epic' });

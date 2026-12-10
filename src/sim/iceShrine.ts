@@ -74,7 +74,7 @@ export function iceShrineHouse(prop: MapProp): Omit<House, 'door' | 'facade'> {
     baseY: 0,
     shirtColor: '#9cc3dc',
     accentColor: '#e6f6ff',
-    greeting: 'Please, run away... I sometimes turn into a monster, and I cannot control it.',
+    greeting: 'Please run away... I sometimes turn into a monster and I can\'t control it.',
     lines: ['The cold is climbing again. My hands are already glass. Go, before it takes me!'],
   };
   const freed: NpcDef = {

@@ -100,7 +100,20 @@ try {
   }
   assert(landed, 'hero damages the room boss');
 
-  // Leaving mid-fight resets cleanly: no boss, nothing saved, the cursed form is back.
+  // Phase 4 summons its Shrine Frostlings into the room, on the hall floor and inside the arena.
+  const arena = shrineHouse.encounter.arena;
+  const hitTo = (b, frac) => { b.phaseTimer = 0; mobs.damageMob(b, b.hp - Math.floor(b.maxHp * frac), 0, 0, false, false, [], []); run(1.3); };
+  const toPhaseFour = (b) => { hitTo(b, 0.69); hitTo(b, 0.49); hitTo(b, 0.29); assert.equal(b.phaseIndex, 3); };
+  toPhaseFour(boss);
+  s = run(0.2);
+  const adds = s.mobs.filter(m => m.summonerId === boss.id && m.alive);
+  assert.equal(adds.length, 2, 'two Shrine Frostlings');
+  for (const add of adds) {
+    assert.equal(add.name, 'Shrine Frostling');
+    assert(Math.abs(add.y) < 0.8 && add.x >= arena.minX && add.x <= arena.maxX && add.z >= arena.minZ && add.z <= arena.maxZ, 'add on the hall floor');
+  }
+
+  // Leaving mid-fight resets cleanly: no boss, no adds, nothing saved, the cursed form is back.
   leave(shrineHouse);
   assert.equal(w.update(0, idle).activeBoss, null);
   s = enter(shrineHouse);
@@ -109,20 +122,38 @@ try {
   assert.deepEqual(npcIds(s), [shrine.YAROSLAV_CURSED_ID]);
   assert.deepEqual(w.player.journal.clearedEncounters, []);
 
-  // Win: the kill is saved for good and the freed Yaroslav stands in the hall.
+  // Win with the hero's own blade, the boss quest active: the kill is credited, saved for good, the
+  // spoils fall on the hall floor and the freed Yaroslav stands in the hall.
+  const bossQuest = quests.QUEST_BY_ID.q_place_ice_shrine_4;
+  for (const id of ['q_place_ice_shrine_1', 'q_place_ice_shrine_2', 'q_place_ice_shrine_3']) w.player.quests.push({ questId: id, status: 'completed', count: 1 });
+  w.player.level = 9;
+  assert(w.acceptQuest(bossQuest.id));
+  const bossKills = w.player.bossKills;
   talk(s.room.npcs[0]);
   boss = run(shrineHouse.encounter.wakeDelay + 0.1).mobs[0];
-  boss.phaseTimer = 0;
-  mobs.damageMob(boss, boss.hp, 0, 0, false, false, [], []);
-  assert(!boss.alive);
-  s = w.update(1 / 60, idle);
+  toPhaseFour(boss);
+  run(0.5);
+  boss.hp = 1;
+  for (let swing = 0; swing < 30 && boss.alive; swing++) {
+    Object.assign(w.player, { x: boss.x - 1.1, z: boss.z, y: boss.y, vx: 0, vz: 0, hp: w.player.maxHp });
+    w.update(1 / 60, { ...idle, moveX: 1 });
+    s = w.update(1 / 60, { ...idle, skillSlotPressed: 0 });
+    for (let t = 0; t < 0.5 && boss.alive; t += 1 / 60) s = w.update(1 / 60, idle);
+  }
+  assert(!boss.alive, 'the hero lands the killing blow');
   assert.deepEqual(w.player.journal.clearedEncounters, ['rimebound_yaroslav']);
-  assert.equal(s.mobs.length, 0);
+  assert.equal(w.player.quests.find(q => q.questId === bossQuest.id).count, 1, 'room kill credits the quest');
+  assert.equal(player.getQuestStatus(w.player, bossQuest.id), 'ready');
+  assert.equal(w.player.bossKills, bossKills + 1);
+  assert.equal(s.mobs.length, 0, 'boss and adds gone');
   assert.equal(s.activeBoss, null);
+  assert.equal(s.projectiles.length, 0, 'no shots left hanging in the hall');
   assert.deepEqual(npcIds(s), [shrine.YAROSLAV_ID]);
   assert.equal(s.zone.safeZone, true, 'a won shrine is a safe interior again');
-  const bossQuest = quests.QUEST_BY_ID.q_place_ice_shrine_4;
-  assert.equal(player.getQuestCount(w.player, bossQuest), 1, 'the boss quest counts a won fight');
+  assert(s.drops.length > 0, 'the boss drops loot in the room');
+  const gold = w.player.gold, drops = s.drops.length;
+  for (const drop of [...s.drops]) { Object.assign(w.player, { x: drop.x, z: drop.z }); s = run(1); }
+  assert(s.drops.length < drops && w.player.gold >= gold, 'spoils are picked up after the fight');
 
   // Export -> JSON -> load: the boss stays dead and the human Yaroslav is present.
   const saved = JSON.parse(JSON.stringify(w.exportSavePayload()));
@@ -132,6 +163,7 @@ try {
   assert.equal(s2.room?.id, shrineHouse.id);
   assert.deepEqual(s2.room.npcs.map(n => n.id), [shrine.YAROSLAV_ID]);
   assert.equal(s2.mobs.length, 0);
+  assert.equal(player.getQuestCount(w2.player, bossQuest), 1, 'a won fight counts for the boss quest, even taken later');
   Object.assign(w2.player, { x: freed.x, z: freed.z + 0.8 });
   assert(w2.update(1 / 60, interact).events.some(e => e.type === 'interact_npc' && e.npcId === shrine.YAROSLAV_ID));
   for (let t = 0; t < 3; t += 1 / 60) s2 = w2.update(1 / 60, idle);
