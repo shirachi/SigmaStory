@@ -3,6 +3,7 @@ import { localDialogue } from './regionalDialogue';
 import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
 import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { addLandmarks } from './landmarks';
+import { addTownQuestNpcs } from './townQuestNpcs';
 import { catalogHouses } from './interiors';
 import { furnishRegions } from './regionScenery';
 // Build in the original 854-wide space; padWest() shifts everything east at the end.
@@ -2764,6 +2765,7 @@ export function createTrainingMeadowMap(): GameMap {
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);
   trainingDummies.delete(world);
+  addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);
   world.houses = catalogHouses(world);
   return world;
 }
