@@ -30,6 +30,7 @@ import {
   maxJobTierForLevel,
   onMobKilledByPlayer,
   recalcPlayerDerivedStats,
+  rollPlayerDamage,
   respawnPlayer,
   respawnSecondsRemaining,
   sellInventoryItem,
@@ -1011,7 +1012,7 @@ export class GameWorld {
               if (killed) onMobKilledByPlayer(this.player, mob, events);
               else if (p.onHit === 'poison' && applyVenom(mob)) {
                 events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
-              } else if (p.onHit === 'frost') {
+              } else if (p.onHit === 'frost' && !mob.isBoss) {
                 mob.slowTimer = Math.max(mob.slowTimer ?? 0, 1.0);
               }
               // Fireball AoE splash!
@@ -1150,7 +1151,7 @@ export class GameWorld {
         z: s.z,
         vx: (dx / len) * speed,
         vz: (dz / len) * speed,
-        damage: s.min + Math.floor(Math.random() * (s.max - s.min + 1)),
+        damage: rollPlayerDamage(p, s.min, s.max).dmg,
         radius: 0.34,
         splashRadius: 0,
         life: 0,

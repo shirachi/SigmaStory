@@ -595,12 +595,13 @@ export function damageMob(
   return killed;
 }
 
-/** Archer venom: refreshes (never stacks) 5 s of poison and the 50% slow. Bosses mid-roar are immune. */
+/** Archer venom: refreshes (never stacks) 5 s of poison and the 50% slow (not on bosses). Bosses mid-roar are immune. */
 export function applyVenom(mob: MobState): boolean {
   if (!mob.alive || (mob.isBoss && (mob.phaseTimer ?? 0) > 0)) return false;
   mob.poisonTimer = VENOM_DURATION;
   mob.poisonTick = mob.poisonTick ?? 0;
-  mob.slowTimer = Math.max(mob.slowTimer ?? 0, VENOM_DURATION);
+  // Bosses are not slowed: venom could otherwise keep them at half speed and half attack rate indefinitely.
+  if (!mob.isBoss) mob.slowTimer = Math.max(mob.slowTimer ?? 0, VENOM_DURATION);
   return true;
 }
 
@@ -640,8 +641,11 @@ export function shoveMob(mob: MobState, dirX: number, dirZ: number, distance: nu
   mob.shoveX = dirX / len;
   mob.shoveZ = dirZ / len;
   mob.shoveLeft = distance;
-  mob.state = 'hurt';
-  mob.stateTimer = Math.max(mob.stateTimer, 0.28);
+  // Same poise rule as damageMob: a mob mid-special or mid-dash is displaced but keeps its action.
+  if (mob.state !== 'special' && mob.state !== 'dash') {
+    mob.state = 'hurt';
+    mob.stateTimer = 0.28;
+  }
   mob.vx = 0;
   mob.vz = 0;
 }

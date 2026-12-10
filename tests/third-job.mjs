@@ -29,9 +29,10 @@ try {
     p.mp = p.maxMp = 5000;
     const regular = m => !m.isBoss && !m.ownerId && !m.summonerId && m.kind !== 'healing_pillar';
     const target = w.mobs.find(m => regular(m) && map.getZoneInfoAt(m.spawnX, m.spawnZ).id === 'east-wilds') ?? w.mobs.find(regular);
-    for (const m of w.mobs) if (m !== target) m.alive = false;
+    for (const m of w.mobs) if (m !== target) Object.assign(m, { alive: false, respawnTimer: 1e9 });
     Object.assign(p, { x: target.x - 2.2, z: target.z, y: target.y, vx: 0, vy: 0, vz: 0 });
     target.maxHp = target.hp = 1e7;
+    target.freezeTimer = 1e9; // crawl at 25% speed so positions stay predictable
     target.roamBounds = { minX: target.x - 30, maxX: target.x + 30, minZ: target.z - 30, maxZ: target.z + 30 };
     return { p, target };
   }
@@ -138,9 +139,12 @@ try {
   // ---- Tidal Surge: pushes ~2 m back, never past roam bounds or onto blocked ground
   {
     const { p, target } = arena('Mage');
+    target.freezeTimer = 0; // full speed: hurt state timers tick in real time
     const startDist = Math.hypot(target.x - p.x, target.z - p.z);
     press(1, target);
-    run(0.6);
+    run(0.5);
+    assert.notEqual(target.state, 'hurt', 'knockback is not a stun');
+    run(0.1);
     const pushed = Math.hypot(target.x - p.x, target.z - p.z) - startDist;
     assert(pushed > 1.4 && pushed < 2.3, 'pushed ' + pushed.toFixed(2));
     assert(!map.isPositionBlocked(w.map, target.x, target.z, target.y, target.radius, player.AUTO_STEP_HEIGHT));
@@ -163,7 +167,7 @@ try {
     assert(target.hp < before, 'the spirit attacks nearby monsters');
     const kills = p.totalKills;
     target.hp = 1;
-    run(1.6);
+    run(3);
     assert.equal(p.totalKills, kills + 1, 'spirit kills credit the hero');
     run(items.ICE_SPIRIT_LIFETIME);
     assert.equal(w.summons.length, 0, 'the spirit expires');
@@ -194,7 +198,9 @@ try {
     run(0.3);
     assert.equal(p.beamTimer, 0, 'beam goes dark on release');
     p.mp = 0;
-    // Aim away from the monster so the bolts are still in flight when we look.
+    // Clear the monster so the bolts are still in flight when we look.
+    target.alive = false;
+    target.respawnTimer = 1e9;
     const awayHeld = { ...held, aimWorld: { x: p.x - 6, z: p.z } };
     let sawLance = false;
     for (let i = 0; i < 60; i++) {

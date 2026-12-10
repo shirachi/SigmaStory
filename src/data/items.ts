@@ -476,6 +476,8 @@ export const TIDAL_PUSH_DISTANCE = 2;
 /** Mage Rime Spirit: lifetime and seconds between frost bolts. */
 export const ICE_SPIRIT_LIFETIME = 12;
 export const ICE_SPIRIT_ATTACK_INTERVAL = 1.2;
+/** Share of Rime Spirit's cast damage carried by each frost bolt (one bolt = one Glacial Rift Blink cast). */
+export const ICE_SPIRIT_BOLT_SHARE = 0.5;
 /** Mage Inferno Pulse radius: a ground circle covering ~70% of the default 16:9 camera view (≈9.2 m). */
 export const INFERNO_PULSE_RADIUS = Number(screenCoverRadius(0.7).toFixed(2));
 

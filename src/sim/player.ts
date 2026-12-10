@@ -3,6 +3,7 @@ import {
   CLASS_SKILLS_TIER2,
   computeSocialRank,
   getActiveClassSkills,
+  ICE_SPIRIT_BOLT_SHARE,
   ICE_SPIRIT_LIFETIME,
   IRON_BASTION_BONUS,
   IRON_BASTION_DURATION,
@@ -958,7 +959,12 @@ export function damagePlayer(
   }
 }
 
-function rollDamage(player: PlayerState, min: number, max: number): { dmg: number; isCrit: boolean } {
+/** Rolls one hit in [min, max] with the hero's crit chance (×1.45 on a crit). */
+export function rollPlayerDamage(player: Readonly<PlayerState>, min: number, max: number): { dmg: number; isCrit: boolean } {
+  return rollDamage(player, min, max);
+}
+
+function rollDamage(player: Readonly<PlayerState>, min: number, max: number): { dmg: number; isCrit: boolean } {
   let dmg = min + Math.floor(Math.random() * (max - min + 1));
   const isCrit = Math.random() < player.critChance;
   if (isCrit) dmg = Math.round(dmg * 1.45);
@@ -1623,11 +1629,10 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
       break;
     }
     case 'arcane_beam': {
-      // One damage pulse of the held beam; the beam itself is drawn from beamTimer / beamAngle.
+      // One damage pulse of the held beam, along the beam as drawn (beamAngle follows the cursor while held).
       player.lastAttackStyle = 'magic';
-      player.beamAngle = angle;
       events.push({ type: 'sfx', sound: 'magic' });
-      applyLineHit(player, map, mobs, drops, angle, skill.reach, 0.55, min, max, false, events, hitLines);
+      applyLineHit(player, map, mobs, drops, player.beamTimer > 0 ? player.beamAngle : angle, skill.reach, 0.55, min, max, false, events, hitLines);
       break;
     }
     case 'tidal_wave': {
@@ -1650,8 +1655,10 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
         life: ICE_SPIRIT_LIFETIME,
         maxLife: ICE_SPIRIT_LIFETIME,
         attackTimer: 0.35,
-        min,
-        max,
+        // Each bolt carries half the slot's cast damage (one Glacial Rift cast): ~10 bolts per 20 s cooldown is
+        // twice the tier-2 slot's sustained output (5 Glacial Rift casts in 20 s).
+        min: Math.max(1, Math.round(min * ICE_SPIRIT_BOLT_SHARE)),
+        max: Math.max(1, Math.round(max * ICE_SPIRIT_BOLT_SHARE)),
         reach: skill.reach,
       });
       events.push({ type: 'sfx', sound: 'magic' });

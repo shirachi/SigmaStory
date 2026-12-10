@@ -2950,6 +2950,8 @@ export class HudController {
   }
 
   spawnFloatingText(screenX: number, screenY: number, text: string, cssClass = ''): void {
+    // Cap live numbers so a screen-wide multi-hit (Inferno Pulse, Twin Wing Scissor) cannot flood the DOM.
+    if (this.damageLayer.childElementCount >= 64) return;
     const el = document.createElement('div');
     el.className = `damage-number ${cssClass}`.trim();
     if (cssClass.includes('crit-hit')) {
