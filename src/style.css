@@ -2387,29 +2387,33 @@ body {
   left: 0;
   z-index: 24;
   pointer-events: none;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  background: rgba(11, 16, 28, 0.86);
-  border: 2px solid #56f0ff;
-  box-shadow: 0 3px 0 #090c14, 0 0 10px rgba(86, 240, 255, 0.4);
-  padding: 2px 7px;
-  font-size: 10px;
-  font-weight: 900;
-  color: #fff3b0;
+  gap: 2px;
   will-change: transform;
 }
 
 .player-pin-chevron {
-  display: inline-block;
-  color: #56f0ff;
-  font-size: 14px;
-  line-height: 1;
-  text-shadow: 0 0 6px rgba(86, 240, 255, 0.85);
+  display: block;
+  width: 70px;
+  height: 70px;
+  filter: drop-shadow(0 2px 0 #090c14);
 }
 
 .player-pin-dist {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff3b0;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  text-shadow: -1px -1px 0 #090c14, 1px -1px 0 #090c14, -1px 1px 0 #090c14, 1px 1px 0 #090c14, 0 2px 0 #090c14;
+}
+
+.settings-hint {
+  margin-top: -6px;
+  font-size: 10px;
+  color: var(--hud-muted);
 }
 
 /* --- SETTINGS APPLY FOOTER BAR --- */

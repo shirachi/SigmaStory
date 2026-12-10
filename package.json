@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/frontier.mjs && node tests/third-job.mjs",
+    "test": "node tests/frontier.mjs && node tests/third-job.mjs && node tests/frame-pacing.mjs",
     "start": "node scripts/launcher.mjs",
     "dev": "vite",
     "server": "node server/index.mjs",

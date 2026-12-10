@@ -800,6 +800,10 @@ export interface WorldSnapshot {
   doorway: string | null;
   doorAnchor: Vec3 | null;
   tick: number;
+  /** Fraction (0-1) of the next fixed tick already elapsed; render interpolation weight. */
+  alpha: number;
+  /** Hero position interpolated between the previous and current fixed tick. */
+  renderPos: Readonly<Vec3>;
   player: Readonly<PlayerState>;
   mobs: readonly Readonly<MobState>[];
   drops: readonly Readonly<WorldDrop>[];
