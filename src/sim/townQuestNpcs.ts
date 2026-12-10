@@ -270,7 +270,84 @@ export const TOWN_FOLK: readonly Town[] = [
   },
 ];
 
+interface KeepGiver {
+  /** Zone that holds the keep. When a zone has several keeps, the westernmost one gets the giver. */
+  zone: string;
+  npc: Omit<NpcDef, 'x' | 'z' | 'baseY' | 'facing' | 'dialogueZone'>;
+}
+
+/** Old Keep interiors only hold generic residents, so each keep's giver waits just outside its entrance. */
+export const KEEP_FOLK: readonly KeepGiver[] = [
+  { zone: 'whispering-woods', npc: { id: 'npc_keep_woods_squire', name: 'Squire Alder Pike', title: 'Last Squire of the Old Keep', role: 'guard', shirtColor: '#5b4a3a', accentColor: '#b8b2a0',
+    greeting: 'Halt! Er. Welcome. Nobody has relieved me yet, so I suppose I am still on duty.',
+    lines: ['The garrison marched out to the woods one night and never came back. I stayed to mind the gate.', 'The skeletons are only walking their old rounds. They mean nothing by it. They are still very good at it.'] } },
+  { zone: 'kingfisher-grove', npc: { id: 'npc_keep_grove_warden', name: 'Toll-Warden Haru', title: 'Warden of the Old Keep Toll', role: 'villager', shirtColor: '#3f6b4f', accentColor: '#e4bb68',
+    greeting: 'One copper to pass, two for a cart, and nothing at all if you are brave enough to ask the martens.',
+    lines: ['The keep collected the road toll for two hundred years. Now it collects marten droppings.', 'Bamboo grows a hand a day here. The road vanishes if you look away from it for a season.'] } },
+];
+
+/** Stands each keep giver on open, reachable ground a few steps from the keep's door, clear of the door itself. */
+function addKeepQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: BlockedCheck): void {
+  const W = world.width;
+  const tileAt = (x: number, z: number) => {
+    const tx = Math.floor(x), tz = Math.floor(z);
+    return tx >= 0 && tz >= 0 && tx < W && tz < world.depth ? world.tiles[tz * W + tx] : undefined;
+  };
+  const wet = new Set(['water', 'lava', 'river_jade', 'sky_void']);
+  const interactive: Partial<Record<PropKind, number>> = { healing_shrine: 3.3, treasure_chest: 2.9, signpost: 2.9, bulletin_board: 2.9 };
+  const doors = world.houses.map(outsideDoor);
+  for (const { zone, npc } of KEEP_FOLK) {
+    if (world.npcs.some(n => n.id === npc.id)) continue;
+    const keep = world.props.filter(p => p.kind === 'ruined_castle' && zoneAt(p.x, p.z).id === zone).sort((a, b) => a.x - b.x)[0];
+    const house = keep && world.houses.find(h => h.id === 'interior-' + keep.id);
+    if (!keep || !house) continue;
+    const door = outsideDoor(house);
+    const near = world.props.filter(p => Math.abs(p.x - door.x) < 14 && Math.abs(p.z - door.z) < 14);
+
+    // Tiles walkable from the door.
+    const reach = new Set<number>();
+    const queue = [Math.floor(door.x) + Math.floor(door.z) * W];
+    reach.add(queue[0]);
+    for (let i = 0; i < queue.length; i++) {
+      const tx = queue[i] % W, tz = Math.floor(queue[i] / W), from = world.tiles[queue[i]];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = tx + dx, nz = tz + dz, key = nx + nz * W, next = tileAt(nx, nz);
+        if (!next || reach.has(key) || Math.hypot(nx + 0.5 - door.x, nz + 0.5 - door.z) > 12) continue;
+        if (!next.walkable || Math.abs(next.height - from.height) > 0.34 || blocked(world, nx + 0.5, nz + 0.5, next.height, 0.32)) continue;
+        reach.add(key);
+        queue.push(key);
+      }
+    }
+    const fits = (x: number, z: number): boolean => {
+      const tile = tileAt(x, z);
+      if (!tile || !tile.walkable || wet.has(tile.surface) || !reach.has(Math.floor(x) + Math.floor(z) * W) || zoneAt(x, z).id !== zone) return false;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const t = tileAt(x + dx, z + dz);
+        if (!t || !t.walkable || wet.has(t.surface) || Math.abs(t.height - tile.height) > 0.2) return false;
+      }
+      if (blocked(world, x, z, tile.height, 0.5)) return false;
+      if (world.npcs.some(n => Math.hypot(n.x - x, n.z - z) < 3)) return false;
+      if (world.fastTravelPoints.some(p => Math.hypot(p.x - x, p.z - z) < 2.5)) return false;
+      if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3.3)) return false;
+      if (near.some(p => Math.hypot(p.x - x, p.z - z) < (interactive[p.kind] ?? 0))) return false;
+      return !near.some(p => Math.hypot(p.x - x, p.z - z) < Math.max(p.halfWidth, p.halfDepth) + 0.8);
+    };
+    // Prefer a spot beside the door, about 4.5 tiles out from the keep's wall.
+    const away = Math.atan2(door.z - keep.z, door.x - keep.x);
+    const px = door.x + Math.cos(away + 0.9) * 4.5, pz = door.z + Math.sin(away + 0.9) * 4.5;
+    let best: [number, number] | undefined, bestD = Infinity;
+    for (let i = -16; i <= 16; i++) for (let j = -16; j <= 16; j++) {
+      const x = Math.floor(px) + 0.5 + i * 0.5, z = Math.floor(pz) + 0.5 + j * 0.5;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bestD && fits(x, z)) { best = [x, z]; bestD = d; }
+    }
+    if (!best) continue;
+    world.npcs.push({ ...npc, lines: [...npc.lines], facing: 'front', x: best[0], z: best[1], baseY: tileAt(best[0], best[1])?.height ?? 0, dialogueZone: zone });
+  }
+}
+
 export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: BlockedCheck): void {
+  addKeepQuestNpcs(world, zoneAt, blocked);
   const W = world.width;
   const tileAt = (x: number, z: number) => {
     const tx = Math.floor(x), tz = Math.floor(z);

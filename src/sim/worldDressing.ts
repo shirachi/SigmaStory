@@ -169,7 +169,8 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     place('signpost', site.x + 3.5, site.z + 3.2, 0.3, 0.3, 1.6, { solid: false, signTitle: ruin.name, signLines: [...ruin.lines] });
     place('campfire', site.x - 3, site.z + 2.5, 0.65, 0.65, 0.55, { solid: false });
     place('crate', site.x - 4.6, site.z + 3.8, 0.42, 0.42, 0.74, { standable: true });
-    world.npcs.push(drifter(`npc_drifter_${ruin.id}`, site.x - 2.4, site.z + 3.9, y, i));
+    // Beside the fire and the fountain, well inside the ring of houses so no door interaction shadows the squatter's quests.
+    world.npcs.push(drifter(`npc_drifter_${ruin.id}`, site.x - 2.0, site.z + 0.9, y, i));
   }
 
   // 3. Forest groves: dense, natural clusters with bushes at the fringe.

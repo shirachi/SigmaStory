@@ -288,8 +288,8 @@ try {
   assert(residentList.every(n=>n.dialogueZone && n.lines.length),residentList.filter(n=>!n.lines.length).map(n=>n.id).join());
   // Town quest lines: every settlement and Havenbrook has a playable chain with real givers, mobs and loot.
   {
-    const { TOWN_QUESTS, TOWN_QUEST_LINES } = await vite.ssrLoadModule('/src/data/townQuests.ts');
-    const { TOWN_FOLK } = await vite.ssrLoadModule('/src/sim/townQuestNpcs.ts');
+    const { TOWN_QUESTS, TOWN_QUEST_LINES, PLACE_QUEST_LINES } = await vite.ssrLoadModule('/src/data/townQuests.ts');
+    const { TOWN_FOLK, KEEP_FOLK } = await vite.ssrLoadModule('/src/sim/townQuestNpcs.ts');
     const { QUESTS, QUEST_BY_ID, QUESTS_BY_NPC } = await vite.ssrLoadModule('/src/data/quests.ts');
     const { MOB_LOOT_TABLES } = await vite.ssrLoadModule('/src/data/items.ts');
     assert.equal(new Set(QUESTS.map(q=>q.id)).size,QUESTS.length,'duplicate quest ids');
@@ -318,6 +318,62 @@ try {
         for(const zone of q.objectiveZoneIds??[])assert(w.map.fastTravelPoints.some(p=>p.id===zone),id+' zone '+zone);
       });
     }
+    // Abandoned hamlets and Old Keeps: one 4-8 quest line each, from a giver standing in that place.
+    const placeSpecs={
+      'abandoned-thistlewick':{zone:'east-wilds',kind:'hamlet',giver:'npc_drifter_thistlewick',prop:'abandoned-thistlewick-0',levels:[1,5]},
+      'abandoned-rimehollow':{zone:'glacier-ridge',kind:'hamlet',giver:'npc_drifter_rimehollow',prop:'abandoned-rimehollow-0',levels:[7,11]},
+      'abandoned-cinderreach':{zone:'obsidian-cinderlands',kind:'hamlet',giver:'npc_drifter_cinderreach',prop:'abandoned-cinderreach-0',levels:[11,15]},
+      'keep-whispering-woods':{zone:'whispering-woods',kind:'keep',giver:'npc_keep_woods_squire',levels:[6,10]},
+      'keep-kingfisher-grove':{zone:'kingfisher-grove',kind:'keep',giver:'npc_keep_grove_warden',levels:[20,25]},
+    };
+    assert.deepEqual(new Set(Object.keys(PLACE_QUEST_LINES)),new Set(Object.keys(placeSpecs)));
+    assert(KEEP_FOLK.every(k=>Object.values(placeSpecs).some(s=>s.giver===k.npc.id)));
+    const allQuests=new Set(TOWN_QUESTS.map(q=>q.id));
+    for(const [place,ids] of Object.entries(PLACE_QUEST_LINES)){
+      const spec=placeSpecs[place];
+      assert(ids.length>=4&&ids.length<=8,place+' has '+ids.length+' quests');
+      const giver=w.map.npcs.find(n=>n.id===spec.giver);
+      assert(giver,place+' giver missing');
+      assert.equal(map.getZoneInfoAt(giver.x,giver.z).id,spec.zone,place+' giver zone');
+      assert.equal(giver.dialogueZone,spec.zone);
+      assert(w.map.tiles[Math.floor(giver.z)*w.map.width+Math.floor(giver.x)].walkable,place+' giver tile');
+      assert(!map.isPositionBlocked(w.map,giver.x,giver.z,giver.baseY,.32),place+' giver blocked');
+      assert(w.map.houses.every(h=>{const d=outsideDoor(h);return Math.hypot(d.x-giver.x,d.z-giver.z)>=3.2;}),place+' giver on a doorstep');
+      assert(w.map.npcs.every(o=>o===giver||Math.hypot(o.x-giver.x,o.z-giver.z)>=2.9),place+' giver crowded');
+      assert(w.map.props.every(p=>!['healing_shrine','treasure_chest','signpost','bulletin_board'].includes(p.kind)||Math.hypot(p.x-giver.x,p.z-giver.z)>=2.8),place+' giver shadowed');
+      if(spec.kind==='hamlet'){
+        const hut=w.map.props.find(p=>p.id===spec.prop);
+        assert(hut&&Math.hypot(hut.x-giver.x,hut.z-giver.z)<14,place+' giver far from hamlet');
+        assert.equal(map.getZoneInfoAt(hut.x,hut.z).id,spec.zone);
+      }else{
+        const keeps=w.map.props.filter(p=>p.kind==='ruined_castle'&&map.getZoneInfoAt(p.x,p.z).id===spec.zone);
+        const keep=keeps.sort((a,b)=>a.x-b.x)[0];
+        const house=w.map.houses.find(h=>h.id==='interior-'+keep.id);
+        assert.equal(house.name,'Old Keep');
+        const door=outsideDoor(house);
+        assert(Math.hypot(door.x-giver.x,door.z-giver.z)<9,place+' giver far from keep door');
+        assert(walkableRoute(door,giver),place+' giver unreachable from the keep door');
+      }
+      ids.forEach((id,i)=>{
+        const q=QUEST_BY_ID[id];
+        assert(q&&allQuests.has(id),id);
+        inLines.add(id);
+        assert.equal(q.giverNpcId,spec.giver,id);
+        assert(q.minLevel>=spec.levels[0]&&q.minLevel<=spec.levels[1],id+' level '+q.minLevel);
+        if(i>0)assert.equal(q.prereqQuestId,ids[i-1],id);
+        else assert(!q.prereqQuestId,id);
+        assert(QUESTS_BY_NPC[q.giverNpcId].includes(q),id);
+        assert(q.rewardXp>0&&q.rewardGold>0,id+' pays nothing');
+        for(const r of q.rewardItems??[])assert(ITEM_BY_ID[r.itemId],id+' reward '+r.itemId);
+        for(const [cls,itemId] of Object.entries(q.rewardByClass??{}))assert.equal(ITEM_BY_ID[itemId]?.classReq,cls,id+' '+itemId);
+        if(q.objectiveType==='talk')return;
+        assert(q.objectiveZoneIds?.length&&q.objectiveZoneIds.every(z=>z===spec.zone),id+' zones');
+        const mobKind=q.targetMob??Object.entries(MOB_LOOT_TABLES).find(([,d])=>d.some(r=>r.itemId===q.deliveryItemId))?.[0];
+        // The target spawns inside this very zone, not just somewhere in the world.
+        assert(w.mobs.some(m=>(q.targetMob?m.kind===q.targetMob:MOB_LOOT_TABLES[m.kind]?.some(r=>r.itemId===q.deliveryItemId))&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id===spec.zone),id+' no '+mobKind+' in '+spec.zone);
+        if(q.deliveryItemId)assert(w.mobs.some(m=>MOB_LOOT_TABLES[m.kind]?.some(r=>r.itemId===q.deliveryItemId&&r.chance>=.2)&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id===spec.zone),id+' item '+q.deliveryItemId+' does not drop in '+spec.zone);
+      });
+    }
     assert.equal(TOWN_QUESTS.filter(q=>!inLines.has(q.id)).length,0);
     assert(TOWN_QUESTS.every(q=>!/sigma/i.test(q.title+q.description)),'Sigma in a town quest');
     assert.equal(TOWN_QUEST_LINES['frankfurt-city'].map(id=>QUEST_BY_ID[id].targetMob).at(-1),'frank_king');
@@ -342,14 +398,14 @@ try {
     tq.player.level=95;
     tq.player.xpToNext=player.xpForNextLevel(95);
     assert(tq.completeQuest('q_first_steps'));
-    for(const [town,ids] of Object.entries(TOWN_QUEST_LINES)) for(const id of ids){
+    for(const [town,ids] of [...Object.entries(TOWN_QUEST_LINES),...Object.entries(PLACE_QUEST_LINES)]) for(const id of ids){
       const q=QUEST_BY_ID[id];
       assert(tq.acceptQuest(id),town+' accept '+id);
       if(q.deliveryItemId)player.addItemToInventory(tq.player,q.deliveryItemId,q.requiredCount);
       if(q.objectiveType==='kill')for(let i=0;i<q.requiredCount;i++)player.recordQuestKill(tq.player,q.targetMob,[]);
       assert(tq.completeQuest(id),town+' complete '+id);
     }
-    console.log(`Verified ${Object.keys(TOWN_QUEST_LINES).length} town quest lines (${TOWN_QUESTS.length} new quests) and ${TOWN_FOLK.reduce((n,t)=>n+t.folk.length,0)} townsfolk.`);
+    console.log(`Verified ${Object.keys(TOWN_QUEST_LINES).length} town quest lines, ${Object.keys(PLACE_QUEST_LINES).length} hamlet and Old Keep lines (${TOWN_QUESTS.length} new quests) and ${TOWN_FOLK.reduce((n,t)=>n+t.folk.length,0)+KEEP_FOLK.length} townsfolk and keep wardens.`);
   }
   const cottage=w.map.props.find(p=>p.id==='hamlet-frostfold-1');
   const theta=cottage.rotationY;
