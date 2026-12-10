@@ -2,9 +2,14 @@ import type { RoamBounds } from './types';
 
 export const BASE_WIDTH = 512;
 export const BASE_DEPTH = 476;
-export const WORLD_WIDTH = 854;
+// The world was authored 854 tiles wide. Layout 5 adds a strip on the far west
+// (the Hot Dog Kingdom, past the snowfields). The map is first built in the
+// original 854-wide space, then every position shifts east by WEST_PAD.
+export const LEGACY_WORLD_WIDTH = 854;
+export const WEST_PAD = 176;
+export const WORLD_WIDTH = LEGACY_WORLD_WIDTH + WEST_PAD;
 export const WORLD_DEPTH = 563;
-export const WORLD_LAYOUT = 4;
+export const WORLD_LAYOUT = 5;
 
 // Buildable hubs and arena floors keep their existing depth. Wide approaches and
 // the Xenon peninsula take up the extra north/south space.
@@ -102,7 +107,7 @@ const rows=Array.from({length:BASE_DEPTH+1},(_,z)=>{
     const side=bands.filter(b=>(b.end<=pivot)===left);
     const required=side.reduce((sum,b)=>sum+(b.end-b.start)*b.protectedScale,0);
     const room=side.reduce((sum,b)=>sum+(b.end-b.start)*b.flexible,0);
-    return ((left?pivotWorld:WORLD_WIDTH-pivotWorld)-margin-required)/room;
+    return ((left?pivotWorld:LEGACY_WORLD_WIDTH-pivotWorld)-margin-required)/room;
   };
   const west=availableScale(true),east=availableScale(false);
   let target=margin;
@@ -113,6 +118,7 @@ const rows=Array.from({length:BASE_DEPTH+1},(_,z)=>{
 });
 
 export function migrateWorldPosition(x:number,z:number,layout:number) {
+  if (layout===4) return {x:x+WEST_PAD,z};
   const sourceZ=layout>=3 ? project(legacyDepth,z,true) : z;
   const sourceX=layout>=2 ? project(legacyRows[rowIndex(sourceZ)],x,true) : x;
   return {x:worldX(sourceX,sourceZ),z:worldZ(sourceZ)};
@@ -122,18 +128,30 @@ function rowIndex(z:number):number {
   return Math.min(BASE_DEPTH,Math.max(0,Math.floor(z)));
 }
 
+/** Authored source x to the original 854-wide world (used only while the map is being built). */
+export function legacyWorldX(x: number,z: number): number {
+  return project(rows[rowIndex(z)],x,false);
+}
+
+export function legacyAuthoredX(x: number,z: number): number {
+  return project(rows[rowIndex(z)],x,true);
+}
+
+export function legacyWorldBounds(bounds: RoamBounds): RoamBounds {
+  const middle=(bounds.minZ+bounds.maxZ)/2;
+  return {minZ:worldZ(bounds.minZ),maxZ:worldZ(bounds.maxZ),minX:legacyWorldX(bounds.minX,middle),maxX:legacyWorldX(bounds.maxX,middle)};
+}
+
 export function worldX(x: number,z: number): number {
-  const index = rowIndex(z);
-  return project(rows[index],x,false);
+  return legacyWorldX(x,z)+WEST_PAD;
 }
 
 export function authoredX(x: number,z: number): number {
-  const index = rowIndex(z);
-  return project(rows[index],x,true);
+  return legacyAuthoredX(x-WEST_PAD,z);
 }
 
 export function worldBounds(bounds: RoamBounds): RoamBounds {
-  const middle=(bounds.minZ+bounds.maxZ)/2;
-  return {minZ:worldZ(bounds.minZ),maxZ:worldZ(bounds.maxZ),minX:worldX(bounds.minX,middle),maxX:worldX(bounds.maxX,middle)};
+  const b=legacyWorldBounds(bounds);
+  return {...b,minX:b.minX+WEST_PAD,maxX:b.maxX+WEST_PAD};
 }
 

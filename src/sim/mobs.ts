@@ -1,7 +1,7 @@
 import { monsterSizes, spawnSize, type MonsterSize } from './mobSizes';
 import { inSettlement } from './landmarks';
 import { inBrineglassTown } from './frontierMap';
-import { worldBounds, worldX, worldZ } from './worldLayout';
+import { WEST_PAD, worldBounds, worldX, worldZ } from './worldLayout';
 import { districts } from './silkRoad';
 import { MOB_LOOT_TABLES } from '../data/items';
 import { getZoneInfoAt, isPositionBlocked, sampleSupportHeight, SKY_Z } from './map';
@@ -323,18 +323,18 @@ export function createInitialMobs(map: GameMap): MobState[] {
   ]);
 
   // Hollowvale Hamlet Outskirts — Cursed Hollow Cult Goblins (for the 8-part Hollowvale Cult questline!)
-  const hollowBounds: RoamBounds = { minX: 768, maxX: 808, minZ: 218, maxZ: 274 };
+  const hollowBounds: RoamBounds = { minX: 768 + WEST_PAD, maxX: 808 + WEST_PAD, minZ: 218, maxZ: 274 };
   for (let i = 0; i < 10; i++) {
-    const hx = 774 + (i % 5) * 7.2;
+    const hx = 774 + WEST_PAD + (i % 5) * 7.2;
     const hz = 226 + Math.floor(i / 5) * 34 + (i % 2) * 5;
     if (!inSettlement(map, hx, hz)) {
       mobs.push(createMob(`hollow_goblin_${mobIdCounter++}`, 'hollow_goblin', hx, hz, map, hollowBounds, spawnSize(i)));
     }
   }
 
-  // Xenon Castle Arena Boss — XENON OCTOPUS OVERLORD at (317, 542)!
-  const octoArena: RoamBounds = { minX: 294, maxX: 340, minZ: 522, maxZ: 558 };
-  mobs.push(createMob('boss_xenon_octopus', 'xenon_octopus', 317.0, 542.0, map, octoArena, 'Medium'));
+  // Xenon Castle Arena Boss — XENON OCTOPUS OVERLORD at (493, 542)!
+  const octoArena: RoamBounds = { minX: 294 + WEST_PAD, maxX: 340 + WEST_PAD, minZ: 522, maxZ: 558 };
+  mobs.push(createMob('boss_xenon_octopus', 'xenon_octopus', 317.0 + WEST_PAD, 542.0, map, octoArena, 'Medium'));
   const supportCounts = {kilnmaster:2,bell_keeper:3,last_astronomer:4} as const;
   for (const owner of mobs.slice()) {
     const count=supportCounts[owner.kind as keyof typeof supportCounts];

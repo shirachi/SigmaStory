@@ -1,5 +1,5 @@
 import type { House } from './interiors';
-import { authoredX, authoredZ, migrateWorldPosition, WORLD_LAYOUT, worldZ } from './worldLayout';
+import { authoredX, authoredZ, migrateWorldPosition, WEST_PAD, WORLD_LAYOUT, worldZ } from './worldLayout';
 import { START_TIME, worldTime } from './worldClock';
 import { buildRoom, insideDoor, outsideDoor, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
@@ -276,6 +276,8 @@ export class GameWorld {
     if (!this.room && (p.journal.worldLayout ?? 0) < WORLD_LAYOUT && Number.isFinite(p.x) && Number.isFinite(p.z)) {
       Object.assign(p,migrateWorldPosition(p.x,p.z,p.journal.worldLayout??0));
     }
+    const pin = p.journal.customPin;
+    if (pin && (p.journal.worldLayout ?? 0) === 4) p.journal.customPin = { x: pin.x + WEST_PAD, z: pin.z };
     p.journal.worldLayout = WORLD_LAYOUT;
     p.appearance = app;
     p.stats = {

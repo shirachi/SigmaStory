@@ -1,5 +1,5 @@
 import type { GameMap, MapProp } from './types';
-import { worldX, worldZ } from './worldLayout';
+import { legacyWorldX as worldX, worldZ } from './worldLayout';
 
 export const XENON_CRATERS = [[136,412,16],[254,426,20],[374,414,17],[186,446,12],[326,446,13]] as const;
 const cardinal = [[1,0],[-1,0],[0,1],[0,-1]] as const;

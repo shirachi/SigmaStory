@@ -672,7 +672,7 @@ export const QUESTS: QuestDef[] = [
     title: 'Topple the Xenon Octopus Overlord',
     minLevel: 80,
     prereqQuestId: 'q_alien_colony_1',
-    description: 'Storm the Xenon Castle Arena at (317, 542), survive the unavoidable 50-second Cosmic Cataclysm, and defeat the XENON OCTOPUS OVERLORD!',
+    description: 'Storm the Xenon Castle Arena at (493, 542), survive the unavoidable 50-second Cosmic Cataclysm, and defeat the XENON OCTOPUS OVERLORD!',
     objectiveType: 'kill',
     targetMob: 'xenon_octopus',
     requiredCount: 1,

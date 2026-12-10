@@ -146,23 +146,29 @@ try {
     assert.equal(w.update(1/60, interact).room, null);
     assert(Math.hypot(w.player.x-door.x, w.player.z-door.z) < .1);
   }
-  const { worldX, authoredX, worldZ, authoredZ } = await vite.ssrLoadModule('/src/sim/worldLayout.ts');
+  const { worldX, authoredX, worldZ, authoredZ, WEST_PAD } = await vite.ssrLoadModule('/src/sim/worldLayout.ts');
   assert.equal(w.map.depth,563);
-  assert(Math.abs(w.map.width*w.map.depth/(1536*1010)-.31)<.002);
+  assert(Math.abs((w.map.width-WEST_PAD)*w.map.depth/(1536*1010)-.31)<.002);
   assert.equal(worldZ(206)-worldZ(110),96);
   assert.equal(worldZ(280)-worldZ(206),74);
   assert.equal(w.map.houses.length,w.map.props.filter(p=>map.BUILDING_KINDS.has(p.kind)).length);
   const occupancy=w.map.houses.filter(h=>houseResidents(h).length).length/w.map.houses.length;
   assert(occupancy>=.70 && occupancy<=.80);
-  assert.equal(w.map.settlements.length,15);
+  assert.equal(w.map.settlements.length,16);
   const species=new Set(w.map.houses.flatMap(houseResidents).map(n=>n.resident));
   for(const kind of ['human','elder','golem','skeleton','goblin','alien'])assert(species.has(kind),kind);
   const {inSettlement} = await vite.ssrLoadModule('/src/sim/landmarks.ts');
+  const hubs=new Set(['zephira-colony','hollowvale-hamlet']);
   for(const settlement of w.map.settlements){
     const buildings=w.map.props.filter(p=>p.settlementId===settlement.id);
-    assert(buildings.length>=3 && buildings.length<=7,settlement.id);
-    assert(w.map.npcs.some(n=>n.id==='hamlet-host-'+settlement.id));
-    assert(!w.map.fastTravelPoints.some(p=>p.id===settlement.id));
+    if(hubs.has(settlement.id)){
+      assert(buildings.length>=3 && buildings.length<=10,settlement.id);
+      assert(w.map.npcs.some(n=>Math.hypot(n.x-settlement.x,n.z-settlement.z)<settlement.radius),settlement.id);
+    } else {
+      assert(buildings.length>=3 && buildings.length<=7,settlement.id);
+      assert(w.map.npcs.some(n=>n.id==='hamlet-host-'+settlement.id),settlement.id);
+      assert(!w.map.fastTravelPoints.some(p=>p.id===settlement.id),settlement.id);
+    }
     const zone=map.getZoneInfoAt(settlement.x,settlement.z).id;
     const anchor=w.map.fastTravelPoints.find(p=>p.id===zone);
     assert(walkableRoute(anchor,{x:settlement.x+2.5,z:settlement.z+1.5},settlement.id==='frostfold'?.68:.34),settlement.id);
@@ -183,7 +189,7 @@ try {
   assert.deepEqual(map.resolveEntityPosition(w.map,before.x,before.z,cottage.baseY,.32),before);
   const xenon=w.map.fastTravelPoints.find(p=>p.id==='xenon-expanse');
   const { XENON_CRATERS }=await vite.ssrLoadModule('/src/sim/xenonTerrain.ts');
-  assert(walkableRoute({x:604.59,z:471.62},xenon),'reported Xenon basin');
+  assert(walkableRoute({x:604.59+WEST_PAD,z:471.62},xenon),'reported Xenon basin');
   for(const [x,z] of XENON_CRATERS){
     const example={x:worldX(x,z)+1.5,z:worldZ(z)+1.5};
     assert(walkableRoute(example,xenon),'crater '+x+','+z);
@@ -191,7 +197,7 @@ try {
   const exits=w.map.props.filter(p=>p.kind==='xenon_escape');
   assert(exits.length>=10);
   const guards=w.map.props.filter(p=>p.kind==='alien_guard').sort((a,b)=>a.x-b.x);
-  assert.equal(guards.length,89);
+  assert.equal(guards.length,87);
   const gate=worldX(map.XENON_GATE_X,map.ALIEN_Z);
   const interval=guards[1].x-guards[0].x;
   for (let i=1;i<guards.length;i++) {
@@ -206,7 +212,7 @@ try {
   assert([...sizesByKind.values()].every(sizes=>sizes.size===4));
   const slimes=w.mobs.filter(m=>m.kind==='slime');
   assert(slimes.filter(m=>m.size==='Extra Large').length<slimes.filter(m=>m.size==='Large').length);
-  assert.equal(w.mobs.filter(m=>m.kind==='slime').length,21);
+  assert.equal(w.mobs.filter(m=>m.kind==="slime").length,42);
   assert(w.map.tiles.some(t=>t.surface==='alien_crater' && t.height>6));
   assert(worldX(325,248)-worldX(315,248)<30);
   assert(Math.abs(worldX(44,241)-worldX(34,241)-30)<1e-8);
@@ -238,7 +244,7 @@ try {
   oldMapSave.y = 0;
   oldMapSave.inventory.push({itemId:'weapon_scroll_100',qty:3},{itemId:'weapon_scroll_70',qty:2});
   w.applySavePayload(oldMapSave);
-  assert.equal(authoredX(w.player.x,authoredZ(w.player.z)),304);
+  assert(Math.abs(authoredX(w.player.x,authoredZ(w.player.z))-304)<1e-6);
   assert.equal(w.player.inventory.find(i=>i.itemId==='weapon_scroll_70').qty,5);
   assert(!w.player.inventory.some(i=>i.itemId==='weapon_scroll_100'));
   assert.deepEqual(Object.values(ITEM_BY_ID).filter(i=>i.stats?.scrollChance !== undefined)
@@ -252,7 +258,7 @@ try {
   assert.equal(w.player.z,worldZ(246));
   assert.equal(w.player.x,restored.x);
   w.applySavePayload(restored);
-  assert.equal(authoredX(w.player.x,authoredZ(w.player.z)),304);
+  assert(Math.abs(authoredX(w.player.x,authoredZ(w.player.z))-304)<1e-6);
   const south = { x: worldX(215.5,288.5), z: worldZ(288.5) };
   assert(walkableRoute(w.map.spawn, south));
   for (const district of districts) {

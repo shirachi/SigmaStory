@@ -501,6 +501,7 @@ export function catalogHouses(map:GameMap):House[] {
         name: cname,
         title: ci === 0 ? 'Cursed Villager · Hostage Spokesperson' : 'Trapped Cursed Villager',
         role: 'friendly_goblin',
+        dialogueZone: getZoneInfoAt(prop.x, prop.z).id,
         facing: ci % 2 === 0 ? 'right' : 'left',
         x: 3.2 + (ci % 4) * 3.8,
         z: ci < 4 ? 3.4 : 7.6,

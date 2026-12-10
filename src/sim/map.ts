@@ -1,10 +1,15 @@
 import { dressBuilding } from './architecture';
 import { localDialogue } from './regionalDialogue';
 import { addXenonEscapes, XENON_CRATERS } from './xenonTerrain';
+import { buildHotDogKingdom, westPadZoneAt } from './hotDogKingdom';
 import { addLandmarks } from './landmarks';
 import { catalogHouses } from './interiors';
 import { furnishRegions } from './regionScenery';
-import { authoredX, authoredZ, BASE_DEPTH, BASE_WIDTH, WORLD_WIDTH, WORLD_DEPTH, worldBounds, worldX, worldZ } from './worldLayout';
+// Build in the original 854-wide space; padWest() shifts everything east at the end.
+import {
+  legacyAuthoredX as authoredX, authoredZ, BASE_DEPTH, BASE_WIDTH, LEGACY_WORLD_WIDTH as WORLD_WIDTH, WEST_PAD,
+  WORLD_DEPTH, WORLD_WIDTH as PADDED_WORLD_WIDTH, legacyWorldBounds as worldBounds, legacyWorldX as worldX, worldZ,
+} from './worldLayout';
 import { GameMap, MapProp, MapTile, NpcDef, PondDef, PropKind, SurfaceType, ZoneInfo } from './types';
 import { districtAt, roadEdge, roadWaystones, shapeLandscape, furnishRoad } from './silkRoad';
 import { buildFrontierTerrain, frontierNpcs, frontierTravel, frontierZoneAt, furnishFrontiers } from './frontierMap';
@@ -137,8 +142,42 @@ export function getTileAt(map: GameMap, tx: number, tz: number): MapTile | null 
 }
 
 export function getZoneInfoAt(x: number, z: number): ZoneInfo {
+  if (x < WEST_PAD) {
+    const kingdom = westPadZoneAt(x, z);
+    if (kingdom) return kingdom;
+  }
+  return legacyZoneAt(x - WEST_PAD, z);
+}
+
+/** Zone lookup in the original 854-wide space, used while the map is being built. */
+function legacyZoneAt(x: number, z: number): ZoneInfo {
   const sourceZ = authoredZ(z);
   return authoredZoneAt(authoredX(x,sourceZ),sourceZ);
+}
+
+/** Moves every tile and placed thing east by WEST_PAD, opening the western strip. */
+function padWest(world: GameMap): void {
+  const tiles: MapTile[] = new Array(PADDED_WORLD_WIDTH * world.depth);
+  for (let tz = 0; tz < world.depth; tz++) {
+    for (let tx = 0; tx < PADDED_WORLD_WIDTH; tx++) {
+      const old = tx >= WEST_PAD ? world.tiles[tz * world.width + tx - WEST_PAD] : undefined;
+      tiles[tz * PADDED_WORLD_WIDTH + tx] = old ? { ...old, tx, tz } : { tx, tz, height: -10, walkable: false, surface: 'sky_void' };
+    }
+  }
+  const shift = <T extends { x: number }>(p: T) => { p.x += WEST_PAD; };
+  world.props.forEach(shift);
+  world.npcs.forEach(shift);
+  world.settlements.forEach(shift);
+  world.fastTravelPoints.forEach(shift);
+  world.ponds.forEach(p => { p.cx += WEST_PAD; });
+  shift(world.spawn);
+  shift(world.townSpawn);
+  for (const bounds of [world.zones.bossCaldera, world.zones.skyBossArena]) {
+    bounds.minX += WEST_PAD;
+    bounds.maxX += WEST_PAD;
+  }
+  world.tiles = tiles;
+  world.width = PADDED_WORLD_WIDTH;
 }
 
 function authoredZoneAt(x: number, z: number): ZoneInfo {
@@ -2300,7 +2339,7 @@ export function createTrainingMeadowMap(): GameMap {
       skyBossArena: worldBounds({ minX: 294, maxX: 338, minZ: 24, maxZ: 66 }),
     },
   };
-  addLandmarks(world,(x,z)=>getZoneInfoAt(x,z).id);
+  addLandmarks(world,(x,z)=>legacyZoneAt(x,z).id);
 
   // =========================================================================
   // NEW EXPANDED-WORLD LOCATIONS (EXACT F3 COORDINATES IN 854×563 WORLD!)
@@ -2345,7 +2384,7 @@ export function createTrainingMeadowMap(): GameMap {
       greeting: 'Halt, traveler of the highlands! We four Space Knights stand watch over the Xenon Rift Gate.',
       lines: [
         'We replaced the trigger-happy border sentinels by the archway. Earn Pilgrim Ezra’s Passkey in Vermilion Kilns to pass safely into Xenon Expanse!',
-        'Once inside, visit the friendly Zephira Alien Colony east at (572, 475), or challenge the Xenon Octopus Castle southwest at (317, 542)!',
+        'Once inside, visit the friendly Zephira Alien Colony east at (748, 475), or challenge the Xenon Octopus Castle southwest at (493, 542)!',
       ],
     },
     {
@@ -2376,7 +2415,7 @@ export function createTrainingMeadowMap(): GameMap {
       shirtColor: '#2d3b82',
       accentColor: '#3ef7ff',
       greeting: 'Welcome inside the Xenon Expanse, Rift Champion!',
-      lines: ['Head east toward (572, 475) to rest at the Friendly Alien Civilization of Zephira, or south to (317, 542) for the Xenon Octopus Boss Castle!'],
+      lines: ['Head east toward (748, 475) to rest at the Friendly Alien Civilization of Zephira, or south to (493, 542) for the Xenon Octopus Boss Castle!'],
     },
     {
       id: 'npc_space_knight_in_e',
@@ -2395,7 +2434,7 @@ export function createTrainingMeadowMap(): GameMap {
     },
   );
 
-  // --- B. XENON CASTLE & XENON OCTOPUS BOSS ARENA at (317, 542) ---
+  // --- B. XENON CASTLE & XENON OCTOPUS BOSS ARENA at legacy (317, 542), world (493, 542) after padWest ---
   {
     const ax = 317, az = 542;
     clearPropsInRadius(ax, az, 26);
@@ -2444,7 +2483,7 @@ export function createTrainingMeadowMap(): GameMap {
     });
   }
 
-  // --- C. FRIENDLY ALIEN CIVILIZATION ("ZEPHIRA STAR-COLONY") at (572, 475) ---
+  // --- C. FRIENDLY ALIEN CIVILIZATION ("ZEPHIRA STAR-COLONY") at legacy (572, 475), world (748, 475) after padWest ---
   {
     const cx = 572, cz = 475;
     clearPropsInRadius(cx, cz, 25);
@@ -2498,7 +2537,7 @@ export function createTrainingMeadowMap(): GameMap {
         accentColor: '#3ef7ff',
         greeting: 'Greetings, Starfarer! Welcome to Zephira — our peaceful alien civilization beyond the rift!',
         lines: [
-          'Not all beings of the Xenon Expanse are hostile. The Xenon Octopus Overlord corrupted the western castle at (317, 542) and drove the rift beasts wild.',
+          'Not all beings of the Xenon Expanse are hostile. The Xenon Octopus Overlord corrupted the western castle at (493, 542) and drove the rift beasts wild.',
           'Help our colony calm the expanse and shatter the Octopus Overlord, and you will earn Zephira’s highest honors!',
         ],
       },
@@ -2562,6 +2601,9 @@ export function createTrainingMeadowMap(): GameMap {
   {
     const vx = 820, vz = 247;
     clearPropsInRadius(vx, vz, 27);
+    // Hollowvale is built over the old Bone Hollow hamlet, whose houses were just cleared.
+    world.settlements = world.settlements.filter(s => s.id !== 'bone-hollow');
+    world.npcs = world.npcs.filter(n => n.id !== 'hamlet-host-bone-hollow');
     const vilY = 0.0;
     world.settlements.push({ id: 'hollowvale-hamlet', x: vx, z: vz, radius: 27, household: 'human' });
     for (let tz = vz - 24; tz <= vz + 24; tz++) {
@@ -2688,7 +2730,7 @@ export function createTrainingMeadowMap(): GameMap {
   }
 
   addXenonEscapes(world,worldZ(ALIEN_Z),world.fastTravelPoints.find(p=>p.id==='xenon-expanse')!);
-  world.props.push(...furnishRegions(world.tiles,world.props,(x,z)=>getZoneInfoAt(x,z).id,world.width));
+  world.props.push(...furnishRegions(world.tiles,world.props,(x,z)=>legacyZoneAt(x,z).id,world.width));
 
   // --- E. RANDOMIZED NATURAL ASSET SIZES (0.5× to 2.0×) — Excludes man-made props (crates, barrels, tables, stalls, houses)! ---
   const NATURAL_SCALE_KINDS = new Set<PropKind>([
@@ -2711,12 +2753,17 @@ export function createTrainingMeadowMap(): GameMap {
   for(const prop of world.props){
     if(!BUILDING_KINDS.has(prop.kind))continue;
     const center=world.settlements.find(s=>s.id===prop.settlementId)??prop;
-    dressBuilding(prop,getZoneInfoAt(center.x,center.z));
+    dressBuilding(prop,legacyZoneAt(center.x,center.z));
   }
   world.npcs.forEach((npc,i)=>{
-    npc.dialogueZone=getZoneInfoAt(npc.x,npc.z).id;
+    npc.dialogueZone=legacyZoneAt(npc.x,npc.z).id;
     localDialogue(npc,npc.dialogueZone,i,0);
   });
+  padWest(world);
+  buildHotDogKingdom(world);
+  // Props moved after any lookups made during the build: drop cached grids.
+  propGridCache.delete(world);
+  trainingDummies.delete(world);
   world.houses = catalogHouses(world);
   return world;
 }

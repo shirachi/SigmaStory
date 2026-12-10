@@ -1,5 +1,5 @@
 import { HUNTS, huntPay, SEALS, canTravel, FRONTIER_LEVELS } from '../sim/fieldJournal';
-import { worldX, worldZ } from '../sim/worldLayout';
+import { WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
 import { getZoneInfoAt } from '../sim/map';
 import type { GameMap, MobState, PlayerState } from '../sim/types';
 import { ITEM_BY_ID, MOB_LOOT_TABLES } from '../data/items';
@@ -42,15 +42,15 @@ const AREA_LABELS: readonly MapAreaLabel[] = [
   { id: 'training-meadow', name: 'Training Meadow', range: 'Lv.1–3', x: 215, z: 246 },
   { id: 'east-wilds', name: 'East Wilds', range: 'Lv.1–5', x: 322, z: 246 },
   { id: 'whispering-woods', name: 'Whispering Woods', range: 'Lv.6–10', x: 440, z: 246 },
-  { id: 'hollowvale-hamlet', name: 'Hollowvale Hamlet', range: 'Lv.7–11 · Cult', x: 820, z: 247, rawWorld: true },
+  { id: 'hollowvale-hamlet', name: 'Hollowvale Hamlet', range: 'Lv.7–11 · Cult', x: 820 + WEST_PAD, z: 247, rawWorld: true },
   { id: 'reed-ferry', name: 'Reed Lantern Ferry', range: 'Lv.16–20', x: 56, z: 332 },
   { id: 'kingfisher-grove', name: 'Kingfisher Grove', range: 'Lv.20–25', x: 152, z: 332 },
   { id: 'cloudstep-tea', name: 'Cloudstep Terraces', range: 'Lv.25–30', x: 254, z: 332 },
   { id: 'vermilion-kilns', name: 'Vermilion Kilns', range: 'Lv.30–35', x: 352, z: 332 },
   { id: 'nine-bells', name: 'Nine Bells Monastery', range: 'Lv.35–40', x: 448, z: 332 },
   { id: 'xenon-expanse', name: 'Xenon Expanse', range: 'Lv.70–85+', x: 254, z: 426 },
-  { id: 'zephira-colony', name: 'Zephira Colony', range: 'Safe Town', x: 572, z: 475, rawWorld: true },
-  { id: 'xenon-castle', name: 'Octopus Castle', range: 'Lv.85 Boss', x: 317, z: 542, rawWorld: true },
+  { id: 'zephira-colony', name: 'Zephira Colony', range: 'Safe Town', x: 572 + WEST_PAD, z: 475, rawWorld: true },
+  { id: 'xenon-castle', name: 'Octopus Castle', range: 'Lv.85 Boss', x: 317 + WEST_PAD, z: 542, rawWorld: true },
 ];
 
 function button(action: string, id: string, label: string, disabled = false): string {

@@ -14,10 +14,11 @@ try {
     await Promise.all(['sim/world', 'sim/map', 'sim/frontierMap', 'sim/player', 'data/items', 'sim/worldClock', 'audio/zoneMusic']
       .map((module) => vite.ssrLoadModule('/src/' + module + '.ts')));
   const world = new GameWorld();
+  const { WEST_PAD: P } = await vite.ssrLoadModule('/src/sim/worldLayout.ts'); // old F3 x + west pad
   const points = [
-    [741.67, 323.74, 'nine-bells'], [359.13, 47.95, 'aethermoor-ruins'],
-    [261.88, 46.72, 'brineglass-reach'], [183.99, 61.98, 'brineglass-reach'],
-    [311.47, 50.10, 'aethermoor-ruins'], [288.94, 472.63, 'xenon-expanse'],
+    [741.67 + P, 323.74, 'nine-bells'], [359.13 + P, 47.95, 'aethermoor-ruins'],
+    [261.88 + P, 46.72, 'brineglass-reach'], [183.99 + P, 61.98, 'brineglass-reach'],
+    [311.47 + P, 50.10, 'aethermoor-ruins'], [288.94 + P, 472.63, 'xenon-expanse'],
   ];
   for (const [x, z, id] of points) assert.equal(map.getZoneInfoAt(x, z).id, id);
 
@@ -27,10 +28,10 @@ try {
   for (const kind of ['cloud_slime', 'cloud_zombie']) {
     assert.equal(new Set(clouds.filter((mob) => mob.kind === kind).map((mob) => mob.size)).size, 4);
   }
-  assert(inRange(359.13, 47.95).length <= 34);
-  assert.equal(inRange(288.94, 472.63).length, 18);
-  assert(inBrineglassTown(261.88, 46.72));
-  assert(!inBrineglassTown(183.99, 61.98, 6));
+  assert(inRange(359.13 + P, 47.95).length <= 34);
+  assert.equal(inRange(288.94 + P, 472.63).length, 18);
+  assert(inBrineglassTown(261.88 + P, 46.72));
+  assert(!inBrineglassTown(183.99 + P, 61.98, 6));
   assert(!world.mobs.some((mob) => inBrineglassTown(mob.spawnX, mob.spawnZ, 6)));
   for (const [kinds, min, max] of [
     [['bell_crane'], 425, 750],
@@ -45,11 +46,11 @@ try {
   }
 
   const boulder = world.map.props.find((prop) => prop.id === 'boulder_large_242');
-  assert(boulder.x > 313 && boulder.z < 48 && boulder.baseY > 7);
-  for (let x = 311.4; x <= 317; x += 0.2) {
+  assert(boulder.x > 313 + P && boulder.z < 48 && boulder.baseY > 7);
+  for (let x = 311.4 + P; x <= 317 + P; x += 0.2) {
     assert(!map.isPositionBlocked(world.map, x, 50.1, 7.92, 0.32, 0.34, true), 'bridge at ' + x);
   }
-  Object.assign(world.player, { x: 261.88, z: 46.72 });
+  Object.assign(world.player, { x: 261.88 + P, z: 46.72 });
   const health = world.player.hp;
   player.damagePlayer(world.player, world.map, 100, 1, 0, []);
   assert.equal(world.player.hp, health);

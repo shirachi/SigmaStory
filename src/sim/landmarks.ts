@@ -1,5 +1,5 @@
 import type { GameMap, MapProp, MapTile, NpcDef, PropKind, SurfaceType } from './types';
-import { worldX, worldZ } from './worldLayout';
+import { legacyWorldX as worldX, worldZ } from './worldLayout';
 
 type TerrainMap = Pick<GameMap,'width'|'depth'|'tiles'|'props'|'npcs'|'settlements'>;
 type Landscape = {at:readonly [number,number]; size:readonly [number,number]; height:number; surface:SurfaceType; prop:PropKind};
