@@ -2111,8 +2111,8 @@ export class GameRenderer {
     const ironBandMat = new THREE.MeshLambertMaterial({ color: '#3d4554' });
     // Training-ground armory: polished plate, bronze and a leather jerkin for the armor stands.
     const plateMats = [
-      new THREE.MeshLambertMaterial({ color: '#aab4c3' }),
-      new THREE.MeshLambertMaterial({ color: '#b07a3b' }),
+      new THREE.MeshLambertMaterial({ color: '#aab4c3', emissive: '#262d38' }),
+      new THREE.MeshLambertMaterial({ color: '#b07a3b', emissive: '#2e1c0c' }),
       new THREE.MeshLambertMaterial({ color: '#7a4a2a' }),
     ];
     const bladeMat = new THREE.MeshLambertMaterial({ color: '#dfe6ee' });
