@@ -18,7 +18,7 @@ type Step = Base & (
 /** Per-kill xp and average gold of regular monsters (from MOB_CONFIGS in src/sim/mobs.ts). */
 const PAY: Partial<Record<MobKind, readonly [xp: number, gold: number]>> = {
   slime: [12, 6.5], goblin: [18, 9.5], mushroom: [22, 12], bat: [32, 17], snow_slime: [28, 15.5],
-  snow_goblin: [40, 22], frost_wolf: [50, 27], magma_golem: [88, 48], crag_hopper: [74, 38],
+  snow_goblin: [40, 22], frost_wolf: [50, 27], skeleton: [62, 33], magma_golem: [88, 48], crag_hopper: [74, 38],
   cloud_zombie: [96, 58], reed_heron: [115, 50.5], bamboo_marten: [165, 59.5], tea_hare: [225, 70.5],
   cinder_gecko: [305, 81], bell_crane: [530, 92.5], tide_crab: [800, 93], reef_lancer: [1000, 104],
   brine_seer: [1200, 119], dial_wisp: [680, 127.5], brass_knight: [780, 142.5], eclipse_moth: [880, 157.5],
@@ -448,10 +448,109 @@ const XENON_CROWN = line('xcrown', 'Crown Quarter Throne', [
     byClass: gear('xenon_tentacle_blade', 'xenon_astral_codex', 'xenon_void_longbow') },
 ]);
 
+// =========================================================================== ABANDONED HAMLETS
+// Givers are the drifters that squat in each ruin (`npc_drifter_<hamlet>`, see worldDressing.ts).
+const THISTLEWICK = line('thistlewick', 'Thistlewick Orchard', [
+  { giver: 'npc_drifter_thistlewick', name: 'The Last Pot in Thistlewick', level: 1, talk: 'slime',
+    text: 'Patchwork Pell mends pots by a dead campfire in Thistlewick, a hamlet the hedge-cutters guild founded around an apple orchard. Then the goblins came for the apples, and the families took the road. Pell stayed. Hear him out.',
+    items: [{ itemId: 'apple_snack', qty: 3 }] },
+  { giver: 'npc_drifter_thistlewick', name: 'Orchard Raiders', level: 2, kill: 'goblin', count: 8, zones: ['east-wilds'],
+    text: 'Baby Goblins still raid what is left of the orchard, and they wear the windfalls as hats. Pell would like to prune the trees in peace. Defeat 8 Baby Goblins in the East Wilds.' },
+  { giver: 'npc_drifter_thistlewick', name: 'Glue for the Cracked Crockery', level: 2, deliver: 'slime_gel', count: 5, from: 'slime', zones: ['east-wilds'],
+    text: 'Pell has mended every pot in the hamlet twice and the glue has run out. Slime gel holds a crack better than anything in his satchel. Bring him 5 Green Slime Gel from the East Wilds.' },
+  { giver: 'npc_drifter_thistlewick', name: 'The Guild Bounty Ledger', level: 3, deliver: 'goblin_ear', count: 6, from: 'goblin', zones: ['east-wilds'],
+    text: 'Pell still keeps the guild’s old ledger. The hedge-cutters once paid a bounty for every raider turned back, and Pell wants the books to close honestly. Bring him 6 Baby Goblin Ears as the final tally.',
+    items: [{ itemId: 'hp_pot_s', qty: 4 }] },
+  { giver: 'npc_drifter_thistlewick', name: 'Rot Among the Roots', level: 4, kill: 'mushroom', count: 8, zones: ['east-wilds'],
+    text: 'With nobody tending the rows, Forest Mushrooms have swallowed the orchard floor and puff spores at every pruning-hook. Defeat 8 of them so the trees can breathe.' },
+  { giver: 'npc_drifter_thistlewick', name: 'Pruning Season', level: 5, talk: 'goblin',
+    text: 'For the first time in years the orchard rows are clear, and Pell has hung the guild’s shears from the signpost where the whole road can see them. He saved a few things from the old guild chest for whoever cleared the way. Speak with Pell.',
+    items: [{ itemId: 'mushroom_stew', qty: 3 }],
+    byClass: gear('goblin_club', 'goblin_totem_wand', 'goblin_slingshot_bow') },
+]);
+
+const RIMEHOLLOW = line('rimehollow', 'Old Rimehollow Hearths', [
+  { giver: 'npc_drifter_rimehollow', name: 'Kettles Left Behind', level: 7, talk: 'snow_slime',
+    text: 'Grey Maud lives among the sagging roofs of Old Rimehollow. The miners left when the seam ran dry, and they left their kettles, their blankets and their cold houses behind. She would like to make the place a little less empty. Hear her out.',
+    items: [{ itemId: 'hot_cocoa', qty: 2 }] },
+  { giver: 'npc_drifter_rimehollow', name: 'Cold Crocks for the Thaw', level: 7, deliver: 'frost_jelly', count: 5, from: 'snow_slime', zones: ['glacier-ridge'],
+    text: 'Maud’s herb crocks spoil every time the ridge thaws. A Frozen Slime Crystal keeps a crock cold for a month. Bring her 5 from the Snow Slimes of Glacier Ridge.' },
+  { giver: 'npc_drifter_rimehollow', name: 'Wolves at the Miners’ Doors', level: 8, kill: 'frost_wolf', count: 8, zones: ['glacier-ridge'],
+    text: 'Frost Wolves have started sleeping in the abandoned miners’ cottages, and they do not like it when Maud collects her firewood. Defeat 8 Frost Wolves on Glacier Ridge.',
+    items: [{ itemId: 'hp_pot_s', qty: 5 }] },
+  { giver: 'npc_drifter_rimehollow', name: 'Blankets for the Cold Houses', level: 9, deliver: 'snow_fur_pelt', count: 5, from: 'snow_goblin', zones: ['glacier-ridge'],
+    text: 'The miners’ bunks are bare, and Maud means to fill every one against the winter in case anybody comes home. Snow Goblin Pelts make the warmest blankets. Bring her 5 from Glacier Ridge.' },
+  { giver: 'npc_drifter_rimehollow', name: 'Lamps in the Old Adit', level: 10, kill: 'bat', count: 8, zones: ['glacier-ridge'],
+    text: 'The old mine adit at the edge of the hollow is where the miners kept their lamps, and now Shadow Bats nest in the dark and snuff anything Maud lights. Defeat 8 Shadow Bats on Glacier Ridge.' },
+  { giver: 'npc_drifter_rimehollow', name: 'A Loaf on the Doorstep', level: 11, talk: 'frost_wolf',
+    text: 'Every week a warm loaf waits outside Maud’s door, and she has never once seen who leaves it. She has a story about the first winter after the miners left, when a quiet stranger mended the sagging roof beam of her cottage and would take only a cup of snowmelt. The loaves began that week. Sit with her a while.',
+    items: [{ itemId: 'bao_dumpling', qty: 4 }],
+    byClass: gear('icicle_club', 'glacial_orb_staff', 'frostfang_bow') },
+]);
+
+const CINDERREACH = line('cinderreach', 'Cinderreach Cellar', [
+  { giver: 'npc_drifter_cinderreach', name: 'Nine Days of Ash', level: 11, talk: 'magma_golem',
+    text: 'Ashen Tobin fired pots in Cinderreach for twenty years, until the ash came down for nine days and buried the kilns. The signpost swears the cellar door still opens, and Tobin has not dared to find out. Hear him out.',
+    items: [{ itemId: 'hp_pot_m', qty: 3 }] },
+  { giver: 'npc_drifter_cinderreach', name: 'Golems on the Kiln Road', level: 11, kill: 'magma_golem', count: 6, zones: ['obsidian-cinderlands'],
+    text: 'Magma Golems plod up the old kiln road to warm themselves against the dead hearths, and they will not let Tobin past. Defeat 6 Magma Golems in the Obsidian Cinderlands.' },
+  { giver: 'npc_drifter_cinderreach', name: 'A Spark for the Kiln', level: 12, deliver: 'molten_core', count: 4, from: 'magma_golem', zones: ['obsidian-cinderlands'],
+    text: 'Tobin’s hearth holds a handful of coals, but a kiln needs a real fire to wake. A Magma Golem Core burns hot enough to relight one. Bring him 4 from the Obsidian Cinderlands.' },
+  { giver: 'npc_drifter_cinderreach', name: 'Hoppers on the Cellar Steps', level: 13, kill: 'crag_hopper', count: 6, zones: ['obsidian-cinderlands'],
+    text: 'Crag Hoppers keep leaping onto the cellar steps, and every landing shakes more ash out of the ceiling. Defeat 6 Crag Hoppers in the Cinderlands.',
+    items: [{ itemId: 'hp_pot_m', qty: 4 }] },
+  { giver: 'npc_drifter_cinderreach', name: 'Shell Tiles', level: 13, deliver: 'crag_shell', count: 4, from: 'crag_hopper', zones: ['obsidian-cinderlands'],
+    text: 'A Crag Hopper’s shell shrugs off falling ash better than any slate. Tobin wants to patch the cellar roof with them. Bring him 4 Crag Hopper Plates.' },
+  { giver: 'npc_drifter_cinderreach', name: 'Clear the Ash Road', level: 14, kill: 'magma_golem', count: 10, zones: ['obsidian-cinderlands'],
+    text: 'Before Tobin lifts the cellar door he wants the road out of Cinderreach clear, so that whatever is saved can be carried to a town. Defeat 10 Magma Golems.' },
+  { giver: 'npc_drifter_cinderreach', name: 'What the Cellar Held', level: 15, talk: 'magma_golem',
+    text: 'The cellar door swings open on a hundred glazed pots, whole and bright, fired the week before the ash fell. Tobin lets you choose first from the last batch Cinderreach ever made. Speak with Tobin.',
+    items: [{ itemId: 'ginger_ale', qty: 3 }],
+    byClass: gear('cinder_edge', 'obsidian_catalyst', 'cinder_shortbow') },
+]);
+
+// =========================================================================== OLD KEEPS
+// Givers stand just outside each keep's entrance (`addKeepQuestNpcs` in townQuestNpcs.ts).
+const WOODS_KEEP = line('woodskeep', 'The Old Keep of the Woods', [
+  { giver: 'npc_keep_woods_squire', name: 'The Last Squire', level: 6, talk: 'skeleton',
+    text: 'A young squire in a patched tabard stands guard outside the Old Keep in Whispering Woods, and he swears the garrison never stood down. Squire Alder Pike would very much like a hand with his orders. Hear him out.',
+    items: [{ itemId: 'apple_snack', qty: 3 }] },
+  { giver: 'npc_keep_woods_squire', name: 'The Garrison Walks Its Rounds', level: 7, kill: 'skeleton', count: 8, zones: ['whispering-woods'],
+    text: 'The keep’s old garrison still walks its rounds as Armored Skeletons, and they will not take orders from a squire. Defeat 8 of them so the courtyard is quiet.' },
+  { giver: 'npc_keep_woods_squire', name: 'Bones for the Cairn', level: 8, deliver: 'ancient_bone', count: 5, from: 'skeleton', zones: ['whispering-woods'],
+    text: 'Alder means to build a cairn in the yard so the garrison can finally rest. Every stone of it will be an Enchanted Knight Bone. Bring him 5 from the Armored Skeletons of Whispering Woods.',
+    items: [{ itemId: 'hp_pot_s', qty: 5 }] },
+  { giver: 'npc_keep_woods_squire', name: 'Bats on the Battlements', level: 8, kill: 'bat', count: 8, zones: ['whispering-woods'],
+    text: 'Shadow Bats roost along the broken battlements and dive at the squire’s lantern every dusk. Defeat 8 Shadow Bats in Whispering Woods.' },
+  { giver: 'npc_keep_woods_squire', name: 'Stone-Breakers', level: 9, kill: 'crag_hopper', count: 5, zones: ['whispering-woods'],
+    text: 'Crag Hoppers have been landing on the keep walls and the last standing tower is cracking. Defeat 5 Crag Hoppers in Whispering Woods before it comes down.',
+    items: [{ itemId: 'mushroom_stew', qty: 3 }] },
+  { giver: 'npc_keep_woods_squire', name: 'Relieved of Duty', level: 10, talk: 'skeleton',
+    text: 'The cairn stands, the courtyard is quiet, and Alder at last unbuckles his sword and lets himself sit on the gatehouse step. The keep’s old armoury is yours to rummage through. Speak with the squire.',
+    byClass: gear('knights_greatsword', 'crypt_spell_tome', 'bone_hunter_vest') },
+]);
+
+const GROVE_KEEP = line('grovekeep', 'The Old Keep Toll', [
+  { giver: 'npc_keep_grove_warden', name: 'A Toll Without a Road', level: 20, talk: 'bamboo_marten',
+    text: 'Toll-Warden Haru sits beside the Old Keep in Kingfisher Grove with a ledger, a flag and an empty cash-box. The keep once collected the Silk Road toll, until the bamboo swallowed the road and the martens swallowed the rest. Hear her out.',
+    items: [{ itemId: 'hp_pot_m', qty: 3 }] },
+  { giver: 'npc_keep_grove_warden', name: 'Nests in the Gatehouse', level: 21, kill: 'bamboo_marten', count: 10, zones: ['kingfisher-grove'],
+    text: 'Bamboo Martens have nested in the gatehouse and shred every page Haru puts out. Defeat 10 Bamboo Martens in Kingfisher Grove.' },
+  { giver: 'npc_keep_grove_warden', name: 'The Stolen Medicine Chest', level: 22, deliver: 'hp_pot_m', count: 3, from: 'bamboo_marten', zones: ['kingfisher-grove'],
+    text: 'The martens carried off the keep’s medicine chest, and some of the bottles still glint in their dens. Bring Haru 3 Crimson Potions taken from the Bamboo Martens.' },
+  { giver: 'npc_keep_grove_warden', name: 'Chatter on the Walls', level: 23, kill: 'bamboo_marten', count: 12, zones: ['kingfisher-grove'],
+    text: 'The martens scold every traveller from the top of the keep wall, and nobody will cross the grove under that racket. Defeat 12 Bamboo Martens so the road can be read again.',
+    items: [{ itemId: 'hp_pot_l', qty: 3 }] },
+  { giver: 'npc_keep_grove_warden', name: 'Raise the Toll Flag', level: 25, talk: 'bamboo_marten',
+    text: 'With the nests cleared, Haru runs the old toll flag back up the keep’s mast. The road through Kingfisher Grove is open for the first time in years, and she waives your fee, along with the keep’s last stores. Speak with the Toll-Warden.',
+    items: [{ itemId: 'hp_pot_l', qty: 5 }, { itemId: 'mp_pot_m', qty: 5 }] },
+]);
+
 export const TOWN_QUESTS: QuestDef[] = [
   ...HAVENBROOK, ...ZEPHIRA, ...FRANKFURT,
   ...WILDWOOD, ...FROSTFOLD, ...SNOWLINE, ...BASALT, ...REED_BANK, ...BAMBOO, ...TEA_COURT,
   ...CLAY, ...BELL, ...SALT_QUAY, ...STAR_HOUSES, ...XENON_HARBOR, ...XENON_AURORA, ...XENON_CROWN,
+  ...THISTLEWICK, ...RIMEHOLLOW, ...CINDERREACH, ...WOODS_KEEP, ...GROVE_KEEP,
 ];
 
 const ids = (quests: QuestDef[]) => quests.map(q => q.id);
@@ -476,4 +575,13 @@ export const TOWN_QUEST_LINES: Record<string, string[]> = {
   'xenon-harbor': ids(XENON_HARBOR),
   'xenon-aurora': ids(XENON_AURORA),
   'xenon-crown': ids(XENON_CROWN),
+};
+
+/** Quest lines for the abandoned hamlets and the Old Keeps (4–8 quests each, small-town size). */
+export const PLACE_QUEST_LINES: Record<string, string[]> = {
+  'abandoned-thistlewick': ids(THISTLEWICK),
+  'abandoned-rimehollow': ids(RIMEHOLLOW),
+  'abandoned-cinderreach': ids(CINDERREACH),
+  'keep-whispering-woods': ids(WOODS_KEEP),
+  'keep-kingfisher-grove': ids(GROVE_KEEP),
 };
