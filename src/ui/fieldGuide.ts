@@ -23,6 +23,8 @@ const tabs = ['Atlas', 'Hunts', 'Bestiary', 'Seals'] as const;
 type Tab = typeof tabs[number];
 
 const INV_SQRT2 = Math.SQRT1_2;
+/** Fog mask pixels per reveal cell side (the mask is smoothed between cells so circles stay round). */
+const FOG_SUB = 2;
 
 interface MapAreaLabel {
   id: string;
@@ -81,6 +83,8 @@ export class FieldGuide {
   /** Fog-of-war mask: one pixel per reveal cell, rebuilt only when the revealed bitset (or character) changes. */
   private fogMask: HTMLCanvasElement | null = null;
   private fogImage: ImageData | null = null;
+  private fogTmp: Float32Array | null = null;
+  private fogField: Float32Array | null = null;
   private fogJournal: object | null = null;
   private fogCount = -1;
   private readonly landBounds: {centerX:number; centerZ:number; spanX:number; spanY:number};
@@ -185,8 +189,8 @@ export class FieldGuide {
   private syncFog(p: Readonly<PlayerState>): void {
     const grid = revealGrid(p.journal);
     if (this.fogMask && this.fogJournal === p.journal && this.fogCount === grid.count) return;
-    const w = REVEAL_COLS;
-    const h = REVEAL_ROWS;
+    const w = REVEAL_COLS * FOG_SUB;
+    const h = REVEAL_ROWS * FOG_SUB;
     const mask = this.fogMask ?? document.createElement('canvas');
     if (mask.width !== w) mask.width = w;
     if (mask.height !== h) mask.height = h;
@@ -202,9 +206,40 @@ export class FieldGuide {
       }
       this.fogImage = img;
     }
+    // Blur the cells with a 3x3 binomial kernel, sample it bilinearly and smoothstep around one half:
+    // this rounds the 4-tile staircase into soft-edged circles.
+    const cols = REVEAL_COLS;
+    const rows = REVEAL_ROWS;
     const bits = grid.bits;
+    const tmp = (this.fogTmp ??= new Float32Array(cols * rows));
+    const field = (this.fogField ??= new Float32Array(cols * rows));
+    const bit = (i: number): number => (bits[i >> 3] >> (i & 7)) & 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0, i = r * cols; c < cols; c++, i++) {
+        tmp[i] = (2 * bit(i) + (c > 0 ? bit(i - 1) : 0) + (c < cols - 1 ? bit(i + 1) : 0)) / 4;
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0, i = r * cols; c < cols; c++, i++) {
+        field[i] = (2 * tmp[i] + (r > 0 ? tmp[i - cols] : 0) + (r < rows - 1 ? tmp[i + cols] : 0)) / 4;
+      }
+    }
+    const at = (c: number, r: number): number => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : field[r * cols + c]);
     const data = img.data;
-    for (let i = 0, n = w * h; i < n; i++) data[i * 4 + 3] = bits[i >> 3] & (1 << (i & 7)) ? 0 : 246;
+    for (let y = 0; y < h; y++) {
+      const v = (y + 0.5) / FOG_SUB - 0.5;
+      const r0 = Math.floor(v);
+      const fy = v - r0;
+      for (let x = 0; x < w; x++) {
+        const u = (x + 0.5) / FOG_SUB - 0.5;
+        const c0 = Math.floor(u);
+        const fx = u - c0;
+        const top = at(c0, r0) * (1 - fx) + at(c0 + 1, r0) * fx;
+        const bottom = at(c0, r0 + 1) * (1 - fx) + at(c0 + 1, r0 + 1) * fx;
+        const t = Math.min(1, Math.max(0, (top * (1 - fy) + bottom * fy - 0.32) / 0.36));
+        data[(y * w + x) * 4 + 3] = Math.round(246 * (1 - t * t * (3 - 2 * t)));
+      }
+    }
     mctx.putImageData(img, 0, 0);
     this.fogMask = mask;
     this.fogJournal = p.journal;
@@ -369,9 +404,10 @@ export class FieldGuide {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(Math.PI / 4);
-        ctx.scale(scale * REVEAL_CELL, scale * REVEAL_CELL);
+        const tilesPerPx = REVEAL_CELL / FOG_SUB;
+        ctx.scale(scale * tilesPerPx, scale * tilesPerPx);
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(this.fogMask, -worldCx / REVEAL_CELL, -worldCz / REVEAL_CELL);
+        ctx.drawImage(this.fogMask, -worldCx / tilesPerPx, -worldCz / tilesPerPx);
         ctx.restore();
         ctx.imageSmoothingEnabled = this.zoom < 1.6;
       }
