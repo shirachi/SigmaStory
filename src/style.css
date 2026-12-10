@@ -2041,6 +2041,22 @@ body {
   height: 52px;
 }
 
+/* Five ring holders in one row under the paperdoll (rings fill the first free one). */
+.paperdoll-ring-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  justify-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 2px solid var(--hud-border);
+}
+
+.paperdoll-ring-row .paperdoll-slot {
+  width: 44px;
+  height: 44px;
+}
+
 .inv-slot-cell:hover:not(.empty-slot),
 .inv-slot-cell:focus-visible:not(.empty-slot) {
   transform: translateY(-1px);

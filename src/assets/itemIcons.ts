@@ -1041,7 +1041,14 @@ const ACCESSORIES: Record<string, Drawer> = {
   amulet: k => { ACCESSORIES.pendant(k); k.ring(16, 21, 8, 9, 1.4, GOLD); },
   charm: k => {
     k.line(16, 2, 16, 10, 1, PAPER, NO_OUTLINE);
-    if (k.look.theme === 'spore') { k.ellipse(16, 16, 8, 6, ACCENT); k.rect(8, 16, 17, 7, -1); for (let y = 16; y < 23; y++) for (let x = 7; x < 26; x++) k.erase(x, y); k.rect(14, 16, 5, 9, PAPER); k.set(12, 13, WHITE, FLAT); k.set(19, 12, WHITE, FLAT); }
+    if (k.look.theme === 'pizza') {
+      // A pizza slice: crust along the top, cheese, pepperoni.
+      k.poly([[6, 11], [26, 11], [16, 30]], FOOD);
+      k.rect(5, 9, 22, 3, CLOTH);
+      for (const [x, y] of [[12, 15], [19, 16], [16, 22]]) { k.ellipse(x, y, 2.2, 2, ACCENT, FLAT); k.set(x - 1, y - 1, ACCENT, FLAT, 2); }
+      k.shadeLine(21, 13, 17, 25, -1);
+      k.set(10, 18, FOOD, FLAT, -2); k.set(10, 19, FOOD, FLAT, -2);
+    } else if (k.look.theme === 'spore') { k.ellipse(16, 16, 8, 6, ACCENT); k.rect(8, 16, 17, 7, -1); for (let y = 16; y < 23; y++) for (let x = 7; x < 26; x++) k.erase(x, y); k.rect(14, 16, 5, 9, PAPER); k.set(12, 13, WHITE, FLAT); k.set(19, 12, WHITE, FLAT); }
     else { k.poly([[16, 10], [22, 18], [16, 28], [10, 18]], ACCENT, FLAT); k.shadeLine(13, 17, 16, 12, 2); k.shadeLine(17, 25, 21, 18, -1); }
     k.ellipse(16, 10, 2, 1.6, k.trim);
   },
@@ -1111,6 +1118,78 @@ const ACCESSORIES: Record<string, Drawer> = {
       k.line(16, 11, 16, 22, 1, DARK, FLAT);
       k.line(16, 11, 18, 9, 1, DARK, FLAT); k.line(18, 9, 20, 11, 1, DARK, FLAT); k.set(20, 12, DARK, FLAT);
     } else k.gem(14, 14, 3);
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Rings (the five ring holders). Each shape keys a few details off the theme and seed so same-shape rings read apart.
+
+/** Pepperoni and melted cheese on pizza rings. */
+function pizzaToppings(k: Icon, cx: number, cy: number, rx: number, ry: number): void {
+  for (const [a, r] of [[.4, .8], [2.1, .9], [3.6, .85], [5.1, .9]] as const) {
+    const x = cx + Math.cos(a) * rx * r, y = cy + Math.sin(a) * ry * r;
+    k.ellipse(x, y, 1.6, 1.4, ACCENT, FLAT);
+    k.set(x - .5, y - .5, ACCENT, FLAT, 2);
+  }
+  for (let x = cx - rx + 2; x < cx + rx - 1; x += 3) k.set(x, cy - ry + 1 + (x % 2), FOOD, FLAT, 1);
+}
+
+/** Small theme marks so rings sharing a shape still look different. */
+function ringMarks(k: Icon, cx: number, cy: number, rx: number, ry: number): void {
+  const t = k.look.theme;
+  if (t === 'pizza') pizzaToppings(k, cx, cy, rx, ry);
+  else if (t === 'frost') for (const x of [cx - rx + 1, cx + rx - 2]) { k.set(x, cy, WHITE, FLAT, 1); k.set(x, cy + 1, WHITE, FLAT); }
+  else if (t === 'magma' || t === 'obsidian') for (let x = cx - rx + 2; x < cx + rx - 1; x += 4) k.set(x, cy + ry - 1, ACCENT, FLAT, 2);
+  else if (t === 'storm') { k.line(cx - rx + 1, cy + 2, cx - rx + 4, cy + 4, 1, ACCENT, FLAT, 1); k.line(cx - rx + 4, cy + 4, cx - rx + 6, cy + 3, 1, ACCENT, FLAT, 1); }
+  else if (t === 'star') for (const [x, y] of [[cx - rx + 1, cy - 2], [cx + rx - 2, cy + 2]]) k.set(x, y, WHITE, FLAT, 2);
+  else if (t === 'plasma') for (let x = cx - rx + 2; x < cx + rx - 1; x += 3) k.set(x, cy + ry - 1, ACCENT, FLAT, 2);
+  else if (t === 'tide') k.line(cx - rx - 2, cy + ry + 1, cx - rx + 3, cy + ry - 2, 1, PAPER, NO_OUTLINE);
+  else if (t === 'bamboo') for (let y = cy - ry + 3; y < cy + ry - 1; y += 3) k.shade(cx - rx + 1, y, -2);
+  else if (t === 'spore' || t === 'slime') k.ellipse(cx + rx - 1, cy - ry + 2, 1.6, 1.6, ACCENT, FLAT, 1);
+  else if (t === 'bone' || t === 'fur') for (let x = cx - 3; x <= cx + 3; x += 3) k.set(x, cy + ry, WHITE, FLAT);
+  else if (t === 'brass') { k.ring(cx + rx - 2, cy + 1, 2.2, 2.2, 1, GOLD, FLAT); }
+}
+
+const RINGS: Record<string, Drawer> = {
+  ring: k => { ACCESSORIES.ring(k); ringMarks(k, 16, 20, 9, 8); },
+  signet: k => { ACCESSORIES.signet(k); ringMarks(k, 16, 20, 9, 8); },
+  band: k => { ACCESSORIES.band(k); ringMarks(k, 16, 17, 10, 8); },
+  loop: k => { ACCESSORIES.loop(k); ringMarks(k, 16, 17, 9, 8); },
+  coil: k => {
+    // Three stacked turns of wire, offset like a spring.
+    for (let i = 0; i < 3; i++) band(k, 16, 13 + i * 5, 10 - i, 5, 1.8, i === 1 ? k.trim : METAL);
+    k.line(6, 13, 7, 23, 1, METAL);
+    if (k.premium) k.gem(24, 11, 2);
+    ringMarks(k, 16, 18, 9, 7);
+  },
+  solitaire: k => {
+    band(k, 16, 21, 8, 7, 2.2);
+    // Four claws hold one big cut stone.
+    for (const x of [11, 20]) k.line(x, 13, x + (x < 16 ? 2 : -2), 7, 1, k.trim);
+    k.poly([[16, 2], [22, 8], [16, 15], [10, 8]], ACCENT, FLAT);
+    k.shadeLine(12, 8, 16, 4, 2); k.shadeLine(17, 13, 21, 8, -1);
+    k.set(15, 6, WHITE, FLAT); k.set(14, 7, WHITE, FLAT);
+    ringMarks(k, 16, 21, 8, 7);
+  },
+  knot: k => {
+    // Two strands braided around the finger.
+    k.ring(16, 17, 10, 9, 2, METAL);
+    k.ring(16, 17, 8, 7, 1.4, k.trim);
+    for (let a = 0; a < 12; a++) {
+      const r = a * Math.PI / 6;
+      k.set(16 + Math.cos(r) * 9, 17 + Math.sin(r) * 8, a % 2 ? k.trim : METAL, FLAT, a % 2 ? 1 : -1);
+    }
+    k.gem(15, 7, k.tier >= 3 ? 3 : 2);
+    ringMarks(k, 16, 17, 10, 9);
+  },
+  crest: k => {
+    band(k, 16, 21, 9, 7, 2.4);
+    // A raised shield-shaped bezel.
+    k.poly([[9, 5], [23, 5], [23, 11], [16, 17], [9, 11]], k.trim);
+    k.poly([[11, 7], [21, 7], [21, 10], [16, 14], [11, 10]], CLOTH, FLAT);
+    k.line(16, 7, 16, 13, 1, ACCENT, FLAT, 1);
+    if (k.look.seed % 2) k.line(12, 9, 20, 9, 1, ACCENT, FLAT, 1);
+    ringMarks(k, 16, 21, 9, 7);
   },
 };
 
@@ -1547,7 +1626,7 @@ const QUESTS: Record<string, Drawer> = {
 };
 
 const DRAWERS: Record<string, Record<string, Drawer>> = {
-  weapon: WEAPONS, helmet: HELMETS, armor: ARMOR, boots: BOOTS, accessory: ACCESSORIES,
+  weapon: WEAPONS, helmet: HELMETS, armor: ARMOR, boots: BOOTS, accessory: ACCESSORIES, ring: RINGS,
   consumable: CONSUMABLES, material: MATERIALS, quest: QUESTS,
 };
 
@@ -1560,7 +1639,7 @@ function applyOrnaments(k: Icon): void {
   // Gems sit in trim, gold and cloth (bands of metal on rings); never polka-dot a blade or a breastplate.
   const small = k.look.slot === 'weapon' || k.look.slot === 'boots';
   const n = Math.min(small ? 2 : 4, k.look.ornament);
-  const metalOk = k.look.slot === 'accessory';
+  const metalOk = k.look.slot === 'accessory' || k.look.slot === 'ring';
   const clothOk = k.look.slot !== 'boots';
   const spots: number[] = [];
   for (let y = 3; y < S - 3; y++) for (let x = 3; x < S - 3; x++) {

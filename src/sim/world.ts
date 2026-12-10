@@ -8,6 +8,7 @@ import {
   RICOCHET_TURN_RATE,
 } from '../data/items';
 import { seedFog, trackExploration } from './exploration';
+import { emptyGear, normalizeEquipped } from './gearSlots';
 import { canTravel, discoverWaystone, HUNTS, huntPay, restoreJournal, SEALS } from './fieldJournal';
 import {
   ALIEN_Z,
@@ -266,7 +267,7 @@ export class GameWorld {
       baseMaxHp: this.player.baseMaxHp,
       baseMaxMp: this.player.baseMaxMp,
       inventory: this.player.inventory.map((e) => ({ ...e })),
-      equipped: { ...this.player.equipped },
+      equipped: { ...emptyGear(), ...this.player.equipped },
       quests: this.player.quests.map((q) => ({ ...q })),
       x: this.player.x,
       y: this.player.y,
@@ -305,15 +306,8 @@ export class GameWorld {
       const id = entry.itemId === 'weapon_scroll_100' ? 'weapon_scroll_70' : entry.itemId;
       if (ITEM_BY_ID[id] && entry.qty > 0) addItemToInventory(p,id,entry.qty);
     }
-    const slots: EquipSlot[] = ['weapon', 'helmet', 'armor', 'boots', 'accessory'];
-    for (const s of slots) {
-      const eqId = p.equipped[s];
-      if (!eqId) continue;
-      const def = ITEM_BY_ID[eqId];
-      if (!def || p.level < def.levelReq || (def.classReq && def.classReq !== p.className)) {
-        p.equipped[s] = null;
-      }
-    }
+    // Old saves have no ring holders; wrong-kind, unknown, under-level, other-class and repeated rings are dropped.
+    p.equipped = normalizeEquipped(p.equipped, def => p.level >= def.levelReq && (!def.classReq || def.classReq === p.className));
     // Keep position safely on walkable ground (auto-reposition legacy pre-expansion saves to Training Meadow spawn!)
     const tileAtSaved = getTileAt(savedMap, Math.floor(p.x), Math.floor(p.z));
     const supportAtSaved = sampleSupportHeight(savedMap, p.x, p.z, p.radius, (p.y ?? 0) + 1.5);

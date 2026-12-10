@@ -139,7 +139,14 @@ export type MobKind =
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
-export type EquipSlot = 'weapon' | 'helmet' | 'armor' | 'boots' | 'accessory';
+/** The five original gear kinds; each has exactly one holder of the same name. */
+export type CoreSlot = 'weapon' | 'helmet' | 'armor' | 'boots' | 'accessory';
+/** What kind of gear an item is (`ItemDef.slot`). Rings go into any of the five ring holders. */
+export type ItemSlot = CoreSlot | 'ring';
+export const RING_SLOTS = ['ring1', 'ring2', 'ring3', 'ring4', 'ring5'] as const;
+export type RingSlot = (typeof RING_SLOTS)[number];
+/** Where a piece of gear is worn (`EquippedGear` keys): the five core holders plus five ring holders. */
+export type EquipSlot = CoreSlot | RingSlot;
 export type GearSetId = 'breakwater' | 'sounding' | 'foamrunner' | 'meridian' | 'parallax' | 'nightjar';
 
 export type ItemCategory = 'equipment' | 'consumable' | 'material' | 'quest';
@@ -226,7 +233,7 @@ export interface ItemDef {
   name: string;
   icon: string;
   category: ItemCategory;
-  slot?: EquipSlot;
+  slot?: ItemSlot;
   classReq?: PlayerClass;
   rarity: ItemRarity;
   levelReq: number;

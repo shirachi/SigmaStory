@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CharacterAppearance, DEFAULT_APPEARANCE, Direction8, EquippedGear, PlayerClass } from '../sim/types';
+import { CharacterAppearance, CoreSlot, DEFAULT_APPEARANCE, Direction8, EquippedGear, PlayerClass } from '../sim/types';
 import { ITEM_BY_ID } from '../data/items';
 import { starterEquipment } from '../sim/player';
 import { itemLook } from './itemLook';
@@ -28,7 +28,7 @@ export const HAIR_COLORS = [
 ];
 
 /** Looks for each equipped slot; ids that are unknown or empty draw the class default. */
-export function gearLooks(equipped?: Readonly<EquippedGear> | null): GearLooks {
+export function gearLooks(equipped?: Readonly<Pick<EquippedGear, CoreSlot>> | null): GearLooks {
   const looks: GearLooks = {};
   if (!equipped) return looks;
   for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'accessory'] as const) {
@@ -107,7 +107,7 @@ function bakeTexture(cls: PlayerClass, artist: Artist): THREE.CanvasTexture {
 }
 
 export function createCustomHeroSheet(
-  cls: PlayerClass, appearance = DEFAULT_APPEARANCE, equipped?: Readonly<EquippedGear> | null,
+  cls: PlayerClass, appearance = DEFAULT_APPEARANCE, equipped?: Readonly<Pick<EquippedGear, CoreSlot>> | null,
 ): HeroSpriteSheet {
   const looks = gearLooks(equipped);
   const artist = makeHeroArtist(cls, appearance, looks);
@@ -137,7 +137,7 @@ export function createCustomHeroSheet(
 export function renderCharacterPreviewDataUrl(
   cls: PlayerClass,
   appearance: CharacterAppearance,
-  equipped?: Readonly<EquippedGear> | null,
+  equipped?: Readonly<Pick<EquippedGear, CoreSlot>> | null,
   framed = true,
 ): string {
   const looks = gearLooks(equipped);

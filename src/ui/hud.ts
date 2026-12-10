@@ -39,6 +39,7 @@ import {
 import { getTileAt, getZoneInfoAt } from '../sim/map';
 import { bossPhaseMarks, bossPhaseName, isBossShielded } from '../sim/bossPhases';
 import { MAIN_LINE_LABEL } from '../sim/mainLine';
+import { equipTargetSlot, RING_SLOTS } from '../sim/gearSlots';
 import {
   DOUBLE_JUMP_LEVEL,
   SNAIL_MOUNT_LEVEL,
@@ -2160,7 +2161,9 @@ export class HudController {
     if (isItemEquipped(player, item.id)) return '';
     if (item.classReq && item.classReq !== player.className) return '';
 
-    const eqId = player.equipped[item.slot];
+    const target = equipTargetSlot(player.equipped, item);
+    if (!target) return `<div class="stat-diff-row"><span class="stat-diff-eq">All ${RING_SLOTS.length} ring slots are full · take one off first</span></div>`;
+    const eqId = player.equipped[target];
     const eqItem = eqId ? ITEM_BY_ID[eqId] : null;
     const next = item.stats ?? {};
     const cur = eqItem?.stats ?? {};
@@ -2238,10 +2241,17 @@ export class HudController {
     }
 
     const equipped = isItemEquipped(player, item.id);
+    const target = equipTargetSlot(player.equipped, item);
+    if (!target) {
+      return `
+        <div class="inv-tt-sec-title">If Equipped (Before → After)</div>
+        <div class="inv-tt-note">All ${RING_SLOTS.length} ring slots are full. Click a worn ring on the paperdoll to take it off, then equip this one.</div>
+      `;
+    }
     const sim: PlayerState = {
       ...player,
       stats: { ...player.stats },
-      equipped: { ...player.equipped, [item.slot]: equipped ? null : item.id },
+      equipped: { ...player.equipped, [target]: equipped ? null : item.id },
       inventory: player.inventory,
       quests: player.quests,
       skillLevels: [...player.skillLevels] as [number, number, number, number],
@@ -2527,8 +2537,11 @@ export class HudController {
           </div>
 
           <div class="paperdoll-side paperdoll-right-side">
-            ${renderEquipSlot('accessory', 'Accessory', '💍')}
+            ${renderEquipSlot('accessory', 'Accessory', '📿')}
           </div>
+        </div>
+        <div class="paperdoll-ring-row" role="group" aria-label="Rings (${RING_SLOTS.filter((r) => player.equipped[r]).length}/${RING_SLOTS.length} worn)">
+          ${RING_SLOTS.map((r, i) => renderEquipSlot(r, `Ring ${i + 1}`, '💍')).join('')}
         </div>
 
         <div class="paperdoll-stats-box">
@@ -3586,7 +3599,7 @@ export class HudController {
           nearestMob = m;
         }
       }
-      const eqSummary = `W:${player.equipped.weapon ?? '-'} H:${player.equipped.helmet ?? '-'} A:${player.equipped.armor ?? '-'} B:${player.equipped.boots ?? '-'} X:${player.equipped.accessory ?? '-'}`;
+      const eqSummary = `W:${player.equipped.weapon ?? '-'} H:${player.equipped.helmet ?? '-'} A:${player.equipped.armor ?? '-'} B:${player.equipped.boots ?? '-'} X:${player.equipped.accessory ?? '-'} R:[${RING_SLOTS.map((r) => player.equipped[r] ?? '-').join(',')}]`;
       const lines = [
         `Pos: x=${player.x.toFixed(2)}, y=${player.y.toFixed(2)}, z=${player.z.toFixed(2)} | Tile: (${Math.floor(player.x)}, ${Math.floor(player.z)}) ${tile?.surface ?? 'void'} h=${tile?.height.toFixed(2) ?? '-'}`,
         `Vel: vx=${player.vx.toFixed(2)}, vy=${player.vy.toFixed(2)}, vz=${player.vz.toFixed(2)} | State: ${player.grounded ? 'ground' : 'air'} ${player.inWater ? 'SWIM' : player.inLava ? 'LAVA' : ''} ${player.burnTimer > 0 ? `BURN(${player.burnTimer.toFixed(1)}s)` : ''}`.trim(),

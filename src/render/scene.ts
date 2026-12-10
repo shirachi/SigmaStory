@@ -19,6 +19,7 @@ import { getTileAt, organicOvalRadiusScale, SKY_Z } from '../sim/map';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
+  CoreSlot,
   EquippedGear,
   GameMap,
   HazardTelegraph,
@@ -200,7 +201,7 @@ export class GameRenderer {
 
   private activeClass: PlayerClass = 'Warrior';
   private activeAppearance?: CharacterAppearance;
-  private readonly activeGear: EquippedGear = { weapon: null, helmet: null, armor: null, boots: null, accessory: null };
+  private readonly activeGear: Pick<EquippedGear, CoreSlot> = { weapon: null, helmet: null, armor: null, boots: null, accessory: null };
   private activeCustomSheet: HeroSpriteSheet | null = null;
   private onPortraitChanged?: (url: string) => void;
   private pixelScale = 2.0;
@@ -399,7 +400,7 @@ export class GameRenderer {
   }
 
   /** Runs every frame: compares class, look and the five gear ids, and rebakes the atlas only when one changes. */
-  syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, equipped: Readonly<EquippedGear>): void {
+  syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, equipped: Readonly<Pick<EquippedGear, CoreSlot>>): void {
     const gear = this.activeGear, prev = this.activeAppearance;
     if (this.activeClass === cls && prev && prev.skinColor === appearance.skinColor && prev.hairStyle === appearance.hairStyle &&
       prev.hairColor === appearance.hairColor && prev.build === appearance.build && gear.weapon === equipped.weapon &&

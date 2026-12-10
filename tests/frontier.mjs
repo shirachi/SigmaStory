@@ -1094,6 +1094,131 @@ try {
   assert(!adminItemMatches(equip[0], 'all', 'any', 'zzzz-no-such-item'));
   console.log('Verified tier 3 pose clips for all slots and that every tier 3 skill deals 2x its tier 2 counterpart (hit lines and shots included).');
   {
+    // Gear expansion: seven class sets, thirty universal rings, the pizza rewards, and five ring holders beside one accessory.
+    const gx = await vite.ssrLoadModule('/src/data/gearExpansion.ts');
+    const gearSlots = await vite.ssrLoadModule('/src/sim/gearSlots.ts');
+    const { QUESTS, QUEST_BY_ID } = await vite.ssrLoadModule('/src/data/quests.ts');
+    const { MOB_LOOT_TABLES } = await vite.ssrLoadModule('/src/data/items.ts');
+    const { ALL_INTERIOR_NPCS, houseResidents } = await vite.ssrLoadModule('/src/sim/interiors.ts');
+    const [looks, icons] = await Promise.all(['assets/itemLook', 'assets/itemIcons'].map(path => vite.ssrLoadModule('/src/' + path + '.ts')));
+    const { RING_SLOTS } = gearSlots;
+    const pizza = new Set(gx.PIZZA_REWARD_IDS);
+    assert.deepEqual([...pizza].sort(), ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm']);
+    assert.equal(RING_SLOTS.length, 5);
+
+    // Sets: helmet, armor, boots and weapon for every class; rings: 30 universal, Lv.10-100.
+    assert.equal(gx.EXPANSION_SETS.length, 7);
+    for (const set of gx.EXPANSION_SETS) for (const cls of ['Warrior', 'Mage', 'Archer']) for (const slot of ['weapon', 'helmet', 'armor', 'boots']) {
+      const item = ITEM_BY_ID[gx.setPieceId(set.id, cls, slot)];
+      assert(item && item.slot === slot && item.classReq === cls, set.id + ' ' + cls + ' ' + slot);
+      assert(!/sigma/i.test(item.name), item.id + ' naming rule');
+    }
+    const rings = gx.EXPANSION_ITEMS.filter(i => i.slot === 'ring' && !pizza.has(i.id));
+    assert.equal(rings.length, 30);
+    assert(rings.every(r => !r.classReq && r.category === 'equipment' && r.levelReq >= 10 && r.levelReq <= 100 && !/sigma/i.test(r.name)));
+    assert(new Set(rings.map(r => r.name)).size === 30 && rings.some(r => r.rarity === 'legendary'));
+    assert.equal(ITEM_BY_ID.pizza_crust_ring.slot, 'ring');
+    assert.equal(ITEM_BY_ID.pizza_pepperoni_ring.slot, 'ring');
+    assert.equal(ITEM_BY_ID.pizza_slice_charm.slot, 'accessory');
+
+    // Every new item has a drawable look and its own icon; rings draw as rings and pizza gear as pizza.
+    for (const item of gx.EXPANSION_ITEMS) {
+      assert.equal(ITEM_BY_ID[item.id], item, item.id);
+      const look = looks.itemLook(item);
+      assert(looks.isValidArchetype(look), item.id + ' look');
+      assert.equal(look.slot, item.slot, item.id + ' look slot');
+      assert.equal(icons.renderLookRaster(look).length, 32 * 32 * 4);
+      if (pizza.has(item.id)) assert.equal(look.theme, 'pizza', item.id);
+    }
+
+    // Sources. Shops include interior and house-resident sellers; chests and quests are counted as sources too.
+    const lootBy = new Map();
+    for (const [kind, list] of Object.entries(MOB_LOOT_TABLES)) for (const d of list) lootBy.set(d.itemId, [...(lootBy.get(d.itemId) ?? []), kind]);
+    const shopIds = new Set([...w.map.npcs, ...ALL_INTERIOR_NPCS, ...w.map.houses.flatMap(houseResidents)].flatMap(n => n.shopItemIds ?? []));
+    const chestIds = new Set(w.map.props.map(p => p.chestItemId).filter(Boolean));
+    const rewardQuests = new Map();
+    for (const q of QUESTS) for (const id of [...(q.rewardItems ?? []).map(r => r.itemId), ...Object.values(q.rewardByClass ?? {})]) rewardQuests.set(id, [...(rewardQuests.get(id) ?? []), q]);
+    const bosses = new Set(w.mobs.filter(m => m.isBoss).map(m => m.kind));
+    for (const id of gx.QUEST_ONLY_GEAR) {
+      assert(ITEM_BY_ID[id], id);
+      assert(!lootBy.has(id) && !shopIds.has(id) && !chestIds.has(id), id + ' is quest-only');
+      if (pizza.has(id)) continue; // wired by the pizza outpost questline
+      const quests = rewardQuests.get(id) ?? [];
+      assert(quests.length && quests.every(q => !q.mainLine && Math.abs(q.minLevel - ITEM_BY_ID[id].levelReq) <= 5), id + ' comes from a quest in its level area');
+    }
+    for (const id of gx.BOSS_ONLY_GEAR) {
+      const kinds = lootBy.get(id) ?? [];
+      assert(kinds.length && kinds.every(k => bosses.has(k)), id + ' drops only from bosses');
+      assert(!shopIds.has(id) && !rewardQuests.has(id) && !chestIds.has(id), id + ' is boss-only');
+    }
+    assert(!gx.QUEST_ONLY_GEAR.some(id => gx.BOSS_ONLY_GEAR.includes(id)));
+    for (const item of gx.EXPANSION_ITEMS) if (!pizza.has(item.id)) assert(lootBy.has(item.id) || shopIds.has(item.id) || rewardQuests.has(item.id), item.id + ' is obtainable');
+    for (const id of gx.FOUNDRY_SHOP_ITEMS) assert(shopIds.has(id), id);
+
+    // Pizza rewards beat every hot dog accessory, stat for stat.
+    for (const pid of pizza) for (const hid of ['frank_relish_signet', 'frank_ketchup_amulet', 'frank_onion_ring']) {
+      const p = ITEM_BY_ID[pid], h = ITEM_BY_ID[hid];
+      assert(p.levelReq === 80 && p.levelReq < h.levelReq && !p.classReq);
+      assert(p.stats.atk > h.stats.atk, pid + ' vs ' + hid);
+      const score = s => (s.atk ?? 0) + (s.def ?? 0) + (s.maxHp ?? 0) / 10 + (s.maxMp ?? 0) / 10 + (s.critChance ?? 0) * 100;
+      assert(score(p.stats) > score(h.stats) * 1.15, pid + ' clearly beats ' + hid);
+    }
+
+    // Five rings and one accessory at once; their stats add up.
+    w.resetForClass('Mage');
+    const hero = w.player;
+    hero.level = 100;
+    player.recalcPlayerDerivedStats(hero);
+    const base = { atk: hero.bonusAtk, def: hero.bonusDef, hp: hero.maxHp, mp: hero.maxMp, crit: hero.critChance, spd: hero.moveSpeedBonus };
+    const worn = ['ring_relish_dragon', 'ring_royal_frank', 'ring_toasted_bun', 'pizza_crust_ring', 'pizza_pepperoni_ring'];
+    for (const id of [...worn, 'pizza_slice_charm']) { player.addItemToInventory(hero, id, 1); assert(w.equipItem(id), id); }
+    assert.deepEqual(RING_SLOTS.map(s => hero.equipped[s]), worn);
+    assert.equal(hero.equipped.accessory, 'pizza_slice_charm');
+    const sum = k => [...worn, 'pizza_slice_charm'].reduce((t, id) => t + (ITEM_BY_ID[id].stats[k] ?? 0), 0);
+    assert.equal(hero.bonusAtk - base.atk, sum('atk'));
+    assert.equal(hero.bonusDef - base.def, sum('def'));
+    assert.equal(hero.maxHp - base.hp, sum('maxHp'));
+    assert.equal(hero.maxMp - base.mp, sum('maxMp'));
+    assert(Math.abs(hero.critChance - base.crit - sum('critChance')) < 1e-9);
+    // A sixth ring is refused (never pushed into the accessory), then fills the holder freed on the paperdoll.
+    player.addItemToInventory(hero, 'ring_wolfsfang', 1);
+    assert(!w.equipItem('ring_wolfsfang'));
+    assert(!player.isItemEquipped(hero, 'ring_wolfsfang') && hero.equipped.accessory === 'pizza_slice_charm');
+    assert(w.unequipItem('ring3'));
+    assert(w.equipItem('ring_wolfsfang'));
+    assert.equal(hero.equipped.ring3, 'ring_wolfsfang');
+    // Clicking a worn ring takes it off; it is never worn twice.
+    assert(w.equipItem('ring_wolfsfang'));
+    assert.equal(hero.equipped.ring3, null);
+    assert(w.equipItem('ring_wolfsfang') && Object.values(hero.equipped).filter(id => id === 'ring_wolfsfang').length === 1);
+    // Rings never fit the accessory holder and accessories never fit a ring holder.
+    assert(!gearSlots.fitsSlot(ITEM_BY_ID.ring_wolfsfang, 'accessory'));
+    assert(!gearSlots.fitsSlot(ITEM_BY_ID.pizza_slice_charm, 'ring1'));
+    assert(RING_SLOTS.every(s => gearSlots.fitsSlot(ITEM_BY_ID.pizza_crust_ring, s)));
+    assert(!player.sellInventoryItem(hero, 'pizza_crust_ring', []), 'a worn ring cannot be sold');
+
+    // The rings survive export -> JSON -> load.
+    const saved = JSON.parse(JSON.stringify(w.exportSavePayload()));
+    const wornGear = { ...hero.equipped }, wornAtk = hero.bonusAtk;
+    w.resetForClass('Warrior');
+    w.applySavePayload(saved);
+    assert.deepEqual(w.player.equipped, wornGear);
+    assert.equal(w.player.bonusAtk, wornAtk);
+    // An old save with no ring holders loads with five empty ones.
+    const legacy = JSON.parse(JSON.stringify(saved));
+    legacy.equipped = { weapon: saved.equipped.weapon, helmet: null, armor: saved.equipped.armor, boots: saved.equipped.boots, accessory: 'pizza_slice_charm' };
+    w.applySavePayload(legacy);
+    assert.deepEqual(RING_SLOTS.map(s => w.player.equipped[s]), [null, null, null, null, null]);
+    assert.equal(w.player.equipped.accessory, 'pizza_slice_charm');
+    assert.equal(w.player.equipped.weapon, saved.equipped.weapon);
+    // Wrong-kind and repeated entries in a tampered save are dropped.
+    w.applySavePayload({ ...legacy, equipped: { ...legacy.equipped, accessory: 'ring_toasted_bun', ring1: 'pizza_slice_charm', ring2: 'ring_overlord', ring3: 'ring_overlord' } });
+    assert.equal(w.player.equipped.accessory, null);
+    assert.deepEqual(RING_SLOTS.map(s => w.player.equipped[s]), [null, 'ring_overlord', null, null, null]);
+    assert(QUEST_BY_ID.q_town_teacourt_5.rewardByClass && QUEST_BY_ID.q_town_bell_5.rewardByClass);
+    console.log(`Verified ${gx.EXPANSION_ITEMS.length} expansion items (7 sets, 30 rings, 3 pizza rewards): looks and icons, quest-only and boss-only sources, 5 rings + 1 accessory stat totals, slot rules and save round trips.`);
+  }
+  {
     // Minimap / world NPC quest markers: "?" (ready) beats "!" (available).
     const { QUESTS_BY_NPC } = await vite.ssrLoadModule('/src/data/quests.ts');
     w.resetForClass('Warrior');

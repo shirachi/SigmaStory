@@ -29,6 +29,7 @@ import {
 import { inTidalWave } from './tidalWave';
 import { QUEST_BY_ID, QUESTS_BY_NPC } from '../data/quests';
 import { equippedSets } from '../data/frontierGear';
+import { EQUIP_SLOTS, emptyGear, equipTargetSlot, wornSlotOf } from './gearSlots';
 import { getTileAt, getTrainingDummies, getZoneInfoAt, isPositionBlocked, resolveEntityPosition, sampleSupportHeight } from './map';
 import { recordFieldKill, resetUnhurtHunt, restoreJournal } from './fieldJournal';
 import { questLabel, syncMainLine } from './mainLine';
@@ -57,6 +58,7 @@ import {
   SummonState,
   vectorToDirection8,
   WorldDrop,
+  RING_SLOTS,
 } from './types';
 
 const BASE_MOVE_SPEED = 5.4;
@@ -196,8 +198,7 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
   player.socialRank = rank.name;
   atk += rank.bonusAtk;
 
-  const slots: EquipSlot[] = ['weapon', 'helmet', 'armor', 'boots', 'accessory'];
-  for (const s of slots) {
+  for (const s of EQUIP_SLOTS) {
     const id = player.equipped[s];
     if (!id) continue;
     const item = ITEM_BY_ID[id];
@@ -322,13 +323,7 @@ export function removeItemFromInventory(player: PlayerState, itemId: string, qty
 }
 
 export function isItemEquipped(player: Readonly<PlayerState>, itemId: string): boolean {
-  return (
-    player.equipped.weapon === itemId ||
-    player.equipped.helmet === itemId ||
-    player.equipped.armor === itemId ||
-    player.equipped.boots === itemId ||
-    player.equipped.accessory === itemId
-  );
+  return wornSlotOf(player.equipped, itemId) !== null;
 }
 
 export function equipInventoryItem(player: PlayerState, itemId: string, events: SimEvent[]): boolean {
@@ -342,13 +337,18 @@ export function equipInventoryItem(player: PlayerState, itemId: string, events: 
     events.push({ type: 'toast', text: `Requires Lv.${item.levelReq} to equip ${item.name}`, tone: 'warn' });
     return false;
   }
-  if (player.equipped[item.slot] === itemId) {
-    return unequipSlot(player, item.slot, events);
-  }
+  const worn = wornSlotOf(player.equipped, itemId);
+  if (worn) return unequipSlot(player, worn, events);
   if (!player.inventory.some((e) => e.itemId === itemId)) return false;
+  // Rings fill the first free ring holder; with all five full, the player takes one off on the paperdoll first.
+  const target = equipTargetSlot(player.equipped, item);
+  if (!target) {
+    events.push({ type: 'toast', text: `All ${RING_SLOTS.length} ring slots are full. Click a worn ring on the paperdoll to take it off first.`, tone: 'warn' });
+    return false;
+  }
 
   // Keep equipped item in inventory list so the Equipment tab shows the `*` equipped badge cleanly!
-  player.equipped[item.slot] = itemId;
+  player.equipped[target] = itemId;
   if (item.slot === 'weapon') {
     player.weaponStars = Math.min(player.weaponStars, MAX_WEAPON_STARS);
   }
@@ -728,13 +728,7 @@ export function createInitialPlayer(
       { itemId: 'return_scroll', qty: 2 },
       { itemId: 'q_elder_seal', qty: 1 },
     ],
-    equipped: {
-      weapon: starterWeapon,
-      helmet: null,
-      armor: starterRags,
-      boots: starterWraps,
-      accessory: null,
-    },
+    equipped: { ...emptyGear(), weapon: starterWeapon, armor: starterRags, boots: starterWraps },
     quests: [{ questId: 'q_first_steps', status: 'active', count: 1 }],
   };
   // The Path of Sigma starts the moment a new hero spawns.

@@ -1,4 +1,4 @@
-import type { EquippedGear, EquipSlot, GearSetId, ItemDef, ItemStats, MobKind, PlayerClass } from '../sim/types';
+import type { CoreSlot, EquippedGear, GearSetId, ItemDef, ItemStats, MobKind, PlayerClass } from '../sim/types';
 
 interface GearSet {
   id: GearSetId;
@@ -6,7 +6,7 @@ interface GearSet {
   classReq: PlayerClass;
   twoPiece: ItemStats;
   fourPiece: string;
-  pieces: Record<EquipSlot, [name: string, stats: ItemStats]>;
+  pieces: Record<CoreSlot, [name: string, stats: ItemStats]>;
 }
 
 export const FRONTIER_SETS: GearSet[] = [
@@ -81,8 +81,8 @@ export const FRONTIER_SETS: GearSet[] = [
 type FrontierMob = 'tide_crab' | 'reef_lancer' | 'brine_seer' | 'pearl_regent'
   | 'dial_wisp' | 'brass_knight' | 'eclipse_moth' | 'last_astronomer';
 
-const slotIcons: Record<EquipSlot, string> = { weapon: '⚔', armor: '🛡', helmet: '♜', boots: '🥾', accessory: '◈' };
-const pieceLevels: Record<EquipSlot, number> = { boots: 0, armor: 1, helmet: 4, accessory: 7, weapon: 10 };
+const slotIcons: Record<CoreSlot, string> = { weapon: '⚔', armor: '🛡', helmet: '♜', boots: '🥾', accessory: '◈' };
+const pieceLevels: Record<CoreSlot, number> = { boots: 0, armor: 1, helmet: 4, accessory: 7, weapon: 10 };
 const districts = {
   brine: { level: 40, sets: ['breakwater', 'sounding', 'foamrunner'], armor: 'tide_crab', helmet: 'reef_lancer', accessory: 'brine_seer', weapon: 'pearl_regent' },
   dusk: { level: 50, sets: ['meridian', 'parallax', 'nightjar'], armor: 'dial_wisp', helmet: 'brass_knight', accessory: 'eclipse_moth', weapon: 'last_astronomer' },
@@ -91,7 +91,7 @@ const districts = {
 const setByPiece = new Map<string, GearSet>();
 const pieces: ItemDef[] = FRONTIER_SETS.flatMap(set => {
   const district = set.id === 'breakwater' || set.id === 'sounding' || set.id === 'foamrunner' ? districts.brine : districts.dusk;
-  return (Object.keys(set.pieces) as EquipSlot[]).map(slot => {
+  return (Object.keys(set.pieces) as CoreSlot[]).map(slot => {
     const [name, stats] = set.pieces[slot];
     const id = set.id + '_' + slot;
     const levelReq = district.level + pieceLevels[slot];

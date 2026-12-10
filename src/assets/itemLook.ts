@@ -1,8 +1,8 @@
 // Reads an item's name, id and level into a visual recipe (shape, material theme, quality tier, wear).
 // Pure data: no DOM or three imports, so SSR tests, the icon painter and the hero artist can all share it.
-import type { EquipSlot, ItemDef, ItemRarity, PlayerClass } from '../sim/types';
+import type { ItemDef, ItemRarity, ItemSlot, PlayerClass } from '../sim/types';
 
-export type LookSlot = EquipSlot | 'consumable' | 'material' | 'quest';
+export type LookSlot = ItemSlot | 'consumable' | 'material' | 'quest';
 
 export const ARCHETYPES = {
   weapon: ['dagger', 'shortsword', 'sword', 'broadsword', 'greatsword', 'claymore', 'blade', 'cleaver', 'pendulum',
@@ -13,6 +13,7 @@ export const ARCHETYPES = {
   armor: ['rags', 'tunic', 'vest', 'robe', 'mantle', 'cloak', 'cape', 'coat', 'jack', 'brigandine', 'suit', 'mail', 'plate', 'shell', 'cuirass'],
   boots: ['wraps', 'sandals', 'slippers', 'softshoes', 'boots', 'striders', 'treads', 'sabatons', 'greaves', 'waders', 'soles', 'spurs', 'snowshoes'],
   accessory: ['ring', 'signet', 'band', 'loop', 'earring', 'pendant', 'amulet', 'charm', 'medal', 'pin', 'feather', 'lens', 'pearl', 'stone', 'seal', 'token'],
+  ring: ['ring', 'signet', 'band', 'loop', 'coil', 'solitaire', 'knot', 'crest'],
   consumable: ['potion', 'vial', 'flask', 'phial', 'elixir', 'tonic', 'salve', 'bowl', 'cup', 'mug', 'fruit', 'dumpling', 'skewer', 'cake',
     'ration', 'pill', 'juice', 'oilcan', 'scroll', 'coupon', 'hourglass', 'hotdog', 'condiment'],
   material: ['gel', 'scale', 'plate', 'tip', 'lens', 'filament', 'tooth', 'pearl', 'shard', 'core', 'cell', 'bone', 'wing', 'pelt',
@@ -22,7 +23,7 @@ export const ARCHETYPES = {
 
 export type Archetype = (typeof ARCHETYPES)[LookSlot][number];
 
-export type Theme = 'hotdog' | 'holy' | 'plasma' | 'star' | 'brass' | 'tide' | 'magma' | 'obsidian' | 'frost' | 'storm'
+export type Theme = 'hotdog' | 'pizza' | 'holy' | 'plasma' | 'star' | 'brass' | 'tide' | 'magma' | 'obsidian' | 'frost' | 'storm'
   | 'slime' | 'spore' | 'bone' | 'shadow' | 'royal' | 'gold' | 'crystal' | 'maple' | 'bamboo' | 'fur' | 'rust'
   | 'copper' | 'steel' | 'iron' | 'leather' | 'wood' | 'silk' | 'cloth' | 'herbal';
 
@@ -97,6 +98,10 @@ const ARCH_WORDS: Record<LookSlot, Array<[string, Archetype]>> = {
     ['amulet', 'amulet'], ['neck', 'pendant'], ['charm', 'charm'], ['medal', 'medal'], ['pin', 'pin'], ['feather', 'feather'],
     ['lens', 'lens'], ['pearl', 'pearl'], ['keelstone', 'stone'], ['stone', 'stone'], ['seal', 'seal'], ['token', 'token'],
   ],
+  ring: [
+    ['ring', 'ring'], ['signet', 'signet'], ['band', 'band'], ['loop', 'loop'], ['coil', 'coil'], ['spiral', 'coil'],
+    ['solitaire', 'solitaire'], ['knot', 'knot'], ['braid', 'knot'], ['crest', 'crest'],
+  ],
   consumable: [
     ['potion', 'potion'], ['vial', 'vial'], ['flask', 'flask'], ['phial', 'phial'], ['elixir', 'elixir'], ['tonic', 'tonic'],
     ['cordial', 'flask'], ['slipstream', 'vial'], ['salve', 'salve'], ['broth', 'bowl'], ['stew', 'bowl'], ['noodles', 'bowl'],
@@ -125,12 +130,13 @@ const ARCH_WORDS: Record<LookSlot, Array<[string, Archetype]>> = {
 const THEME_WORDS: Array<[Theme, string[]]> = [
   ['holy', ['mustard seed', 'true light', 'alpha & omega', 'alpha and omega', 'living water', 'shepherd', 'liberator', 'sigma']],
   ['hotdog', ['hot dog', 'hotdog', 'sausage', 'frank', 'wiener', '=bun', '=buns', 'mustard', 'ketchup', 'relish', 'grill']],
+  ['pizza', ['pizza', 'pepperoni', 'mozzarella', '=crust']],
   ['plasma', ['plasma', 'xenon', 'alien', 'zephira', 'zero', 'pulsar', 'exo', 'astro', 'void', 'singularity', 'cephalopod', 'abyssal', 'rift', 'starstrider', 'thruster', 'nebula', 'colony']],
   ['star', ['star', 'celestial', 'eclipse', 'twilight', 'astral', 'crescent', 'cosmic', 'planetary', 'parallax', 'occultation', 'nightjar', 'zenith', 'sidereal', 'comet', 'horizon', 'transit', 'blackstar']],
   ['brass', ['brass', 'dial', 'clock', 'meridian', 'escapement', 'noonday', 'counterweight', 'pendulum', 'orrery', 'ratchet', 'sundial', 'lensmaker', 'dead-centre', 'split', 'terminator', 'surveyor', 'spindle', 'borrowed']],
   ['tide', ['pearl', 'kelp', 'brine', 'tide', 'coral', 'nacre', 'deepwater', 'surf', 'foam', 'reef', 'diving', 'gull', 'skimmer', 'keel', 'ballast', 'breaker', 'jetty', 'siphon', 'sound', 'reel', '=molt', 'saltleaf', 'diver', 'mother-of-pearl', 'shellphone']],
   ['obsidian', ['obsidian']],
-  ['magma', ['magma', 'caldera', 'ember', 'cinder', 'inferno', 'ignis', 'molten', 'volcanic', 'phoenix', 'sunfire', 'flame', 'fire', 'lava', 'zakum']],
+  ['magma', ['magma', 'caldera', 'kiln', 'vermilion', 'ember', 'cinder', 'inferno', 'ignis', 'molten', 'volcanic', 'phoenix', 'sunfire', 'flame', 'fire', 'lava', 'zakum']],
   ['frost', ['frost', 'glacier', 'glacial', 'icicle', '=ice', '=icy', 'snow', 'frozen', 'alpine', 'arctic']],
   ['storm', ['cloud', 'sky', 'storm', 'thunder', 'tempest', 'nimbus', 'gale', 'wind', 'zephyr', 'stratus', 'aether', 'galewing', 'stormheart']],
   ['slime', ['slime', '=gel', 'dewdrop', 'bouncy']],
@@ -246,12 +252,12 @@ function findTint(text: string): string | null {
 }
 
 const DEFAULT_ARCH: Record<LookSlot, Archetype> = {
-  weapon: 'sword', helmet: 'cap', armor: 'tunic', boots: 'boots', accessory: 'ring',
+  weapon: 'sword', helmet: 'cap', armor: 'tunic', boots: 'boots', accessory: 'ring', ring: 'ring',
   consumable: 'potion', material: 'shard', quest: 'emblem',
 };
 const CLASS_WEAPON = { Warrior: 'sword', Mage: 'staff', Archer: 'bow' } as const;
 const DEFAULT_THEME: Record<LookSlot, Theme> = {
-  weapon: 'iron', helmet: 'leather', armor: 'cloth', boots: 'leather', accessory: 'copper',
+  weapon: 'iron', helmet: 'leather', armor: 'cloth', boots: 'leather', accessory: 'copper', ring: 'copper',
   consumable: 'herbal', material: 'bone', quest: 'gold',
 };
 
@@ -313,6 +319,7 @@ export interface GearPalette {
 type ThemeBase = readonly [cloth: string, metal: string, accent: string, trim: string];
 const THEME_BASE: Record<Theme, ThemeBase> = {
   hotdog: ['#d9a25a', '#b9503a', '#f2c63a', '#c8382e'],
+  pizza: ['#d99a4e', '#f2c84a', '#c8382e', '#8a4a24'],
   holy: ['#efe6cf', '#e8d9a0', '#fff6c8', '#c28c49'],
   plasma: ['#3e4a6e', '#8fa3b8', '#5ff0d2', '#b06af0'],
   star: ['#33356e', '#6d74b0', '#ffe08a', '#c28c49'],
