@@ -1,9 +1,11 @@
-import type { GameMap, NpcDef, ResidentKind, ZoneInfo } from './types';
+import { outsideDoor } from './interiors';
+import type { GameMap, NpcDef, PropKind, ResidentKind, ZoneInfo } from './types';
 
 /**
  * Named townsfolk who give the town quest lines in `src/data/townQuests.ts`.
  * Every NPC is placed relative to its settlement's centre (or Havenbrook's waystone),
- * on the nearest free, level, walkable tile to a preferred offset, after padWest().
+ * on the nearest free, level, walkable tile to a preferred offset, after padWest() and catalogHouses().
+ * NPCs keep clear of doors, shrines, chests and signs so those interactions never shadow them.
  */
 
 type ZoneLookup = (x: number, z: number) => ZoneInfo;
@@ -275,6 +277,8 @@ export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
     return tx >= 0 && tz >= 0 && tx < W && tz < world.depth ? world.tiles[tz * W + tx] : undefined;
   };
   const wet = new Set(['water', 'lava', 'river_jade', 'sky_void']);
+  const doors = world.houses.map(outsideDoor);
+  const interactive: Partial<Record<PropKind, number>> = { healing_shrine: 3.3, treasure_chest: 2.9, signpost: 2.9, bulletin_board: 2.9 };
   for (const town of TOWN_FOLK) {
     const settlement = world.settlements.find(s => s.id === town.id);
     const waystone = world.fastTravelPoints.find(p => p.id === town.id);
@@ -287,9 +291,26 @@ export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
     if (host && town.hostLine && !host.lines.includes(town.hostLine)) host.lines = [town.hostLine, ...host.lines];
     const nearbyProps = world.props.filter(p => Math.abs(p.x - center.x) < maxR + 6 && Math.abs(p.z - center.z) < maxR + 6);
 
+    // Tiles a hero can walk to from the host (or waystone) without leaving the town's box.
+    const reach = new Set<number>();
+    const start = host ?? waystone ?? center;
+    const box = maxR + 4;
+    const queue = [Math.floor(start.x) + Math.floor(start.z) * W];
+    reach.add(queue[0]);
+    for (let i = 0; i < queue.length; i++) {
+      const tx = queue[i] % W, tz = Math.floor(queue[i] / W), from = world.tiles[queue[i]];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = tx + dx, nz = tz + dz, key = nx + nz * W, next = tileAt(nx, nz);
+        if (!next || reach.has(key) || Math.abs(nx + 0.5 - center.x) > box || Math.abs(nz + 0.5 - center.z) > box) continue;
+        if (!next.walkable || Math.abs(next.height - from.height) > 0.34 || blocked(world, nx + 0.5, nz + 0.5, next.height, 0.32)) continue;
+        reach.add(key);
+        queue.push(key);
+      }
+    }
+
     const fits = (x: number, z: number): boolean => {
       const tile = tileAt(x, z);
-      if (!tile || !tile.walkable || wet.has(tile.surface)) return false;
+      if (!tile || !tile.walkable || wet.has(tile.surface) || !reach.has(Math.floor(x) + Math.floor(z) * W)) return false;
       if (Math.hypot(x - center.x, z - center.z) > maxR || zoneAt(x, z).id !== zoneId) return false;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const t = tileAt(x + dx, z + dz);
@@ -298,6 +319,8 @@ export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
       if (blocked(world, x, z, tile.height, 0.5)) return false;
       if (world.npcs.some(n => Math.hypot(n.x - x, n.z - z) < 3)) return false;
       if (world.fastTravelPoints.some(p => Math.hypot(p.x - x, p.z - z) < 2.5)) return false;
+      if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3.3)) return false;
+      if (nearbyProps.some(p => Math.hypot(p.x - x, p.z - z) < (interactive[p.kind] ?? 0))) return false;
       return !nearbyProps.some(p => Math.hypot(p.x - x, p.z - z) < Math.max(p.halfWidth, p.halfDepth) + 0.8);
     };
 

@@ -2765,7 +2765,7 @@ export function createTrainingMeadowMap(): GameMap {
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);
   trainingDummies.delete(world);
-  addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);
   world.houses = catalogHouses(world);
+  addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);
   return world;
 }

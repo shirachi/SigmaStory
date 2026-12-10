@@ -331,6 +331,8 @@ try {
         assert(!map.isPositionBlocked(w.map,npc.x,npc.z,npc.baseY,.32),folk.id+' blocked');
         assert(Math.hypot(npc.x-center.x,npc.z-center.z)<(center.radius??18),folk.id+' outside town');
         assert(w.map.npcs.every(o=>o===npc||Math.hypot(o.x-npc.x,o.z-npc.z)>=2.9),folk.id+' crowded');
+        assert(w.map.houses.every(h=>{const d=outsideDoor(h);return Math.hypot(d.x-npc.x,d.z-npc.z)>=3.2;}),folk.id+' on a doorstep');
+        assert(w.map.props.every(p=>!['healing_shrine','treasure_chest','signpost','bulletin_board'].includes(p.kind)||Math.hypot(p.x-npc.x,p.z-npc.z)>=2.8),folk.id+' shadowed by a landmark');
         assert(walkableRoute(host,npc,town.id==='frostfold'?.68:.34),folk.id+' unreachable');
       }
     }
