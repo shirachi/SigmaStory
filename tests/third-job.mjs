@@ -429,6 +429,41 @@ try {
     assert.equal(strike.filter(e => e.type === 'flaming_slash').length, 0, 'no lopsided extra slash arcs');
   }
 
+  // ---- Twin Wing Scissor follows the live cursor while charging and strikes where the cursor is on release
+  {
+    const { p, target } = arena('Warrior');
+    // One monster 3 m east (the cast aim), one 3 m west: 180 degrees apart, so each is far outside the other's ±117° cone.
+    Object.assign(target, { x: p.x + 3, z: p.z });
+    const [west] = extras(target, [{ x: p.x - 3, z: p.z }]);
+    west.radius = target.radius;
+    const eastAim = { x: p.x + 3, z: p.z }, westAim = { x: p.x - 3, z: p.z };
+    // Cast at the east monster and keep the cursor there for half the charge...
+    const events = [...press(3, eastAim), ...run(0.5, { ...idle, aimWorld: eastAim })];
+    assert(Math.abs(p.lastAttackAngle) < 1e-9 && p.pendingStrike, 'charging toward the cast aim');
+    const castFacing = p.facing;
+    // ...then swing the cursor (no skill press) behind the hero: the charge, the hero and the strike all follow it.
+    events.push(...run(0.3, { ...idle, aimWorld: westAim }));
+    assert(Math.abs(Math.abs(p.lastAttackAngle) - Math.PI) < 1e-9 && p.pendingStrike, 'the charge tracks the cursor');
+    assert(p.facing !== castFacing && Math.abs(Math.abs(p.facingAngle) - Math.PI) < 1e-9, 'the hero turns with the cursor');
+    events.push(...run(items.WING_CHARGE_TIME - 0.8 + 0.3, { ...idle, aimWorld: westAim }));
+    const ev = events.find(e => e.type === 'scissor_slash');
+    assert(ev && Math.abs(Math.abs(ev.angle) - Math.PI) < 1e-9, 'the shear goes where the cursor is at release: ' + ev?.angle);
+    assert.equal(hitsOn(events, west).length, 7, 'the monster under the new aim takes all seven hits');
+    assert.equal(hitsOn(events, target).length, 0, 'the monster at the old aim is left alone');
+
+    // Without a cursor (keyboard only) the charge keeps the hero's facing.
+    const kb = arena('Warrior');
+    Object.assign(kb.target, { x: kb.p.x + 3, z: kb.p.z });
+    kb.p.facingAngle = Math.PI;
+    const kbEvents = [...press(3), ...run(items.WING_CHARGE_TIME + 0.3)];
+    assert.equal(hitsOn(kbEvents, kb.target).length, 0, 'facing west, the east monster is outside the cone');
+    const kb2 = arena('Warrior');
+    Object.assign(kb2.target, { x: kb2.p.x + 3, z: kb2.p.z });
+    kb2.p.facingAngle = 0;
+    const kb2Events = [...press(3), ...run(items.WING_CHARGE_TIME + 0.3)];
+    assert.equal(hitsOn(kb2Events, kb2.target).length, 7, 'facing east, the keyboard strike hits the east monster');
+  }
+
   // ---- VFX geometry: the wing swords are exact mirror images, the shear sweeps the hit cone, the fire pulse is centred
   {
     const scene = new THREE.Scene();
@@ -463,6 +498,60 @@ try {
       x: 50, y: 3, z: 40, lastAttackAngle: 0.9, pendingStrike: { min: 1, max: 2, delay: 0.5, tier: 3 } };
     vfx.update(warrior, [], [], 1 / 60, 0);
     assertMirrored(warrior.x, warrior.z, warrior.lastAttackAngle, 'charging');
+
+    // The charge orbit: one full turn, the swords mirrored about the (wandering) aim at every step, trails behind them,
+    // ending on the strike's start positions at the cone edges.
+    const halfArcRad = (items.WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180;
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const flameDir = (aim) => {
+      const flame = scene.getObjectByName('wing_sword_flame');
+      scene.updateMatrixWorld(true);
+      const d = new THREE.Vector3(1, 0, 0).transformDirection(flame.matrixWorld);
+      return wrap(Math.atan2(d.z, d.x) - aim);
+    };
+    const waterTrail = scene.getObjectByName('wing_trail_water'), flameTrail = scene.getObjectByName('wing_trail_flame');
+    assert(waterTrail && flameTrail && waterTrail.parent === scene && flameTrail.parent === scene, 'trails live in world space');
+    const trailArrays = [waterTrail, flameTrail].map(t => [t.geometry.attributes.position.array, t.geometry.attributes.color.array]);
+    const charger = { ...warrior, x: 60, z: 44, pendingStrike: { ...warrior.pendingStrike } };
+    let turned = 0, prevDir = null;
+    const steps = 84;
+    for (let f = 0; f <= steps; f++) {
+      charger.pendingStrike.delay = items.WING_CHARGE_TIME * (1 - f / steps);
+      charger.lastAttackAngle = 0.9 + 0.5 * Math.sin(f / 10); // the aim follows a wandering cursor
+      vfx.update(charger, [], [], items.WING_CHARGE_TIME / steps, f / 60);
+      const group = scene.getObjectByName('wing_sword_water').parent;
+      assert(Math.abs(group.rotation.y + charger.lastAttackAngle) < 1e-12, 'the swords orbit around the live aim');
+      if (f % 12 === 0 || f === steps) assertMirrored(charger.x, charger.z, charger.lastAttackAngle, 'orbit frame ' + f);
+      const dir = flameDir(charger.lastAttackAngle);
+      if (prevDir !== null) turned += wrap(dir - prevDir);
+      prevDir = dir;
+    }
+    assert(Math.abs(Math.abs(turned) - 2 * Math.PI) < 0.02, 'one full turn round the hero: ' + turned.toFixed(3));
+    assert(Math.abs(prevDir - halfArcRad) < 1e-6, 'the orbit ends where the shear starts: ' + prevDir.toFixed(3));
+    for (const [trail, isWater] of [[waterTrail, true], [flameTrail, false]]) {
+      assert(trail.visible && trail.geometry.drawRange.count >= 30, 'a lingering ribbon behind each sword');
+      assert.equal(trail.material.blending, THREE.AdditiveBlending);
+      const c = trail.geometry.attributes.color;
+      const [r, b] = [c.getX(1), c.getZ(1)];
+      assert(isWater ? b > r * 10 : r > b * 10, (isWater ? 'blue' : 'red') + ' trail');
+    }
+    {
+      // The newest ribbon edge is the flame sword's tip; additive red + blue reads purple (blue > red > green).
+      const flameTip = new THREE.Vector3().fromBufferAttribute(flameTrail.geometry.attributes.position, 1);
+      let far = 0;
+      scene.traverse(o => { if (o.name === 'sword_tip' && o.parent.name === 'wing_sword_flame') for (const v of worldVerts(o)) far = Math.max(far, v.distanceTo(new THREE.Vector3(charger.x, v.y, charger.z))); });
+      assert(Math.abs(Math.hypot(flameTip.x - charger.x, flameTip.z - charger.z) - far) < 0.06, 'the trail follows the blade tip');
+      const wc = waterTrail.geometry.attributes.color, fc = flameTrail.geometry.attributes.color;
+      const mix = [wc.getX(1) + fc.getX(1), wc.getY(1) + fc.getY(1), wc.getZ(1) + fc.getZ(1)];
+      assert(mix[2] >= mix[0] && mix[0] > mix[1] * 4, 'overlapping trails add up to purple: ' + mix.map(v => v.toFixed(2)));
+    }
+    // The ribbons fade away once the swords are gone, in under 0.4 s, and never reallocate their buffers.
+    const restHero = { ...charger, attackAnimTimer: 0, pendingStrike: null };
+    for (let f = 0; f < 24; f++) vfx.update(restHero, [], [], 1 / 60, f / 60);
+    assert(!waterTrail.visible && !flameTrail.visible && waterTrail.geometry.drawRange.count === 0, 'trails faded out');
+    [waterTrail, flameTrail].forEach((t, i) => assert(t.geometry.attributes.position.array === trailArrays[i][0] &&
+      t.geometry.attributes.color.array === trailArrays[i][1], 'trail buffers are updated in place'));
+
     const ev = { type: 'scissor_slash', x: 50, y: 3.7, z: 40, angle: 0.9, reach: items.WING_SCISSOR_REACH };
     vfx.handle(ev);
     const idleHero = { ...warrior, attackAnimTimer: 0, pendingStrike: null };
@@ -483,9 +572,28 @@ try {
     const halfArc = (items.WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180;
     assert(Math.abs(start.a - halfArc) < 0.02, `the shear starts at the cone edge: ${start.a.toFixed(3)} vs ${halfArc.toFixed(3)}`);
     assert(Math.abs(start.d - items.WING_SCISSOR_REACH) < 0.06, `sword tips trace the reach: ${start.d.toFixed(3)}`);
+    const waterArc = scene.getObjectByName('wing_arc_water'), flameArc = scene.getObjectByName('wing_arc_flame');
+    const crossArc = scene.getObjectByName('wing_arc_cross');
+    assert(waterArc.parent.visible && !crossArc.visible, 'slash arcs drawn, the purple crossing not yet');
+    let lastShown = -1;
     for (let f = 0; f < 12; f++) {
       vfx.update(idleHero, [], [], 1 / 60, f / 60);
       assertMirrored(ev.x, ev.z, ev.angle, 'shearing frame ' + f);
+      const shown = flameArc.geometry.drawRange.count;
+      assert(shown >= lastShown, 'the crescents grow behind the sweeping tips');
+      lastShown = shown;
+    }
+    {
+      // Crescents: blue and red, exact mirrors across the attack line, outer edge on the reach; purple where they meet.
+      const g = flameArc.parent;
+      assert(Math.abs(g.rotation.y + ev.angle) < 1e-12 && g.scale.x === ev.reach && g.position.x === ev.x && g.position.z === ev.z);
+      assert(waterArc.geometry === flameArc.geometry && waterArc.scale.z === -1 && flameArc.scale.z === 1, 'mirrored crescents');
+      assert(lastShown === flameArc.geometry.index.count, 'the full crescent once the blades have crossed');
+      const wc = waterArc.material.color, fc = flameArc.material.color, pc = crossArc.material.color;
+      assert(wc.b > wc.r * 10 && fc.r > fc.b * 10, 'a blue arc and a red arc');
+      assert(crossArc.visible && pc.b > pc.r && pc.r > pc.g * 4, 'a purple crescent flashes where the swords cross');
+      assert(scene.getObjectByName('wing_cross_cut').visible);
+      assert(waterTrail.visible && flameTrail.visible, 'the strike leaves trails too');
     }
 
     const pulse = { type: 'inferno_pulse', x: 70, y: 2, z: 30, radius: items.INFERNO_PULSE_RADIUS };
@@ -502,6 +610,7 @@ try {
       vfx.update(idleHero, [], [], 1 / 60, f / 60);
     }
     assert(seen > 0 && Math.abs(maxScale - pulse.radius) < 1e-6, 'the outer rim reaches the hit radius: ' + maxScale);
+    assert(!flameArc.parent.visible && !waterTrail.visible && !flameTrail.visible, 'the scissor afterimages are gone after the strike');
   }
 
   // ---- Iron Bastion: full heal, +50% DEF and max HP inside recalc, reverts and clamps

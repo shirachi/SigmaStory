@@ -767,6 +767,7 @@ export class GameWorld {
         skillSlotPressed: this.pendingSkillSlot,
         skillFromMouse: this.pendingSkillFromMouse,
         aimWorld: this.pendingAim,
+        cursorAim: input.aimWorld ?? null,
         interactPressed: this.pendingInteract,
         useHpPotionPressed: this.pendingHpPot,
         useMpPotionPressed: this.pendingMpPot,
