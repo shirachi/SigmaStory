@@ -1175,8 +1175,12 @@ export function stepMobs(
     const triggerRange = mob.isBoss ? 2.1 : 1.25;
     const hitRange = mob.isBoss ? 2.0 : 1.15;
     // Phase roar / channelled mechanics keep the boss in place and pause its regular kit.
-    const bossBusy = mob.isBoss &&
-      stepBossPhase(mob, player, map, mobs, hazards, projectiles, dt, canAggro, events);
+    // Phase engagement measures height from the boss's ground (the Xenon Octopus hovers) and
+    // reaches as far as the HUD's boss bar, so hovering or kiting never cancels a mechanic.
+    const bossBusy = mob.isBoss && stepBossPhase(mob, player, map, mobs, hazards, projectiles, dt,
+      playerInZone && distToPlayer <= 18 && Math.abs(player.y - mob.groundY) < 3.2 &&
+        !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z),
+      events);
 
     if (bossBusy) {
       mob.vx = 0;

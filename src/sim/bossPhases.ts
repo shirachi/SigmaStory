@@ -11,11 +11,15 @@
 // with a mustard scepter) takes two rows and no new code:
 //   1. BOSS_REGION_MOBS:  frank_king: ['<regular hot dog kingdom mob kinds>'],
 //      -> its maxHp becomes 7 × the toughest of those monsters automatically.
-//   2. BOSS_ENCOUNTERS:   frank_king: fourPhases(0xffd23f, [
-//        { name: 'Royal Relish', banner: '...', mechanics: [] },
-//        { name: 'Mustard Scepter', banner: '...', mechanics: [{ type: 'strikes', ... }] },
-//        { name: 'Condiment Fury', banner: 'ENRAGED!', mechanics: [{ type: 'eruption_rings', ... }] },
-//        { name: 'Last Bun Standing', banner: '...', onEnter: [{ type: 'summon', ... }], mechanics: [...] },
+//   2. BOSS_ENCOUNTERS:   frank_king: fourPhases([
+//        { name: 'Royal Relish', banner: 'The King raises his scepter.', mechanics: [] },
+//        { name: 'Mustard Scepter', banner: 'Mustard rains down!',
+//          mechanics: [{ type: 'strikes', shots: 4, interval: 0.45, radius: 1.7, delay: 0.95, lead: 0.2, color: 0xffd23f }] },
+//        { name: 'Condiment Fury', banner: 'ENRAGED!',
+//          mechanics: [{ type: 'eruption_rings', waves: 3, perRing: 8, spacing: 2.5, radius: 1.3, color: 0xff9f1c }] },
+//        { name: 'Last Bun Standing', banner: 'DESPERATION!',
+//          onEnter: [{ type: 'summon', kind: '<a hot dog kingdom mob kind>', count: 2 }],
+//          mechanics: [{ type: 'bellfall', bells: 5, color: 0xffd23f }] },
 //      ]),
 // Bosses without a BOSS_ENCOUNTERS entry still get DEFAULT_ENCOUNTER, and bosses without a
 // BOSS_REGION_MOBS row keep their authored maxHp, so a merge never crashes the game.
@@ -202,7 +206,7 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
     { name: 'Supernova', banner: 'DESPERATION! A star collapses. Get clear!',
       mechanics: [
         { type: 'supernova', charge: 3.0, radius: 8.0, color: ECLIPSE },
-        { type: 'constellation', lines: 4, color: BRASS },
+        { type: 'constellation', lines: 3, color: BRASS },
         { type: 'time_stop', hands: 3, chill: 2.5, color: ECLIPSE },
       ] },
   ]),
@@ -428,6 +432,7 @@ export function advanceBossPhase(mob: MobState, events: SimEvent[]): void {
   rt.steps = 0;
   rt.channel = 0;
   rt.pullTimer = 0;
+  rt.effect = 0;
   events.push({
     type: 'boss_phase',
     mobId: mob.id,
@@ -540,17 +545,18 @@ export function stepBossPhase(
     events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 1, z: mob.z, radius: 3.2, color: PEARL });
   }
 
-  const live = engaged && !player.dead;
-  if (!live) {
+  if (player.dead) {
     rt.pullTimer = 0;
     rt.channel = 0;
     rt.steps = 0;
     rt.active = null;
+    rt.effect = 0;
     return false;
   }
 
+  // `engaged` only gates starting new casts; in-flight steps, pulls and delayed effects finish.
   const def = phaseDef(mob);
-  if (rt.pendingEnter) {
+  if (rt.pendingEnter && engaged) {
     rt.pendingEnter = false;
     for (const mech of def.onEnter) castMechanic(mech);
   }
@@ -568,7 +574,7 @@ export function stepBossPhase(
   }
   if (rt.channel > 0) rt.channel = Math.max(0, rt.channel - dt);
 
-  if (def.mechanics.length > 0 && !rt.active && rt.channel === 0) {
+  if (engaged && def.mechanics.length > 0 && !rt.active && rt.channel === 0) {
     rt.mechTimer -= dt / def.cooldown;
     if (rt.mechTimer <= 0) {
       castMechanic(def.mechanics[rt.turn % def.mechanics.length]);
@@ -696,8 +702,8 @@ function castMechanic(mech: BossMechanic): void {
     case 'time_stop':
       toast('TIME STOP! You are slowed as the clock hands sweep!');
       player.chillTimer = Math.max(player.chillTimer, mech.chill);
-      rt.channel = 0.2 + 12 * 0.22;
-      begin(mech, 12, 0.22);
+      rt.channel = 0.2 + 6 * 0.4;
+      begin(mech, 6, 0.4);
       break;
     case 'supernova':
       toast('SUPERNOVA charging! Get far away from the Astronomer!');
@@ -750,7 +756,7 @@ function castMechanic(mech: BossMechanic): void {
     }
     case 'tentacles':
       toast('Tentacle slams! Step between the lines!');
-      begin(mech, 6, 0.08);
+      begin(mech, 5, 0.08);
       break;
     case 'abduction':
       toast('ABDUCTION BEAM locked on! Move out of the light!');
@@ -805,8 +811,8 @@ function stepMechanic(mech: BossMechanic, step: number): void {
     case 'constellation': {
       const a = rt.aimAngle + rt.turn * 0.7 + (step * Math.PI) / mech.lines;
       const cx = Math.cos(a), cz = Math.sin(a);
-      for (let i = -4; i <= 4; i++) {
-        mark(player.x + cx * i * 1.8, player.z + cz * i * 1.8, 0.85, 1.15 + step * 0.12, 0.95, mech.color);
+      for (let i = -3; i <= 3; i++) {
+        mark(player.x + cx * i * 2.2, player.z + cz * i * 2.2, 0.95, 1.15 + step * 0.12, 0.95, mech.color);
       }
       cEvents.push({
         type: 'chain_arc',
@@ -818,9 +824,9 @@ function stepMechanic(mech: BossMechanic, step: number): void {
     }
     case 'time_stop': {
       for (let h = 0; h < mech.hands; h++) {
-        const a = rt.aimAngle + (h * Math.PI * 2) / mech.hands + step * 0.3;
-        for (let r = 1; r <= 5; r++) {
-          mark(mob.x + Math.cos(a) * r * 1.8, mob.z + Math.sin(a) * r * 1.8, 0.95, 0.7, 0.9, mech.color);
+        const a = rt.aimAngle + (h * Math.PI * 2) / mech.hands + step * 0.45;
+        for (let r = 1; r <= 3; r++) {
+          mark(mob.x + Math.cos(a) * r * 2.3, mob.z + Math.sin(a) * r * 2.3, 1.35, 0.8, 0.9, mech.color);
         }
       }
       break;

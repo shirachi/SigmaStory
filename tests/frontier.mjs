@@ -119,7 +119,9 @@ try {
   const { damageMob, stepMobs, mobBaseMaxHp, resetAllMobsOnPlayerDeath } = await vite.ssrLoadModule('/src/sim/mobs.ts');
   w.resetForClass('Warrior');
   const bosses = w.mobs.filter(m => m.isBoss);
-  assert.equal(new Set(bosses.map(b => b.kind)).size, 7);
+  for (const kind of ['ignis_rex', 'cloud_colossus', 'pearl_regent', 'last_astronomer', 'kilnmaster', 'bell_keeper', 'xenon_octopus']) {
+    assert(bosses.some(b => b.kind === kind), kind);
+  }
   for (const boss of bosses) {
     const region = bossPhases.BOSS_REGION_MOBS[boss.kind];
     assert(region && region.length > 0, 'Region row for ' + boss.kind);
@@ -131,15 +133,17 @@ try {
     Object.assign(w.player, { x: boss.x + 1.2, y: boss.y, z: boss.z, dead: false, hp: w.player.maxHp });
     const events = [];
     const baseMax = boss.maxDmg;
-    let hazardTotal = 0, shotTotal = 0;
+    let hazardTotal = 0, shotTotal = 0, phaseHazards = [];
     const run = seconds => {
       const hazards = [], shots = [];
       for (let i = 0; i < seconds * 60; i++) {
         // Stand beside the boss on the arena-centre side so the player stays inside its zone.
         const side = boss.x < (boss.roamBounds.minX + boss.roamBounds.maxX) / 2 ? 1.2 : -1.2;
-        Object.assign(w.player, { x: boss.x + side, z: boss.z, y: boss.y, dead: false });
+        // Grounded player: the Xenon Octopus hovers well above boss.groundY.
+        Object.assign(w.player, { x: boss.x + side, z: boss.z, y: boss.groundY, dead: false });
         stepMobs(w.mobs, w.player, w.map, shots, hazards, 1/60, events);
         hazardTotal += hazards.length; shotTotal += shots.length;
+        phaseHazards.push(...hazards.filter(h => h.id.startsWith('boss_phase_')));
         hazards.length = 0; shots.length = 0;
       }
     };
@@ -163,6 +167,12 @@ try {
     assert.equal(boss.phaseIndex, 2, boss.kind + ' 50%');
     assert(boss.enraged && boss.maxDmg > baseMax);
     run(1.2);
+    if (boss.kind === 'xenon_octopus') {
+      phaseHazards = [];
+      run(9);
+      // Tentacle Storm: 4 lines x 5 slam steps must all land even while the octopus hovers.
+      assert(phaseHazards.filter(h => h.color === 0xff3df2).length >= 16, 'Tentacle slams');
+    }
     if (boss.kind === 'pearl_regent') {
       run(0.1);
       assert(bossPhases.isBossShielded(boss), 'Pearl Shell up');
