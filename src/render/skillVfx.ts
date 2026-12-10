@@ -331,12 +331,18 @@ export class SkillVfx {
     const bladeMat = new THREE.MeshBasicMaterial({ color: bladeColor, transparent: true, opacity: 0.95, depthWrite: false });
     const coreMat = new THREE.MeshBasicMaterial({ color: coreColor, transparent: true, opacity: 0.95, depthWrite: false });
     const om = this.swordOutlineMat;
-    this.part(this.gripGeo, this.gripMat, group, 0, 0, 0, true, om);
-    this.part(this.pommelGeo, this.goldMat, group, 0, 0, 0, true, om);
-    this.part(this.guardGeo, this.goldMat, group, 0, 0, 0, true, om);
+    group.name = side < 0 ? 'wing_sword_water' : 'wing_sword_flame';
+    // Everything here is transparent so the swords can fade: fix the draw order so no outline ever paints over a
+    // blade (outlines 0, hilt and blade 1, the glowing core 2), the same for both swords whatever their orientation.
+    const grip = this.part(this.gripGeo, this.gripMat, group, 0, 0, 0, true, om);
+    const pommel = this.part(this.pommelGeo, this.goldMat, group, 0, 0, 0, true, om);
+    const guard = this.part(this.guardGeo, this.goldMat, group, 0, 0, 0, true, om);
     const blade = this.part(this.swordBladeGeo, bladeMat, group, BLADE_START, 0, 0, true, om);
     const core = this.part(this.swordCoreGeo, coreMat, group, BLADE_START, 0, 0, false);
     const tip = this.part(this.swordTipGeo, bladeMat, group, 0, 0, 0, true, om);
+    tip.name = 'sword_tip';
+    for (const mesh of [grip, pommel, guard, blade, tip]) mesh.renderOrder = 1;
+    core.renderOrder = 2;
     const sword = { group, blade, core, tip, bladeMat, coreMat, baseColor: bladeColor, side };
     this.setSwordLength(sword, 1.5);
     return sword;

@@ -498,12 +498,12 @@ export const TIDAL_PUSH_DISTANCE = 2;
 /**
  * Mage Tidal Surge wave shape, shared by the hit test (src/sim/tidalWave.ts) and the wave VFX. The wave is a wedge
  * whose sides meet TIDAL_APEX_BACK metres behind the caster: at `along` metres ahead it is
- * TIDAL_SPREAD × (along + TIDAL_APEX_BACK) wide on each side, out to TIDAL_REACH (0.71 m half-width at the hero,
- * 5 m at full reach). The drawn wall travels out over TIDAL_WAVE_TIME and is TIDAL_WAVE_DEPTH of its apex distance deep.
+ * TIDAL_SPREAD × (along + TIDAL_APEX_BACK) wide on each side, out to TIDAL_REACH (1.8 m half-width at the hero,
+ * 7.2 m at full reach). It contains both the old 7 m, 42° hit cone and the old drawn wall (0.6 + 0.75 m per metre). The drawn wall travels out over TIDAL_WAVE_TIME and is TIDAL_WAVE_DEPTH of its apex distance deep.
  */
 export const TIDAL_REACH = 9;
-export const TIDAL_APEX_BACK = 1.5;
-export const TIDAL_SPREAD = 5 / (TIDAL_REACH + TIDAL_APEX_BACK);
+export const TIDAL_APEX_BACK = 3;
+export const TIDAL_SPREAD = 0.6;
 export const TIDAL_WAVE_TIME = 0.42;
 export const TIDAL_WAVE_DEPTH = 0.09;
 /** Mage Rime Spirit: lifetime and seconds between frost bolts. */

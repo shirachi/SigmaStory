@@ -212,7 +212,17 @@ try {
     assert(Math.abs(minAlong) < 1e-6, 'the wave starts at the caster: ' + minAlong);
     assert(Math.abs(finalFront - items.TIDAL_REACH) < 1e-6, 'the wave front ends at the reach: ' + finalFront);
     assert(Math.abs(finalSide - tidal.tidalHalfWidth(items.TIDAL_REACH)) < 1e-6, 'front corners sit on the hit edge: ' + finalSide);
-    assert(tidal.tidalHalfWidth(items.TIDAL_REACH) >= 5 && items.TIDAL_REACH >= 9, 'bigger than the old 7 m, 42° cone');
+    // Bigger: the new wave contains the old hit cone (7 m, 42° half-arc) and the old drawn wall (0.6 + 0.75 m per metre).
+    for (let r = 0.5; r <= 7; r += 0.25) {
+      for (let a = -42; a <= 42; a += 3) {
+        const t = (a * Math.PI) / 180;
+        assert(tidal.inTidalWave(r * Math.cos(t), r * Math.sin(t), 0), `old cone point r=${r} a=${a} is inside`);
+      }
+    }
+    for (let d = 0.6; d <= 7; d += 0.2) {
+      for (const sd of [-1, 1]) assert(tidal.inTidalWave(d, sd * (0.6 + 0.75 * d), 0), `old wall corner at ${d.toFixed(1)} m is inside`);
+    }
+    assert(items.TIDAL_REACH > 7);
 
     // The sim: monsters just inside the wave's far corners are hit; just outside (and behind the hero), untouched.
     const { p, target } = arena('Mage');
@@ -345,6 +355,10 @@ try {
     assert(gaps.length >= 5 && gaps.every(g => g === gaps[0]), 'steady pulses: ' + gaps.join(','));
     assert(Math.abs(castTicks / gaps[0] - items.AETHER_BEAM_PULSE_SPEEDUP) <= 0.05,
       `pulse every ${gaps[0]} ticks vs one cast every ${castTicks} ticks`);
+    // Release for a second, press again: the beam hits on the first tick it is lit.
+    run(1);
+    assert.equal(p.beamTimer, 0);
+    assert.equal(hitsOn(tick(onto), target).length, 2, 'a re-pressed beam hits at once');
     run(0.3);
   }
   {
@@ -413,6 +427,81 @@ try {
     const ev = strike.find(e => e.type === 'scissor_slash');
     assert(ev && ev.reach === items.WING_SCISSOR_REACH && Math.abs(ev.x - p.x) < 1e-9);
     assert.equal(strike.filter(e => e.type === 'flaming_slash').length, 0, 'no lopsided extra slash arcs');
+  }
+
+  // ---- VFX geometry: the wing swords are exact mirror images, the shear sweeps the hit cone, the fire pulse is centred
+  {
+    const scene = new THREE.Scene();
+    const vfx = new SkillVfx(scene, () => {}, () => {});
+    const worldVerts = (root) => {
+      const out = [];
+      const v = new THREE.Vector3();
+      root.updateMatrixWorld(true);
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) out.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+      });
+      return out;
+    };
+    const assertMirrored = (ox, oz, angle, label) => {
+      const water = scene.getObjectByName('wing_sword_water'), flame = scene.getObjectByName('wing_sword_flame');
+      assert(water && flame && water.parent.visible, label + ': swords drawn');
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const fv = worldVerts(flame);
+      const wv = worldVerts(water);
+      assert.equal(fv.length, wv.length);
+      for (const p of wv) {
+        const dx = p.x - ox, dz = p.z - oz;
+        const along = dx * c + dz * s, side = dz * c - dx * s;
+        const mx = ox + along * c + side * s, mz = oz + along * s - side * c; // reflected across the attack line
+        assert(fv.some(q => Math.abs(q.x - mx) < 1e-6 && Math.abs(q.y - p.y) < 1e-6 && Math.abs(q.z - mz) < 1e-6),
+          label + ': every water-sword vertex has a mirrored flame-sword vertex');
+      }
+    };
+    const warrior = { className: 'Warrior', jobTier: 3, lastSkillSlot: 3, attackAnimTimer: 1, dead: false, beamTimer: 0,
+      x: 50, y: 3, z: 40, lastAttackAngle: 0.9, pendingStrike: { min: 1, max: 2, delay: 0.5, tier: 3 } };
+    vfx.update(warrior, [], [], 1 / 60, 0);
+    assertMirrored(warrior.x, warrior.z, warrior.lastAttackAngle, 'charging');
+    const ev = { type: 'scissor_slash', x: 50, y: 3.7, z: 40, angle: 0.9, reach: items.WING_SCISSOR_REACH };
+    vfx.handle(ev);
+    const idleHero = { ...warrior, attackAnimTimer: 0, pendingStrike: null };
+    const tipAngle = () => {
+      const tips = [];
+      scene.traverse(o => { if (o.name === 'sword_tip') tips.push(o); });
+      let best = { d: 0, a: 0 };
+      for (const tip of tips) {
+        for (const v of worldVerts(tip)) {
+          const dx = v.x - ev.x, dz = v.z - ev.z, d = Math.hypot(dx, dz);
+          if (d > best.d) best = { d, a: Math.abs(Math.atan2(Math.sin(Math.atan2(dz, dx) - ev.angle), Math.cos(Math.atan2(dz, dx) - ev.angle))) };
+        }
+      }
+      return best;
+    };
+    vfx.update(idleHero, [], [], 1e-6, 0);
+    const start = tipAngle();
+    const halfArc = (items.WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180;
+    assert(Math.abs(start.a - halfArc) < 0.02, `the shear starts at the cone edge: ${start.a.toFixed(3)} vs ${halfArc.toFixed(3)}`);
+    assert(Math.abs(start.d - items.WING_SCISSOR_REACH) < 0.06, `sword tips trace the reach: ${start.d.toFixed(3)}`);
+    for (let f = 0; f < 12; f++) {
+      vfx.update(idleHero, [], [], 1 / 60, f / 60);
+      assertMirrored(ev.x, ev.z, ev.angle, 'shearing frame ' + f);
+    }
+
+    const pulse = { type: 'inferno_pulse', x: 70, y: 2, z: 30, radius: items.INFERNO_PULSE_RADIUS };
+    vfx.handle(pulse);
+    let maxScale = 0, seen = 0;
+    for (let f = 0; f < 60; f++) {
+      const meshes = scene.children.filter(o => o.name === 'inferno_pulse');
+      for (const m of meshes) {
+        seen++;
+        assert(m.position.x === pulse.x && m.position.z === pulse.z, 'fire pulse VFX centred on the cast point');
+        maxScale = Math.max(maxScale, m.scale.x);
+        assert(m.scale.x <= pulse.radius + 1e-9 && m.scale.x === m.scale.z, 'never larger than the hit circle');
+      }
+      vfx.update(idleHero, [], [], 1 / 60, f / 60);
+    }
+    assert(seen > 0 && Math.abs(maxScale - pulse.radius) < 1e-6, 'the outer rim reaches the hit radius: ' + maxScale);
   }
 
   // ---- Iron Bastion: full heal, +50% DEF and max HP inside recalc, reverts and clamps

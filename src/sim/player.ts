@@ -1791,7 +1791,7 @@ function stepSkyVolley(player: PlayerState, map: GameMap, mobs: MobState[], drop
   if (sky.waves >= sky.lines && sky.hover <= 0) player.skyVolley = null;
 }
 
-/** Simulation clock for the Aether Beam's per-target pulses, and when each monster or dummy may be hit again. */
+/** Simulation clock for the Aether Beam's per-target pulses (advances every hero tick), and when each monster or dummy may be hit again. */
 let beamClock = 0;
 const beamReadyAt = new Map<string, number>();
 
@@ -1802,7 +1802,6 @@ const beamReadyAt = new Map<string, number>();
  */
 function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], dt: number, events: SimEvent[]): void {
   const skill = getActiveClassSkills(player.className, 3)[0];
-  const interval = getEffectiveSkillCooldown(skill, player.skillLevels[0], player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
   // Half a tick of slack rounds the interval to the nearest 60 Hz tick instead of always up.
   const now = beamClock + dt * 0.5;
   const angle = player.beamAngle;
@@ -1812,6 +1811,7 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
   const halfWidth = 0.55;
   const lines = skill.hitLines ?? 1;
   let dmg: { min: number; max: number } | null = null;
+  let interval = 0;
   for (const prop of getTrainingDummies(map)) {
     if ((beamReadyAt.get(prop.id) ?? -1) > now) continue;
     const dx = prop.x - player.x;
@@ -1820,7 +1820,10 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
     const side = Math.abs(dx * dirZ - dz * dirX);
     if (along >= -0.3 && along <= reach + prop.halfWidth * 0.35 && side <= halfWidth + prop.halfWidth * 0.35
       && Math.abs(prop.baseY - player.y) < 1.35) {
-      dmg ??= getScaledSkillDamage(skill, player);
+      if (!dmg) {
+        dmg = getScaledSkillDamage(skill, player);
+        interval = getEffectiveSkillCooldown(skill, player.skillLevels[0], player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
+      }
       beamReadyAt.set(prop.id, beamClock + interval);
       hitDummyLines(player, prop, lines, dmg.min, dmg.max, dirX, dirZ, false, events);
     }
@@ -1833,7 +1836,10 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
     const side = Math.abs(dx * dirZ - dz * dirX);
     if (along >= -0.3 && along <= reach + mob.radius * 0.35 && side <= halfWidth + mob.radius * 0.6
       && Math.abs(mob.y - player.y) < 1.5) {
-      dmg ??= getScaledSkillDamage(skill, player);
+      if (!dmg) {
+        dmg = getScaledSkillDamage(skill, player);
+        interval = getEffectiveSkillCooldown(skill, player.skillLevels[0], player.stats.cdr) / AETHER_BEAM_PULSE_SPEEDUP;
+      }
       beamReadyAt.set(mob.id, beamClock + interval);
       hitMobLines(player, mob, lines, dmg.min, dmg.max, dirX, dirZ, false, drops, events);
     }
@@ -1843,6 +1849,8 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
 /** Mage Aether Beam: keeps the beam lit while slot 0 is held, draining MP and burning what it touches; at 0 MP it goes dark. */
 function stepAetherBeam(player: PlayerState, input: InputState, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   dt: number, events: SimEvent[]): void {
+  // The pulse clock runs every tick, lit or not, so a re-pressed beam hits a waiting foe at once.
+  beamClock += dt;
   const beamSkill = player.className === 'Mage' && player.jobTier === 3;
   if (beamSkill && input.skillSlotPressed === 0 && !isMountCombatLocked(player) && isSkillUnlocked(player, 0)) {
     // Relighting needs a second of MP so a hero at 0 MP does not flicker the beam on every regen tick.
@@ -1870,7 +1878,6 @@ function stepAetherBeam(player: PlayerState, input: InputState, map: GameMap, mo
     player.beamTimer = 0;
     return;
   }
-  beamClock += dt;
   pulseAetherBeam(player, map, mobs, drops, dt, events);
 }
 
