@@ -207,8 +207,8 @@ const hud = new HudController(
     onAllocateStat: (stat, count = 1) => {
       world.allocateStat(stat, count);
     },
-    onUpgradeSkill: (slot, count = 1) => {
-      world.upgradeSkill(slot, count);
+    onUpgradeSkill: (tier, slot, count = 1) => {
+      world.upgradeSkill(tier, slot, count);
     },
     onSetJobTier: (tier) => {
       world.setJobTier(tier);

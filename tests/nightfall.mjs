@@ -60,6 +60,8 @@ try {
       world.resetForClass(className);
       const hero = world.player;
       hero.level = 30;
+      // Skills start locked; learn every tier's skills at rank 1.
+      hero.skillRanks = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0]];
       hero.jobTier = tier;
       const skills = getActiveClassSkills(className, tier);
       for (const skill of skills) {

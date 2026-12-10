@@ -601,9 +601,11 @@ export interface PlayerState {
   xp: number;
   xpToNext: number;
   ap: number;
-  sp: number;
   stats: StatAllocation;
-  skillLevels: [number, number, number, number];
+  /** Skill ranks per job tier (index 0 = 1st job … 3 = reserved 4th); rank 0 = not learned yet (locked). */
+  skillRanks: import('./progression').TierRanks;
+  /** Unspent SP per job tier, same indexing as skillRanks. */
+  tierSp: import('./progression').TierSp;
   jobTier: 1 | 2 | 3;
   dead: boolean;
   deathCause: string;

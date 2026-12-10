@@ -32,7 +32,6 @@ import {
   damagePlayer,
   equipInventoryItem,
   grantPlayerXp,
-  maxJobTierForLevel,
   onMobKilledByPlayer,
   recalcPlayerDerivedStats,
   rollPlayerDamage,
@@ -45,9 +44,11 @@ import {
   TOWN_TELEPORT_COOLDOWN_SEC,
   unequipSlot,
   upgradeSkillLevel,
+  usableJobTier,
   useConsumableItem,
   xpForNextLevel,
 } from './player';
+import { normalizeSkillTree, skillTreeSaveFields } from './progression';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
@@ -257,9 +258,8 @@ export class GameWorld {
       xpToNext: this.player.xpToNext,
       gold: this.player.gold,
       ap: this.player.ap,
-      sp: this.player.sp,
       stats: { ...this.player.stats },
-      skillLevels: [...this.player.skillLevels] as [number, number, number, number],
+      ...skillTreeSaveFields(this.player),
       weaponStars: this.player.weaponStars,
       bossKills: this.player.bossKills,
       totalKills: this.player.totalKills,
@@ -278,6 +278,12 @@ export class GameWorld {
     const app = saved.appearance ? { ...DEFAULT_APPEARANCE, ...saved.appearance } : { ...DEFAULT_APPEARANCE };
     const p = createInitialPlayer(this.map, saved.className ?? 'Warrior', app);
     Object.assign(p, saved);
+    // Per-job skill ranks and SP pools; legacy saves (one shared rank list and SP pool) are migrated here.
+    const skills = normalizeSkillTree(saved);
+    p.skillRanks = skills.skillRanks;
+    p.tierSp = skills.tierSp;
+    Reflect.deleteProperty(p, 'skillLevels');
+    Reflect.deleteProperty(p, 'sp');
     p.journal = restoreJournal(saved.journal);
     const savedHouse = this.map.houses.find(h=>h.id===p.journal.roomId);
     this.room = savedHouse ? this.roomFor(savedHouse) : null;
@@ -350,7 +356,8 @@ export class GameWorld {
     p.beamTimer = 0;
     p.townTeleportCooldown = 0;
     p.xpToNext = xpForNextLevel(p.level);
-    p.jobTier = maxJobTierForLevel(p.level);
+    // Highest open tier whose basic attack is learned.
+    p.jobTier = usableJobTier(p, 3);
     recalcPlayerDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
@@ -497,8 +504,8 @@ export class GameWorld {
     return ok;
   }
 
-  upgradeSkill(slot: 0 | 1 | 2 | 3, count = 1): boolean {
-    const ok = upgradeSkillLevel(this.player, slot, this.pendingEvents, count);
+  upgradeSkill(tier: 1 | 2 | 3, slot: 0 | 1 | 2 | 3, count = 1): boolean {
+    const ok = upgradeSkillLevel(this.player, tier, slot, this.pendingEvents, count);
     if (ok) this.saveToStorage();
     return ok;
   }

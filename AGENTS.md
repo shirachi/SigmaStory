@@ -123,6 +123,7 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
   - **Double Jump** unlocks at **Lv.10** (single jump only before Lv.10).
   - **2nd Arch Sigma Job Tier** unlocks at **Lv.15** (evolved, flashier versions of 1st-tier skills).
   - **3rd Arch Sigma Job Tier** unlocks at **Lv.30** (`THIRD_JOB_LEVEL`).
+  - **Per-job skill points** (`src/sim/progression.ts`): every job tier has its own ranks (`player.skillRanks[tier-1]`) and unspent pool (`player.tierSp`). Skills start at rank 0 (locked) and unlock with the first point; a tab holds 40 points (4 × 10). SP fills the tabs in order (1st full at Lv.14, 2nd at Lv.28, 3rd at Lv.41, the rest banked for the reserved 4th). New heroes start with the Lv.1 point in the basic attack. A tier is only active when its basic attack (slot 0) is learned. `normalizeSkillTree` migrates legacy saves (one shared `skillLevels` + `sp`) on the client and the server. Double Jump and the Snail Mount are level unlocks, not SP.
 - **Swimming & Hazards**: Water allows smooth walking/swimming (never teleports to spawn!). Lava deals 4% Max HP/s while submerged and applies a 3s post-exit Burn debuff (`0.1%–1%` Max HP/s + fire particles).
 - **Debuffs UI**: Active debuffs display as 1 symbol icon each directly above the skills bar with a hover tooltip showing description and remaining time.
 - **Lore Canon**: See [`LORE.md`](./LORE.md) — **Jesus is the true Master Sigma** (on the heroes' side, source of all Traces of Sigma). Keep early-game references subtle and tasteful.

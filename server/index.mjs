@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { levelBudget, reallocateForLevel, startingStats, xpForNextLevel } from '../src/sim/progression.ts';
+import {
+  levelBudget, normalizeSkillTree, reallocateForLevel, skillTreeSaveFields, starterSkillTree, startingStats, xpForNextLevel,
+} from '../src/sim/progression.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -167,7 +169,8 @@ function createDefaultSaveForClass(className = 'Warrior') {
     gold: 60,
     ...levelBudget(1, cls),
     stats: startingStats(cls),
-    skillLevels: [1, 1, 1, 1],
+    // Per-job skill ranks and SP pools; the Lv.1 SP is already in the 1st job's basic attack.
+    ...skillTreeSaveFields(starterSkillTree()),
     weaponStars: 0,
     bossKills: 0,
     totalKills: 0,
@@ -214,9 +217,9 @@ function rowToSave(row) {
     xpToNext: row.xp_to_next,
     gold: row.gold,
     ap: row.ap,
-    sp: row.sp,
     stats,
-    skillLevels: parseJson(row.skill_levels_json, [1, 1, 1, 1]),
+    // skill_levels_json holds { ranks, sp } per job tier; older rows (a flat rank list + the sp column) migrate here.
+    ...skillTreeSaveFields(normalizeSkillTree({ level: row.level, skillLevels: parseJson(row.skill_levels_json, null), sp: row.sp })),
     weaponStars: row.weapon_stars,
     bossKills: row.boss_kills,
     totalKills: row.total_kills,
@@ -240,14 +243,16 @@ function upsertSave(userId, payload) {
   const xpToNext = Number.isFinite(Number(payload.xpToNext)) ? Math.max(0, Math.floor(Number(payload.xpToNext))) : xpForNextLevel(level);
   const gold = Math.max(0, Math.floor(Number(payload.gold) || 0));
   const ap = Math.max(0, Math.floor(Number(payload.ap) || 0));
-  const sp = Math.max(0, Math.floor(Number(payload.sp) || 0));
+  // Accepts per-tier saves (skillRanks + tierSp) and legacy ones (flat skillLevels + sp), stored per tier.
+  const skillTree = skillTreeSaveFields(normalizeSkillTree({ ...payload, level }));
+  const sp = skillTree.sp;
   const weaponStars = Math.max(0, Math.min(7, Math.floor(Number(payload.weaponStars) || 0)));
   const bossKills = Math.max(0, Math.floor(Number(payload.bossKills) || 0));
   const totalKills = Math.max(0, Math.floor(Number(payload.totalKills) || 0));
   const baseMaxHp = Math.max(20, Math.floor(Number(payload.baseMaxHp) || 20 + (level - 1) * 8));
   const baseMaxMp = Math.max(40, Math.floor(Number(payload.baseMaxMp) || (safeClass === 'Mage' ? 50 : 40) + (level - 1) * 5));
   const statsJson = JSON.stringify(payload.stats ?? { str: 6, dex: 2, int: 2, luk: 3, cdr: 2 });
-  const skillLevelsJson = JSON.stringify(Array.isArray(payload.skillLevels) ? payload.skillLevels : [1, 1, 1, 1]);
+  const skillLevelsJson = JSON.stringify({ ranks: skillTree.skillRanks, sp: skillTree.tierSp });
   const inventoryJson = JSON.stringify(Array.isArray(payload.inventory) ? payload.inventory : []);
   const equippedJson = JSON.stringify(payload.equipped ?? {});
   const questsJson = JSON.stringify(Array.isArray(payload.quests) ? payload.quests : []);
@@ -493,7 +498,10 @@ const server = http.createServer(async (req, res) => {
         ? reallocateForLevel(base, nextLevel, nextClass)
         : {
             ap: body.ap === undefined ? base.ap : Math.max(0, Math.floor(Number(body.ap) || 0)),
-            sp: body.sp === undefined ? base.sp : Math.max(0, Math.floor(Number(body.sp) || 0)),
+            // Unspent SP per job tier; a tier left out keeps its pool.
+            ...(Array.isArray(body.tierSp)
+              ? { tierSp: base.tierSp.map((pool, t) => body.tierSp[t] === undefined ? pool : Math.max(0, Math.floor(Number(body.tierSp[t]) || 0))) }
+              : {}),
           };
 
       const merged = {
