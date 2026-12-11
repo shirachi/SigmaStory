@@ -478,7 +478,7 @@ export function roomAction(
     if (distance < range) { range=distance; nearest=npc; }
   }
   if (nearest) return {
-    label: (nearest.shopItemIds ? 'Shop: ' : 'Talk: ') + nearest.name,
+    label: nearest.interactionLabel ?? (nearest.shopItemIds ? 'Shop: ' : 'Talk: ') + nearest.name,
     anchor:{x:nearest.x,y:1.85,z:nearest.z},kind:'npc',npc:nearest,
   };
   const f = h.fixtures.find(

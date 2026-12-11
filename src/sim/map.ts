@@ -8,6 +8,7 @@ import { addHotDogGate } from './hotDogGate';
 import { buildPizzaOutpost } from './pizzaOutpost';
 import { addGoldenBell } from './goldenBell';
 import { buildIceShrine } from './iceShrine';
+import { buildTravellerHomes } from './travellerHomes';
 import { buildCinderTower } from './cinderTower';
 import { buildSaltwatch } from './saltwatch';
 import { addLandmarks } from './landmarks';
@@ -59,7 +60,7 @@ export const BUILDING_KINDS = new Set<PropKind>([
   'ruined_hut',
   // Landmark places with hand-built rooms (src/sim/placeHouses.ts).
   'ice_shrine',
-  'cobble_tower',
+  'cobble_tower', 'espresso_keep', 'crane_pagoda', 'marsh_cottage', 'sand_keep',
 ]);
 
 /**
@@ -2800,6 +2801,7 @@ export function createTrainingMeadowMap(): GameMap {
   buildIceShrine(world, getZoneInfoAt);
   buildCinderTower(world, getZoneInfoAt);
   buildSaltwatch(world, getZoneInfoAt);
+  buildTravellerHomes(world);
   // Props moved after any lookups made during the build: drop cached grids.
   propGridCache.delete(world);
   trainingDummies.delete(world);

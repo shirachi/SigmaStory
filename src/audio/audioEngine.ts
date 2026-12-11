@@ -273,6 +273,10 @@ export class AudioEngine {
         this.playNoise(0.35, 0.3, 250);
         this.playTone(150, 52, 0.38, 'sawtooth', 0.26);
         break;
+      case 'earth_grunt':
+        this.playTone(105, 64, 0.24, 'triangle', 0.28);
+        this.playNoise(0.13, 0.13, 330);
+        break;
       case 'npc_talk':
         this.playTone(540, 680, 0.06, 'triangle', 0.11);
         break;

@@ -258,6 +258,53 @@ try {
       assert(w.completeQuest(q.id), q.id + ' complete');
     }
   }
+  const {HOMESTEADS,EARTH,COUPON} = await load('sim/travellerHomes');
+  w.resetForClass('Mage');
+  for(const site of HOMESTEADS){
+    const h=w.map.houses.find(h=>h.id===site.kind);
+    assert(h && h.x===site.x && h.z===site.z);
+    assert.equal(map.getZoneInfoAt(h.x,h.z).id,site.zone);
+    assert(!map.isPositionBlocked(w.map,h.door.x,h.door.z,h.door.y,.32));
+    const s=enter(h), n=s.room.npcs[0];
+    if(n.id==='earth'){
+      Object.assign(w.player,{x:n.x,z:n.z+.8});
+      for(let round=0;round<2;round++){
+        const start=w.update(1/60,interact);
+        assert(start.earthRoutine>=0 && !start.events.some(e=>e.type==='interact_npc'));
+        let grunts=0;
+        for(let i=0;i<Math.ceil(EARTH.duration*60)+2;i++)
+          grunts+=w.update(1/60,idle).events.filter(e=>e.sound==='earth_grunt').length;
+        assert.equal(grunts,1);
+        assert.equal(w.update(0,idle).earthRoutine,undefined);
+      }
+    }else if(n.id==='nandino'){
+      const count=()=>w.player.inventory.find(e=>e.itemId===COUPON)?.qty??0;
+      for(let i=1;i<=8;i++){
+        talk(n);assert.equal(count(),i>=4?7:0);
+        if(i===4)w.applySavePayload(JSON.parse(JSON.stringify(w.exportSavePayload())));
+      }
+      assert.equal(w.player.journal.conversations.nandino,8);
+      assert(player.useConsumableItem(w.player,COUPON,w.map,[]));
+      assert.equal(w.player.expBuffTimer,300);
+      assert(player.useConsumableItem(w.player,COUPON,w.map,[]));
+      w.applySavePayload(JSON.parse(JSON.stringify(w.exportSavePayload())));
+      assert.equal(w.player.expBuffTimer,600);
+      assert.equal(count(),5);
+    }else{
+      talk(n);
+      if(n.id==='park'){
+        assert.equal(n.lines.length,7);
+        assert.equal(n.lines.filter(s=>/[ก-๙]/u.test(s)).length,2);
+      }
+    }
+    leave(h);
+  }
+  const guard=w.map.npcs.find(n=>n.id==='duckboard_guard');
+  Object.assign(w.player,{x:guard.x,z:guard.z,y:guard.baseY});
+  assert.equal(w.findNearbyNpc()?.id,guard.id);
+  for(const kind of ['dial_wisp','brass_knight','eclipse_moth'])
+    assert.equal(w.mobs.filter(m=>m.kind===kind && !m.ownerId).length,18,kind+' keeps 18 of 24 spawn sites');
+  console.log('Verified four enterable homes, exact zones and doors, conversations, the one-time coupon gift across reloads, two complete Earth routines and Orrery spawn counts.');
   console.log(`Verified the Ice Shrine boss (wake, room combat, mid-fight reset, saved win, JSON reload, ${w.map.houses.length - 1} peaceful rooms), the Mason's Tower, Saltwatch Outpost and ${PLACE_QUESTS.length} place quests.`);
 } finally {
   await vite.close();

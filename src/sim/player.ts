@@ -489,7 +489,8 @@ export function useConsumableItem(
     if (st.buffAtk) player.atkBuffTimer = Math.max(player.atkBuffTimer, st.buffDuration);
     if (st.buffDef) player.defBuffTimer = Math.max(player.defBuffTimer, st.buffDuration);
     if (st.buffSpeed) player.speedBuffTimer = Math.max(player.speedBuffTimer, st.buffDuration);
-    if (st.buffExpMult) player.expBuffTimer = Math.max(player.expBuffTimer, st.buffDuration);
+    if (st.buffExpMult) player.expBuffTimer = itemId === 'nandino_five_minute_coupon'
+      ? player.expBuffTimer + st.buffDuration : Math.max(player.expBuffTimer, st.buffDuration);
     recalcPlayerDerivedStats(player);
     events.push({ type: 'sfx', sound: 'potion' });
     events.push({ type: 'toast', text: `Activated ${item.name}!`, tone: 'epic' });
@@ -870,6 +871,7 @@ export function triggerPlayerDeath(player: PlayerState, cause: string, events: S
   player.bufferedSkill = null;
   player.travelAttack = null;
   player.leapSlamAttack = null;
+  player.inferno = undefined;
   player.skyVolley = null;
   player.beamTimer = 0;
   if (player.guardBuffTimer > 0) {
@@ -896,6 +898,7 @@ export function respawnPlayer(player: PlayerState, map: GameMap, events: SimEven
   player.pendingStrike = player.bufferedSkill = null;
   player.travelAttack = null;
   player.leapSlamAttack = null;
+  player.inferno = undefined;
   player.skyVolley = null;
   player.beamTimer = 0;
   player.mountState = 'none';
@@ -1381,6 +1384,7 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
 /** One pulse of a pulse skill (triple cleaves, Tempest Thrust, Storm Burst Shot). */
 function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   projectiles: ProjectileState[], min: number, max: number, events: SimEvent[]): void {
+  events.push({type:'cast_art',id:skill.id,x:player.x,y:player.y+.56+pulse*.08,z:player.z,angle:player.lastAttackAngle+(pulse-1)*.12,reach:skill.reach});
   if (skill.kind === 'rapid_thrust') {
     const a = player.lastAttackAngle + [0, -.04, .04][pulse];
     player.lastAttackStyle = 'normal';
@@ -1433,6 +1437,9 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
   const hitLines = skill.hitLines ?? 1;
   const angle = player.lastAttackAngle;
   const dirX = Math.cos(angle), dirZ = Math.sin(angle);
+  if (!['wing_scissor','tidal_wave','summon_spirit','fire_pulse'].includes(skill.kind)) {
+    events.push({type:'cast_art',id:skill.id,x:player.x,y:player.y+.38,z:player.z,angle,reach:skill.reach});
+  }
   switch (skill.kind) {
     case 'melee':
       player.lastAttackStyle = evolved ? 'flaming' : 'normal';
@@ -1660,6 +1667,7 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
       const cx = player.x + dirX * 3.6;
       const cz = player.z + dirZ * 3.6;
       const blastR = evolved ? 4.8 : 3.8;
+      events.push({type:'arrow_ring',x:cx,y:player.y+.08,z:cz,radius:blastR});
       events.push({ type: 'aoe_burst', x: cx, y: player.y + 0.4, z: cz, radius: blastR, color: evolved ? 0xff922b : 0xffe066 });
       events.push({ type: 'aoe_burst', x: cx, y: player.y + 0.8, z: cz, radius: blastR * 0.62, color: 0xffffff });
       for (const mob of mobs) {
@@ -1837,6 +1845,9 @@ function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[], drops
       events.push({ type: 'sfx', sound: 'boss_roar' });
       events.push({ type: 'sfx', sound: 'flaming_slash' });
       events.push({ type: 'inferno_pulse', x: cx, y: player.y + 0.06, z: cz, radius: r });
+      const ground = sampleSupportHeight(map,cx,cz,.25,player.y+1,true);
+      player.inferno = {x:cx,y:ground > -50 ? ground : player.groundY,z:cz,radius:r,age:0,ticks:0,
+        min:Math.max(1,Math.round(min*.25)),max:Math.max(1,Math.round(max*.25))};
       applyCircleHit(player, map, mobs, drops, cx, cz, player.y, r, min, max, true, events, hitLines, 3.0);
       break;
     }
@@ -2341,6 +2352,15 @@ export function stepPlayer(
     player.skillCooldowns[i] = Math.max(0, player.skillCooldowns[i] - dt);
   }
   player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
+  const fire=player.inferno;
+  if(fire){
+    fire.age+=dt;
+    while(fire.ticks<5 && fire.age+1e-6>=fire.ticks+1){
+      fire.ticks++;
+      applyCircleHit(player,map,mobs,drops,fire.x,fire.z,fire.y,fire.radius,fire.min,fire.max,true,events,1,3);
+    }
+    if(fire.ticks===5)player.inferno=undefined;
+  }
   stepSkyVolley(player, map, mobs, drops, dt, events);
   const strike = player.pendingStrike;
   if (strike && strike.pulse === undefined) steerWingCharge(player, strike, input);

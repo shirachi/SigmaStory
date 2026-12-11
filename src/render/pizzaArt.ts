@@ -65,12 +65,12 @@ function model(kind: string, w: number, d: number, h: number, variant: number): 
     const slope = Math.hypot(half, ridge);
     for (const side of [-1, 1]) {
       const caved = variant === 0 && side > 0;
-      const tilt = caved ? lean + 0.55 : lean;
+      const tilt = caved ? Math.atan2(half * .67, ridge) : lean;
       for (let s = 0; s < 4; s++) {
         const z = -d * 0.85 + (s + 0.5) * (d * 1.7 / 4);
         const color = (s + (side > 0 ? 1 : 0)) % 2 ? canvasWhite : canvasRed;
-        const len = caved ? slope * 0.86 : slope;
-        box(side * Math.sin(tilt) * len / 2, Math.cos(tilt) * len / 2, z, 0.06, len, d * 1.7 / 4, color, 0, 0, -side * tilt);
+        const len = caved ? Math.hypot(half * .67, ridge) : slope;
+        box(side * Math.sin(tilt) * len / 2, ridge - Math.cos(tilt) * len / 2, z, 0.06, len, d * 1.7 / 4, color, 0, 0, side * tilt);
       }
     }
     // Ridge pole, front and back poles.

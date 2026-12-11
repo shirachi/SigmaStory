@@ -19,6 +19,7 @@ import {
   sampleSupportHeight,
   XENON_GATE_X,
 } from './map';
+import { COUPON, EARTH, HOMESTEADS } from './travellerHomes';
 import { applyVenom, createInitialMobs, createRoomMob, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
 import { HOT_DOG_GATE, HOT_DOG_GATE_ALERT, HOT_DOG_GATE_BARRIER_ID, HOT_DOG_GATE_QUEST_ID, isHotDogGateOpen, syncHotDogGate } from './hotDogGate';
@@ -116,6 +117,7 @@ export class GameWorld {
   private readonly roomDrops: WorldDrop[] = [];
   /** Seconds until the encounter's resident turns (0 = not waking). */
   private wakeTimer = 0;
+  private earthRoutine?: number;
   private get liveMobs(): MobState[] { return this.room ? this.roomMobs : this.mobs; }
   private get liveMap(): GameMap { return this.room ?? this.map; }
   private get liveDrops(): WorldDrop[] { return this.room ? this.roomDrops : this.drops; }
@@ -183,8 +185,10 @@ export class GameWorld {
   }
 
   private changeRoom(h?: House):void {
+    this.player.inferno = undefined;
     const previous=this.house;
     if(!h && !previous) return;
+    this.earthRoutine = undefined;
     this.room=h?this.roomFor(h):null;
     this.player.journal.roomId=h?.id;
     const at=h?insideDoor(h):outsideDoor(previous!);
@@ -200,13 +204,27 @@ export class GameWorld {
   private interactWithHouse(events: SimEvent[]): boolean {
     const h = this.house;
     if (h) {
-      const action = roomAction(h, this.player.x, this.player.z, this.room?.npcs);
+      const action = roomAction(h, this.player.x, this.player.z, this.earthRoutine===undefined ? this.room?.npcs : []);
       if (!action) return false;
       if (action.kind === 'exit') {
         this.changeRoom();
       } else if (action.kind === 'npc' && action.npc) {
+        const npc = action.npc;
+        if (npc.id === 'earth') {
+          this.earthRoutine ??= 0;
+          return true;
+        }
         events.push({ type: 'sfx', sound: 'npc_talk' });
-        events.push({ type: 'interact_npc', npcId: action.npc.id });
+        if (npc.rotatingDialogue) {
+          const counts = this.player.journal.conversations;
+          const visit = counts[npc.id] = (counts[npc.id] ?? 0) + 1;
+          if (npc.id === 'nandino' && visit === 4) {
+            addItemToInventory(this.player, COUPON, 7);
+            events.push({type:'sfx',sound:'loot'}, {type:'toast',text:'Nandino gave you 7 five-minute 2× EXP coupons.',tone:'epic'});
+          }
+          this.saveToStorage();
+        }
+        events.push({ type: 'interact_npc', npcId: npc.id });
         // The plea is the last thing the cursed resident says before the frost takes over.
         if (h.encounter?.triggerNpcId === action.npc.id && !this.wakeTimer && !this.roomMobs.length) {
           this.wakeTimer = h.encounter.wakeDelay;
@@ -328,7 +346,7 @@ export class GameWorld {
 
   exportSavePayload(): PlayerSavePayload {
     return {
-      journal: {...restoreJournal(this.player.journal), worldLayout:WORLD_LAYOUT, clockSeconds:this.clockSeconds},
+      journal: {...restoreJournal(this.player.journal), expBuffRemaining:this.player.expBuffTimer, worldLayout:WORLD_LAYOUT, clockSeconds:this.clockSeconds},
       className: this.player.className,
       appearance: { ...this.player.appearance },
       level: this.player.level,
@@ -363,7 +381,9 @@ export class GameWorld {
     Reflect.deleteProperty(p, 'skillLevels');
     Reflect.deleteProperty(p, 'sp');
     p.journal = restoreJournal(saved.journal);
+    p.expBuffTimer = p.journal.expBuffRemaining ?? 0;
     const savedHouse = this.map.houses.find(h=>h.id===p.journal.roomId);
+    this.earthRoutine = undefined;
     this.room = savedHouse ? this.roomFor(savedHouse) : null;
     p.journal.roomId = this.room?.id;
     const savedMap = this.room ?? this.map;
@@ -392,6 +412,11 @@ export class GameWorld {
     // Old saves have no ring holders; wrong-kind, unknown, under-level, other-class and repeated rings are dropped.
     p.equipped = normalizeEquipped(p.equipped, def => p.level >= def.levelReq && (!def.classReq || def.classReq === p.className));
     // Keep position safely on walkable ground (auto-reposition legacy pre-expansion saves to Training Meadow spawn!)
+    if (!this.room) {
+      const site=HOMESTEADS.find(s=>Math.abs(p.x-s.x)<s.halfWidth+p.radius && Math.abs(p.z-s.z)<s.halfDepth+p.radius);
+      const h=site && this.map.houses.find(h=>h.id===site.kind);
+      if (h) Object.assign(p,outsideDoor(h));
+    }
     const tileAtSaved = getTileAt(savedMap, Math.floor(p.x), Math.floor(p.z));
     const supportAtSaved = sampleSupportHeight(savedMap, p.x, p.z, p.radius, (p.y ?? 0) + 1.5);
     if (
@@ -466,6 +491,7 @@ export class GameWorld {
   }
 
   resetForClass(cls: PlayerClass, appearance: CharacterAppearance = DEFAULT_APPEARANCE): void {
+    this.earthRoutine = undefined;
     this.room = null;
     this.resetRoomEncounter();
     this.clockSeconds = START_TIME;
@@ -902,6 +928,13 @@ export class GameWorld {
       }
 
       if(this.room){
+        if (this.earthRoutine !== undefined) {
+          this.earthRoutine += FIXED_DT;
+          if (this.earthRoutine >= EARTH.duration) {
+            this.earthRoutine = undefined;
+            frameEvents.push({type:'sfx',sound:'earth_grunt'},{type:'toast',text:'Earth grunts.',tone:'info'});
+          }
+        }
         if (this.wakeTimer > 0) {
           this.wakeTimer = Math.max(0, this.wakeTimer - FIXED_DT);
           if (this.wakeTimer === 0) this.wakeRoomBoss(frameEvents);
@@ -999,7 +1032,7 @@ export class GameWorld {
       }
     }
 
-    const insideAct = house ? roomAction(house, this.player.x, this.player.z, this.room?.npcs) : null;
+    const insideAct = house ? roomAction(house, this.player.x, this.player.z, this.earthRoutine===undefined ? this.room?.npcs : []) : null;
     const outsideEntry = !house ? this.entrance() : undefined;
     const nearbyChest = !house && !outsideEntry ? this.findNearbyChest() : null;
     const nearbyShrine = !house && !outsideEntry && !nearbyChest ? this.findNearbyShrine() : null;
@@ -1068,6 +1101,7 @@ export class GameWorld {
 
     return {
       room: this.room,
+      earthRoutine: this.earthRoutine,
       doorway,
       doorAnchor,
       tick: this.tickCount,

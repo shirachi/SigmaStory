@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { CastArt, arrowGeometry } from './castArt';
+import { breaker, fireCircle, tidalWake } from './elementalArt';
 import {
-  CLASS_SKILLS_TIER3, TIDAL_APEX_BACK, TIDAL_REACH, TIDAL_SPREAD, TIDAL_WAVE_DEPTH, TIDAL_WAVE_TIME, WING_CHARGE_TIME,
+  CLASS_SKILLS_TIER3, TIDAL_APEX_BACK, TIDAL_REACH, TIDAL_WAVE_TIME, WING_CHARGE_TIME,
   WING_SCISSOR_HALF_ARC_DEG,
 } from '../data/items';
 import { tidalFrontFromApex, tidalHalfWidth } from '../sim/tidalWave';
@@ -50,7 +52,7 @@ interface Sword {
 
 interface ShotVisual {
   group: THREE.Group;
-  kind: 'comet_arrow' | 'ice_javelin';
+  kind: 'arrow' | 'venom_arrow' | 'flame_arrow' | 'comet_arrow' | 'ice_javelin' | 'fireball' | 'arcane_bolt';
   seen: number;
   tail?: THREE.Mesh;
 }
@@ -182,47 +184,35 @@ function crescentGeometry(a0: number, a1: number, thickness: number, segments: n
   return geo;
 }
 
-/** A wedge-frustum prism: x from x0 to 1, |z| <= spread × x, y from yBack/yFront bottom to top (front can be taller). */
-function wedgeGeometry(x0: number, spread: number, yBottom: number, yTopBack: number, yTopFront: number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const front = pos.getX(i) > 0;
-    const x = front ? 1 : x0;
-    const top = pos.getY(i) > 0;
-    pos.setXYZ(i, x, top ? (front ? yTopFront : yTopBack) : yBottom, Math.sign(pos.getZ(i)) * spread * x);
-  }
-  pos.needsUpdate = true;
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
 /**
  * Visuals for the 3rd job skills. Persistent meshes (Aether Beam, the two wing swords, ice centurions, homing arrows and
  * javelins) are built once or pooled and only moved each frame; one-shot effects reuse shared geometries and clone a
  * material only to fade it out.
  */
 export class SkillVfx {
+  private readonly castArt:CastArt;
+  private readonly inferno = fireCircle();
+  private readonly wake = tidalWake();
+  private wakeAge = Infinity;
   private readonly outlineMat = new THREE.MeshBasicMaterial({ color: 0x11151d, side: THREE.BackSide });
   // Thrust geometry runs along +X from the origin (the hilt), so scale.x is the reach.
-  private readonly thrustGeo = new THREE.BoxGeometry(1, 0.09, 0.14).translate(0.5, 0, 0);
+  private readonly thrustGeo = new THREE.OctahedronGeometry(1).scale(.5,.065,.14).translate(.5,0,0);
   // Tidal Surge: unit wedge frustum scaled by the apex distance, so |z| <= TIDAL_SPREAD × x always holds.
-  private readonly waveGeo = wedgeGeometry(1 - TIDAL_WAVE_DEPTH, TIDAL_SPREAD, 0, 0.5, 1);
-  private readonly foamGeo = wedgeGeometry(1 - TIDAL_WAVE_DEPTH * 0.4, TIDAL_SPREAD, 0.86, 1.04, 1.12);
+  private readonly waveGeo = breaker(false);
+  private readonly foamGeo = breaker(true);
   private readonly pulseDiscGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
   private readonly pulseRingGeo = new THREE.RingGeometry(0.88, 1, 64).rotateX(-Math.PI / 2);
-  private readonly fallingArrowGeo = new THREE.BoxGeometry(0.08, 0.7, 0.08);
+  private readonly fallingArrowGeo = arrowGeometry(0xf7cf74).rotateZ(-Math.PI/2);
   private readonly beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8).rotateZ(-Math.PI / 2).translate(0.5, 0, 0);
 
   private readonly thrustMat = new THREE.MeshBasicMaterial({ color: 0xf1f7ff, transparent: true, opacity: 0.95, depthWrite: false });
-  private readonly waveMat = new THREE.MeshBasicMaterial({ color: 0x3d9df2, transparent: true, opacity: 0.8, depthWrite: false });
-  private readonly foamMat = new THREE.MeshBasicMaterial({ color: 0xeaf8ff, transparent: true, opacity: 0.9, depthWrite: false });
+  private readonly waveMat = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false });
+  private readonly foamMat = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
   private readonly pulseDiscMat = new THREE.MeshBasicMaterial({
     color: 0xff4a00, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
   private readonly pulseRingMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
-  private readonly arrowMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+  private readonly arrowMat = new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
 
   // Shared sword parts (both swords) and their fading materials.
   private readonly gripGeo = new THREE.BoxGeometry(0.34, 0.07, 0.07).translate(-0.17, 0, 0);
@@ -284,17 +274,28 @@ export class SkillVfx {
   private readonly whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   // Ricochet Comet Arrow and ice javelin parts.
-  private readonly arrowShaftGeo = new THREE.BoxGeometry(0.9, 0.05, 0.05).translate(-0.25, 0, 0);
-  private readonly arrowHeadGeo = new THREE.ConeGeometry(0.09, 0.26, 4).rotateZ(-Math.PI / 2).translate(0.33, 0, 0);
-  private readonly fletchGeo = new THREE.BoxGeometry(0.22, 0.13, 0.014).translate(-0.6, 0, 0);
+  private readonly arrowShapes = {arrow:arrowGeometry(0xf1e1bc), flame_arrow:arrowGeometry(0xf07b3e),
+    venom_arrow:arrowGeometry(0x7dd687),comet_arrow:arrowGeometry(0xf4c65c)};
+  private readonly flareCore = new THREE.SphereGeometry(.24,16,10).scale(1.5,1,1);
+  private readonly boltCore = new THREE.OctahedronGeometry(.24).scale(2.2,.8,.8);
+  private readonly flareMetal = new THREE.MeshBasicMaterial({color:0xffe59d});
+  private readonly boltMetal = new THREE.MeshBasicMaterial({color:0xd9fcff});
+  private readonly flareSkin = new THREE.MeshBasicMaterial({color:0xff672c,side:THREE.DoubleSide});
+  private readonly boltSkin = new THREE.MeshBasicMaterial({color:0x9c82fc,side:THREE.DoubleSide});
+  private readonly shotHelix = (() => {
+    const positions:number[]=[],index:number[]=[];
+    for(let i=0;i<=36;i++){
+      const u=i/36,r=.29*Math.sin(u*Math.PI)**.8,a=u*4.6;
+      for(const phase of [a,a+.9])positions.push(.35-u*1.52,r*Math.cos(phase),r*Math.sin(phase));
+      if(i){const j=i*2;index.push(j-2,j-1,j,j,j-1,j+1);}
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(index);return g;
+  })();
   private readonly cometTailGeo = new THREE.ConeGeometry(0.19, 1.7, 8).rotateZ(Math.PI / 2).translate(-1.45, 0, 0);
   private readonly cometCoreGeo = new THREE.ConeGeometry(0.08, 1.1, 6).rotateZ(Math.PI / 2).translate(-1.15, 0, 0);
   private readonly javShaftGeo = new THREE.BoxGeometry(0.72, 0.04, 0.04).translate(-0.2, 0, 0);
   private readonly javHeadGeo = new THREE.OctahedronGeometry(0.08, 0).scale(2.2, 0.7, 0.9).translate(0.2, 0, 0);
   private readonly javFinGeo = new THREE.BoxGeometry(0.12, 0.1, 0.012).translate(-0.5, 0, 0);
-  private readonly cometShaftMat = new THREE.MeshBasicMaterial({ color: 0xffd43b });
-  private readonly cometHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1 });
-  private readonly fletchMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
   private readonly cometTailMat = new THREE.MeshBasicMaterial({
     color: 0xffa94d, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending,
   });
@@ -302,6 +303,7 @@ export class SkillVfx {
     color: 0xfff3b0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
   });
 
+  private readonly beamBraid = new THREE.Group();
   private readonly beamCore: THREE.Mesh;
   private readonly beamHalo: THREE.Mesh;
   private readonly wingGroup = new THREE.Group();
@@ -332,12 +334,25 @@ export class SkillVfx {
   private readonly crossCut: THREE.Mesh;
 
   constructor(private readonly scene: THREE.Scene, private readonly spark: SparkFn, private readonly ring: RingFn) {
+    this.castArt=new CastArt(scene);
+    this.wake.visible=false;
+    scene.add(this.inferno.group,this.wake);
     this.beamHalo = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({
       color: 0xb197fc, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.beamCore = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: 0xf3f0ff, transparent: true, opacity: 0.95 }));
     this.beamHalo.visible = this.beamCore.visible = false;
-    scene.add(this.beamHalo, this.beamCore);
+    const strand=new THREE.CatmullRomCurve3(Array.from({length:85},(_,i)=>{
+      const t=i/84, a=t*5*Math.PI, r=.14*(.45+.55*Math.sin(t*Math.PI));
+      return new THREE.Vector3(t*BEAM_REACH,r*Math.cos(a),r*Math.sin(a));
+    }));
+    const braidGeo=new THREE.TubeGeometry(strand,84,.026,5,false);
+    for(const [phase,color] of [[0,0xe9c3ff],[Math.PI,0x94edff]]){
+      const thread=new THREE.Mesh(braidGeo,new THREE.MeshBasicMaterial({color}));
+      thread.rotation.x=phase;this.beamBraid.add(thread);
+    }
+    this.beamBraid.visible=false;
+    scene.add(this.beamHalo, this.beamCore,this.beamBraid);
 
     // The water sword (side -1) and the flame sword (side +1): one build, mirrored placement only.
     this.swords.push(this.buildSword(-1, WATER_BLADE, 0xe0fbff), this.buildSword(1, FLAME_BLADE, 0xfff0a0));
@@ -366,6 +381,7 @@ export class SkillVfx {
 
   handle(ev: SimEvent): void {
     switch (ev.type) {
+      case 'cast_art': this.castArt.play(ev);break;
       case 'thrust':
         this.addFade('thrust', this.thrustMat, this.thrustGeo, ev.x, ev.y, ev.z, ev.angle, 0, 0, ev.reach, 0.13);
         this.spark(ev.x + Math.cos(ev.angle) * ev.reach, ev.y, ev.z + Math.sin(ev.angle) * ev.reach,
@@ -390,9 +406,12 @@ export class SkillVfx {
         // The wall and its foam crest are drawn from the wedge apex with the hit test's own shape (src/sim/tidalWave.ts).
         const ax = ev.x - Math.cos(ev.angle) * TIDAL_APEX_BACK;
         const az = ev.z - Math.sin(ev.angle) * TIDAL_APEX_BACK;
+        this.wake.position.set(ev.x,ev.y-.23,ev.z);
+        this.wake.rotation.y=-ev.angle;
+        this.wakeAge=0;
         const life = TIDAL_WAVE_TIME + 0.14;
-        this.addFade('wave', this.waveMat, this.waveGeo, ax, ev.y - 0.24, az, ev.angle, 1.15, 0.8, ev.reach, life);
-        const foam = this.addFade('wave', this.foamMat, this.foamGeo, ax, ev.y - 0.24, az, ev.angle, 1.15, 0.9, ev.reach, life);
+        this.addFade('wave', this.waveMat, this.waveGeo, ax, ev.y - 0.24, az, ev.angle, 2.4, 0.96, ev.reach, life);
+        const foam = this.addFade('wave', this.foamMat, this.foamGeo, ax, ev.y - 0.24, az, ev.angle, 2.4, 0.99, ev.reach, life);
         if (foam) foam.done = true; // only the main wall throws the end splash
         break;
       }
@@ -435,6 +454,33 @@ export class SkillVfx {
 
   update(player: Readonly<PlayerState>, summons: readonly Readonly<SummonState>[], projectiles: readonly Readonly<ProjectileState>[],
     dt: number, time: number): void {
+    this.castArt.update(dt);
+    if(Number.isFinite(this.wakeAge)){
+      this.wakeAge+=dt;
+      this.wake.visible=this.wakeAge<TIDAL_WAVE_TIME+.28;
+      if(!this.wake.visible) this.wakeAge=Infinity;
+      else {
+        const u=this.wake.material.uniforms, run=tidalFrontFromApex(this.wakeAge)-TIDAL_APEX_BACK;
+        u.run.value=run;u.age.value=this.wakeAge;u.alpha.value=Math.min(1,(TIDAL_WAVE_TIME+.28-this.wakeAge)/.28);
+        if(this.wakeAge<TIDAL_WAVE_TIME && Math.random()<dt*55){
+          const a=-this.wake.rotation.y, c=Math.cos(a),s=Math.sin(a),side=(Math.random()*2-1)*tidalHalfWidth(run)*.92;
+          this.spark(this.wake.position.x+c*run-s*side,this.wake.position.y+1.1+Math.random(),this.wake.position.z+s*run+c*side,
+            c*2.5,2.4+Math.random(),s*2.5,0xcafdf4,.38,8);
+        }
+      }
+    }
+    const field=player.inferno;
+    this.inferno.group.visible=!!field && !player.dead;
+    if(field && !player.dead){
+      this.inferno.clock.value=field.age;
+      this.inferno.fade.value=Math.min(1,(5-field.age)*3);
+      this.inferno.group.position.set(field.x,field.y+.065,field.z);
+      this.inferno.group.scale.set(field.radius,1.35,field.radius);
+      if(Math.random()<dt*32){
+        const a=Math.random()*Math.PI*2,r=field.radius*(.78+Math.random()*.20);
+        this.spark(field.x+r*Math.cos(a),field.y+.32,field.z+r*Math.sin(a),.15,1.5+Math.random(),.1,Math.random()<.5?0xff813e:0xffd776,.65,-.5);
+      }
+    }
     this.frame++;
     this.updateBeam(player, dt, time);
     this.updateWings(player, dt, time);
@@ -445,8 +491,8 @@ export class SkillVfx {
   }
 
   /** True for projectile styles this class draws (the renderer skips them). */
-  static drawsProjectile(style: ProjectileState['style']): boolean {
-    return style === 'comet_arrow' || style === 'ice_javelin';
+  static drawsProjectile(style: ProjectileState['style']): style is ShotVisual['kind'] {
+    return style==='arrow'||style==='flame_arrow'||style==='venom_arrow'||style==='comet_arrow'||style==='ice_javelin'||style==='arcane_bolt'||style==='fireball';
   }
 
   // ------------------------------------------------------------------ builders
@@ -564,16 +610,26 @@ export class SkillVfx {
 
   private buildShot(kind: ShotVisual['kind']): ShotVisual {
     const group = new THREE.Group();
-    if (kind === 'comet_arrow') {
-      // Shaft, broadhead and cross fletching, with a two-layer comet tail streaming behind.
-      this.part(this.arrowShaftGeo, this.cometShaftMat, group, 0, 0, 0);
-      this.part(this.arrowHeadGeo, this.cometHeadMat, group, 0, 0, 0);
-      this.part(this.fletchGeo, this.fletchMat, group, 0, 0, 0);
-      this.part(this.fletchGeo, this.fletchMat, group, 0, 0, 0).rotation.x = Math.PI / 2;
-      const tail = this.part(this.cometTailGeo, this.cometTailMat, group, 0, 0, 0, false);
-      this.part(this.cometCoreGeo, this.cometCoreMat, group, 0, 0, 0, false);
-      group.scale.setScalar(1.3);
-      return { group, kind, seen: 0, tail };
+    if (kind === 'fireball' || kind === 'arcane_bolt') {
+      const fire = kind === 'fireball';
+      const core = new THREE.Mesh(fire ? this.flareCore : this.boltCore, fire ? this.flareMetal : this.boltMetal);
+      group.add(core);
+      for(let i=0;i<3;i++) {
+        const tongue=new THREE.Mesh(this.shotHelix,fire?this.flareSkin:this.boltSkin);
+        tongue.rotation.x=i*Math.PI*2/3; group.add(tongue);
+      }
+      return {group,kind,seen:0};
+    }
+    if (kind !== 'ice_javelin') {
+      const arrow=new THREE.Mesh(this.arrowShapes[kind],this.arrowMat);
+      group.add(arrow);
+      if(kind==='comet_arrow'){
+        const tail=this.part(this.cometTailGeo,this.cometTailMat,group,0,0,0,false);
+        this.part(this.cometCoreGeo,this.cometCoreMat,group,0,0,0,false);
+        group.scale.setScalar(1.3);
+        return {group,kind,seen:0,tail};
+      }
+      return {group,kind,seen:0};
     }
     this.part(this.javShaftGeo, this.icePaleMat, group, 0, 0, 0);
     this.part(this.javHeadGeo, this.whiteMat, group, 0, 0, 0);
@@ -622,7 +678,7 @@ export class SkillVfx {
       } else if (f.kind === 'wave') {
         // Scale x and z together from the apex, so the wall's sides stay on the wedge the hit test uses.
         const k = tidalFrontFromApex(f.life);
-        f.mesh.scale.set(k, f.from * (1 - 0.25 * Math.min(1, f.life / TIDAL_WAVE_TIME)), k);
+        f.mesh.scale.set(k, f.from * (.35 + .95 * Math.sin(Math.min(1,f.life/TIDAL_WAVE_TIME)*Math.PI*.65)), k);
         const fade = f.life <= TIDAL_WAVE_TIME ? 1 : 1 - (f.life - TIDAL_WAVE_TIME) / (f.maxLife - TIDAL_WAVE_TIME);
         mat.opacity = f.to * fade;
         if (!f.done && f.life >= TIDAL_WAVE_TIME) {
@@ -674,7 +730,7 @@ export class SkillVfx {
 
   private updateBeam(player: Readonly<PlayerState>, dt: number, time: number): void {
     const lit = player.className === 'Mage' && player.jobTier === 3 && player.beamTimer > 0 && !player.dead;
-    this.beamCore.visible = this.beamHalo.visible = lit;
+    this.beamCore.visible = this.beamHalo.visible = this.beamBraid.visible = lit;
     if (!lit) return;
     const dx = Math.cos(player.beamAngle);
     const dz = Math.sin(player.beamAngle);
@@ -682,6 +738,8 @@ export class SkillVfx {
     const y = player.y + 0.8;
     const z = player.z + dz * 0.45;
     const pulse = 1 + Math.sin(time * 38) * 0.18;
+    this.beamBraid.position.set(x,y,z);
+    this.beamBraid.rotation.order='YXZ'; this.beamBraid.rotation.set(time*6,-player.beamAngle,0);
     this.placeBeam(this.beamCore, x, y, z, player.beamAngle, 0.075 * pulse);
     this.placeBeam(this.beamHalo, x, y, z, player.beamAngle, 0.21 * pulse);
     // A thin trickle of sparks along the beam (well under the particle cap).
@@ -984,7 +1042,7 @@ export class SkillVfx {
       rig.body.rotation.z = -lunge * 0.18 + Math.sin(time * 2.2) * 0.04;
       rig.body.position.y = Math.sin(time * 3.1 + 1) * 0.03;
       // Fade out over the last second of its life.
-      rig.group.scale.setScalar(s.life < 1 ? 0.4 + s.life * 0.6 : 1);
+      rig.group.scale.setScalar(3 * (s.life < 1 ? 0.4 + s.life * 0.6 : 1));
       if (Math.random() < dt * 10) {
         this.spark(s.x, s.y - 0.7, s.z, (Math.random() - 0.5) * 0.5, -0.5, (Math.random() - 0.5) * 0.5, 0xe0fbff, 0.45, 0.4);
       }
@@ -1002,7 +1060,7 @@ export class SkillVfx {
 
   private updateShots(projectiles: readonly Readonly<ProjectileState>[], dt: number, time: number): void {
     for (const p of projectiles) {
-      if (p.style !== 'comet_arrow' && p.style !== 'ice_javelin') continue;
+      if (!SkillVfx.drawsProjectile(p.style)) continue;
       let shot = this.shots.get(p.id);
       if (!shot) {
         const idx = this.shotPool.findIndex((v) => v.kind === p.style);
@@ -1013,13 +1071,21 @@ export class SkillVfx {
       shot.seen = this.frame;
       shot.group.position.set(p.x, p.y, p.z);
       shot.group.rotation.y = -Math.atan2(p.vz, p.vx);
+      shot.group.rotation.order='YXZ';
+      const magic=p.style==='fireball'||p.style==='arcane_bolt';
+      shot.group.rotation.x=magic ? time*9 : 0;
+      if(magic)shot.group.scale.setScalar(p.style==='fireball' ? p.radius*2.65 : 1.25);
+      if(!shot.tail && p.style!=='arrow' && Math.random()<dt*21){
+        const color=p.style==='arcane_bolt'?0xbda0ff:p.style==='ice_javelin'?0xa1e9ff:p.style==='venom_arrow'?0x9add64:0xffa24a;
+        this.spark(p.x-p.vx*.035,p.y,p.z-p.vz*.035,0,.45,0,color,.32,.3);
+      }
       if (shot.tail) {
         shot.tail.scale.set(1 + Math.sin(time * 40) * 0.12, 1, 1);
         if (Math.random() < dt * 40) {
           this.spark(p.x - p.vx * 0.04, p.y, p.z - p.vz * 0.04, (Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8,
             Math.random() < 0.5 ? 0xffd43b : 0xff922b, 0.32, 0.5);
         }
-      } else if (Math.random() < dt * 8) {
+      } else if (p.style === 'ice_javelin' && Math.random() < dt * 8) {
         this.spark(p.x, p.y, p.z, 0, 0.3, 0, 0xe0fbff, 0.25, 0.5);
       }
     }

@@ -3000,9 +3000,14 @@ export class HudController {
       }
     }
 
+    if (npc.rotatingDialogue && npc.lines.length) {
+      const visit = player.journal.conversations[npc.id] ?? 1;
+      greetingText = npc.lines[Math.max(0,visit-1) % npc.lines.length];
+      bodyLines = [];
+    }
     const time=this.currentWorldTime;
     const ambient=time&&npc.dialogueZone ? weatherDialogue(npc.dialogueZone,time.outsideRain,time.minute) : undefined;
-    if(ambient && !bodyLines.includes(ambient) && npc.role!=='dog' && npc.role!=='cat')bodyLines=[...bodyLines,ambient];
+    if(ambient && !npc.rotatingDialogue && !bodyLines.includes(ambient) && npc.role!=='dog' && npc.role!=='cat')bodyLines=[...bodyLines,ambient];
 
     const dialogueHtml = `
       <div class="npc-dialogue-box">

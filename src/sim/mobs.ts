@@ -106,9 +106,9 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   reef_lancer: { name: 'Reef Lancer', level: 45, maxHp: 6200, minDmg: 200, maxDmg: 290, xpReward: 1000, goldMin: 86, goldMax: 122, speed: 3.25, radius: 0.42, height: 1.45, respawnSeconds: 14, dashColor: 0xffb7ab, ranged: { style: 'pearl_shot', speed: 9.8, count: 1, spread: 0, radius: 0.3, maxLife: 1.6, dmgScale: 0.95, color: 0xffb7ab } },
   brine_seer: { name: 'Brine Seer', level: 48, maxHp: 5500, minDmg: 230, maxDmg: 330, xpReward: 1200, goldMin: 98, goldMax: 140, speed: 2.4, radius: 0.42, height: 1.2, respawnSeconds: 14, dashColor: 0x54efd8, ranged: { style: 'pearl_shot', speed: 8.0, count: 2, spread: 0.28, radius: 0.32, maxLife: 1.8, dmgScale: 0.9, color: 0x54efd8 } },
   pearl_regent: { name: 'Pearl Regent', level: 50, isBoss: true, maxHp: 0, minDmg: 340, maxDmg: 490, xpReward: 3600, goldMin: 650, goldMax: 850, speed: 2.6, radius: 0.98, height: 2.2, respawnSeconds: 44, dashColor: 0xffb7ab, ranged: { style: 'pearl_shot', speed: 8.8, count: 3, spread: 0.3, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xffb7ab } },
-  dial_wisp: { name: 'Dial Wisp', level: 51, maxHp: 6400, minDmg: 250, maxDmg: 340, xpReward: 680, goldMin: 105, goldMax: 150, speed: 3.05, radius: 0.37, height: 1.05, respawnSeconds: 12, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 9.2, count: 2, spread: 0.22, radius: 0.3, maxLife: 1.8, dmgScale: 0.9, color: 0xffc86d } },
-  brass_knight: { name: 'Brass Knight', level: 55, maxHp: 9250, minDmg: 310, maxDmg: 430, xpReward: 780, goldMin: 120, goldMax: 165, speed: 2.4, radius: 0.5, height: 1.6, respawnSeconds: 15, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 8.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.65, dmgScale: 0.9, color: 0xffc86d } },
-  eclipse_moth: { name: 'Eclipse Moth', level: 58, maxHp: 7850, minDmg: 310, maxDmg: 450, xpReward: 880, goldMin: 135, goldMax: 180, speed: 3.45, radius: 0.48, height: 1.2, respawnSeconds: 14, dashColor: 0xc59aff, ranged: { style: 'storm_orb', speed: 8.8, count: 2, spread: 0.3, radius: 0.32, maxLife: 1.75, dmgScale: 0.9, color: 0xc59aff } },
+  dial_wisp: { name: 'Dial Wisp', level: 51, maxHp: 6400, minDmg: 250, maxDmg: 340, xpReward: 680, goldMin: 105, goldMax: 150, speed: 3.05, radius: 0.37, height: 1.05, respawnSeconds: 24, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 9.2, count: 2, spread: 0.22, radius: 0.3, maxLife: 1.8, dmgScale: 0.9, color: 0xffc86d } },
+  brass_knight: { name: 'Brass Knight', level: 55, maxHp: 9250, minDmg: 310, maxDmg: 430, xpReward: 780, goldMin: 120, goldMax: 165, speed: 2.4, radius: 0.5, height: 1.6, respawnSeconds: 30, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 8.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.65, dmgScale: 0.9, color: 0xffc86d } },
+  eclipse_moth: { name: 'Eclipse Moth', level: 58, maxHp: 7850, minDmg: 310, maxDmg: 450, xpReward: 880, goldMin: 135, goldMax: 180, speed: 3.45, radius: 0.48, height: 1.2, respawnSeconds: 28, dashColor: 0xc59aff, ranged: { style: 'storm_orb', speed: 8.8, count: 2, spread: 0.3, radius: 0.32, maxLife: 1.75, dmgScale: 0.9, color: 0xc59aff } },
   last_astronomer: { name: 'Last Astronomer', level: 60, isBoss: true, maxHp: 0, minDmg: 450, maxDmg: 620, xpReward: 5300, goldMin: 900, goldMax: 1200, speed: 2.8, radius: 0.85, height: 2.55, respawnSeconds: 52, dashColor: 0xc59aff, ranged: { style: 'dial_bolt', speed: 9.4, count: 3, spread: 0.32, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xc59aff } },
   // --- LV.70+ ALIEN EXPANSE MONSTERS (Plasma Monster, Space Reindeer, Clown Astronaut!) ---
   plasma_fiend: { name: 'Plasma Monster', level: 72, maxHp: 36000, minDmg: 460, maxDmg: 620, xpReward: 10400, goldMin: 260, goldMax: 380, speed: 3.3, radius: 0.46, height: 1.35, respawnSeconds: 9.5, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 9.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.8, dmgScale: 0.95, color: 0xff3df2 } },
@@ -388,9 +388,13 @@ export function createInitialMobs(map: GameMap): MobState[] {
   });
   mobs.push(...brineglassKept);
   mobs.push(createMob('boss_pearl_regent', 'pearl_regent', worldX(34,52.0), worldZ(52.0), map, worldBounds({ minX: 16, maxX: 52, minZ: 34, maxZ: 70 })));
+  const orreryStart = mobs.length;
   spawnPack({ minX: 368, maxX: 398, minZ: 28, maxZ: 60 }, [{ kind: 'dial_wisp', count: 4 }]);
   spawnPack({ minX: 398, maxX: 436, minZ: 16, maxZ: 48 }, [{ kind: 'brass_knight', count: 4 }]);
   spawnPack({ minX: 404, maxX: 440, minZ: 60, maxZ: 86 }, [{ kind: 'eclipse_moth', count: 4 }]);
+  // Keep three quarters of the permanent spawn sites without changing later packs' seeded draws.
+  const orrery = mobs.splice(orreryStart);
+  mobs.push(...orrery.filter((_, i) => i % 4 !== 3));
   mobs.push(createMob('boss_last_astronomer', 'last_astronomer', worldX(468,48.0), worldZ(48.0), map, worldBounds({ minX: 446, maxX: 488, minZ: 28, maxZ: 68 })));
 
   for (const d of districts) {
@@ -572,7 +576,7 @@ export function damageMob(
   }
   if (Math.random() < 0.38) {
     mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
-    mob.dashCooldown = Math.min(mob.dashCooldown, 0.35 + Math.random() * 0.45);
+    if(mob.kind !== 'hotdog_dog') mob.dashCooldown = Math.min(mob.dashCooldown, 0.35 + Math.random() * 0.45);
   }
   if (Math.random() < 0.3) {
     mob.jumpCooldown = Math.min(mob.jumpCooldown, 0.25 + Math.random() * 0.45);
@@ -1022,8 +1026,9 @@ function executeClassicMobSpecial(
     }
     case 'hotdog_dragon': {
       // Condiment Inferno: a fan of mustard and ketchup fire plus burning pools along the breath.
-      for (let k = -3; k <= 3; k++) {
-        spawnMobProjectile(mob, projectiles, baseAngle + k * 0.13, 'boss_fire', 10.5, rollMobDamage(mob, 0.9), 0.38, 1.6);
+      const count = 3 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < count; k++) {
+        spawnMobProjectile(mob, projectiles, baseAngle + (k - (count - 1) / 2) * 0.13, 'boss_fire', 10.5, rollMobDamage(mob, 0.9), 0.38, 1.6);
       }
       for (let k = 1; k <= 3; k++) {
         spawnMobHazard(hazards, mob, mob.x + mob.attackDirX * k * 2.2, mob.z + mob.attackDirZ * k * 2.2, 1.5, 0.7 + k * 0.12, dmg, k % 2 ? 0xffd23f : 0xe63946);
@@ -1079,6 +1084,7 @@ function triggerUnpredictableDash(
 
   // Hot Dog Dogs rush the player in a fast zig-zag, cutting across the line of approach every 0.15s.
   if (mob.kind === 'hotdog_dog') {
+    if (mob.dashCooldown > 0) return;
     mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
     const zigAngle = baseAngle + mob.evadeDir * HOTDOG_ZIG_ANGLE;
     mob.attackDirX = Math.cos(baseAngle);
@@ -1089,7 +1095,7 @@ function triggerUnpredictableDash(
     mob.attackDidHit = false;
     mob.state = 'dash';
     mob.stateTimer = HOTDOG_DASH_TIME;
-    mob.dashCooldown = 1.1 + Math.random() * 0.8;
+    mob.dashCooldown = 3;
     events.push({ type: 'dash_blink', fromX: mob.x, fromZ: mob.z, toX: mob.x + mob.attackDirX * 1.6, toZ: mob.z + mob.attackDirZ * 1.6, y: mob.y + 0.35, color: cfg.dashColor });
     return;
   }
@@ -1393,6 +1399,7 @@ export function stepMobs(
         mob.vx *= 0.25;
         mob.vz *= 0.25;
         mob.state = 'idle';
+        mob.dashCooldown = 3;
         mob.stateTimer = 0.16 + Math.random() * 0.14;
       }
     } else if (mob.state === 'dash') {

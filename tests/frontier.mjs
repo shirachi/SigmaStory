@@ -246,7 +246,9 @@ try {
     if (houseResidents(house).length) {
       const npc = houseResidents(house)[0];
       Object.assign(w.player,{x:npc.x,z:npc.z});
-      assert(w.update(1/60,interact).events.some(e=>e.type==='interact_npc' && e.npcId===npc.id),house.name);
+      const interaction = w.update(1/60,interact);
+      if (npc.id === 'earth') assert(interaction.earthRoutine >= 0, 'Earth starts his silent routine');
+      else assert(interaction.events.some(e=>e.type==='interact_npc' && e.npcId===npc.id),house.name);
     } else if (target) {
       Object.assign(w.player, { x: target.x, z: target.z + target.d + .48, hp: 1 });
       assert(w.update(1/60, interact).events.some(e => e.type === 'toast' && e.text === house.note));
@@ -288,7 +290,7 @@ try {
   const residentList = [...w.map.npcs,...w.map.houses.flatMap(houseResidents)];
   const residentLines=residentList.filter(n=>n.resident).map(n=>n.greeting);
   assert.equal(new Set(residentLines).size,residentLines.length);
-  assert(residentList.every(n=>n.dialogueZone && n.lines.length),residentList.filter(n=>!n.lines.length).map(n=>n.id).join());
+  assert(residentList.every(n=>n.dialogueZone && (n.lines.length || n.id==='earth' && n.interactionLabel==='Watch Earth train')),residentList.filter(n=>!n.lines.length).map(n=>n.id).join());
   // Town quest lines: every settlement and Havenbrook has a playable chain with real givers, mobs and loot.
   {
     const { TOWN_QUESTS, TOWN_QUEST_LINES, PLACE_QUEST_LINES } = await vite.ssrLoadModule('/src/data/townQuests.ts');

@@ -1383,6 +1383,15 @@ const CONSUMABLES: Record<string, Drawer> = {
     for (let y = 10; y < 23; y += 3) if (y < 11 || y > 21) k.line(11, y, 21, y, 1, PAPER, FLAT, -1);
   },
   coupon: k => {
+    if(k.look.id==='nandino_five_minute_coupon'){
+      k.poly([[4,7],[26,7],[29,10],[27,25],[5,25],[3,22]],CLOTH);
+      k.rect(6,9,19,13,PAPER);
+      k.ellipse(14,16,5.4,3.8,WOOD);
+      k.line(11,18,16,14,1,GOLD,FLAT);
+      k.rect(22,11,3,10,TRIM);
+      k.gem(25,22,3,GOLD);
+      return;
+    }
     k.rect(3, 9, 26, 14, PAPER);
     for (let y = 10; y < 22; y += 2) k.erase(3, y), k.erase(28, y);
     k.line(21, 10, 21, 22, 1, PAPER, FLAT, -1);

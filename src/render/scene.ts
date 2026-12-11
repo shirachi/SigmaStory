@@ -1,3 +1,4 @@
+import { animateEarth } from './roomScenery';
 import { regionalBuildingGeometry } from './regionalBuildings';
 import { isTallLandmark, placeLandmarkGeometry } from './placeLandmarks';
 import { monsterSizes } from '../sim/mobSizes';
@@ -497,6 +498,7 @@ export class GameRenderer {
       this.lastRoomNpcs = '';
     }
     if (snapshot.room) {
+      if (snapshot.room.id === 'sand_keep') animateEarth(this.roomScenes.get(snapshot.room.id)!, snapshot.earthRoutine ?? 0);
       const present = snapshot.room.npcs.map(n => n.id).join(',');
       if (present !== this.lastRoomNpcs) {
         this.lastRoomNpcs = present;
@@ -730,6 +732,7 @@ export class GameRenderer {
         this.triggerShake(0.36, 0.24);
         this.skillVfx.handle(ev);
         break;
+      case 'cast_art':
       case 'thrust':
       case 'ember_storm':
       case 'arrow_ring':
@@ -844,7 +847,7 @@ export class GameRenderer {
 
   private spawnChainLine(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, color = 0x90e0ef): void {
     const pts: THREE.Vector3[] = [];
-    const segs = 5;
+    const segs = Math.min(18,Math.max(6,Math.ceil(Math.hypot(x2-x1,z2-z1)*1.9)));
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
       const jitter = i > 0 && i < segs ? (Math.random() - 0.5) * 0.45 : 0;
@@ -855,6 +858,13 @@ export class GameRenderer {
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
     this.lineEffects.push({ line, life: 0, maxLife: 0.22 });
+    for(let i=2;i<segs-1;i+=4){
+      const fork=pts[i], next=pts[i+1], s=i%3?1:-1;
+      const end=new THREE.Vector3(fork.x+(x2-x1)*.14+s*.31,fork.y+.3,fork.z+(z2-z1)*.09-s*.4);
+      const branch=new THREE.Line(new THREE.BufferGeometry().setFromPoints([fork,new THREE.Vector3(next.x+s*.12,next.y+.19,next.z),end]),
+        new THREE.LineBasicMaterial({color:0xf0ecff,transparent:true}));
+      this.scene.add(branch);this.lineEffects.push({line:branch,life:0,maxLife:.13});
+    }
   }
 
   /** Thick high-energy double-layered Xenon Guard Laser Beam! */
@@ -1541,17 +1551,13 @@ export class GameRenderer {
       let mesh = this.projVisuals.get(p.id);
       if (!mesh) {
         const isArrow =
-          p.style === 'arrow' ||
-          p.style === 'flame_arrow' ||
           p.style === 'bone_javelin' ||
           p.style === 'frost_shard' ||
           p.style === 'shadow_fang' ||
-          p.style === 'star_antler' ||
-          p.style === 'venom_arrow';
+          p.style === 'star_antler';
         const color = PROJECTILE_COLORS[p.style];
         mesh = new THREE.Mesh(isArrow ? this.projArrowGeo : this.projOrbGeo, new THREE.MeshBasicMaterial({ color }));
         if (
-          p.style === 'fireball' ||
           p.style === 'boss_fire' ||
           p.style === 'storm_orb' ||
           p.style === 'magma_bolt' ||

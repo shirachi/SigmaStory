@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createNpcTexture } from '../assets/mobSprites';
+import { BAR, EARTH } from '../sim/travellerHomes';
 import { houseResidents, type House } from '../sim/interiors';
 
 const CAMERA_YAW = Math.PI / 4;
@@ -147,6 +148,24 @@ export function createRoomScenery(h: House): THREE.Group {
     }
     for (let i = 0; i < 7; i++) add(4 + (i * 37 % 7), 0.1, 9 + (i * 23 % 4), 0.3, 0.2, 0.26, i % 2 ? '#6f675f' : '#8b8278');
   }
+  if (h.id === 'marsh_cottage') {
+    // A winding toy railway, an engine with four wheels, and a stack of painted alphabet blocks.
+    for(let i=0;i<9;i++){
+      const x=2.9+i*.55,z=7.7+.23*Math.cos(i*.7);
+      add(x,.045,z,.12,.08,.67,'#655442');
+      for(const side of [-1,1])add(x,.10,z+side*.22,.57,.06,.065,'#918772');
+    }
+    add(4.1,.31,7.6,1.02,.29,.4,'#af4937'); add(3.82,.58,7.6,.36,.29,.45,'#dfaa55');
+    for(const x of [3.8,4.4]) for(const z of [7.35,7.85])add(x,.2,z,.22,.22,.09,'#403a3e');
+    for(let i=0;i<7;i++){const x=8.5+i%3*.43,y=.20+Math.floor(i/3)*.38,z=8.5;
+      add(x,y,z,.4,.38,.4,['#c87963','#689b91','#e9bd70'][i%3]);add(x,y,z+.207,.18,.07,.025,'#fff0bd');}
+    add(3.6,.18,5.6,.49,.28,.32,'#e7bd4f');add(3.82,.4,5.6,.25,.24,.25,'#efc357');add(4,.37,5.6,.14,.08,.18,'#bc7537');
+  }
+  if(h.id==='sand_keep'){
+    for(const side of [-1,1]){add(BAR.x+side*1.15,BAR.height/2,BAR.z,.15,BAR.height,.17,'#634b37');add(BAR.x+side*1.15,.09,BAR.z,.45,.18,.54,'#97734f');}
+    add(BAR.x,BAR.height,BAR.z,2.48,.11,.13,'#738c88');
+    add(BAR.x,.018,BAR.z+.25,2.9,.035,1.55,'#7fb4a1');
+  }
   for (const [color, matrices] of byColor) {
     const mesh = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ color }), matrices.length);
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -161,7 +180,7 @@ export function createRoomScenery(h: House): THREE.Group {
   // Render the residents in the room.
   for (const npc of houseResidents(h)) {
     const tex = createNpcTexture(npc);
-    const w = npc.child ? .92 : npc.resident==='golem' ? 1.55 : 1.32;
+    const w = (npc.child ? .92 : npc.resident==='golem' ? 1.55 : 1.32) * (npc.scale ?? 1);
     const spriteH = w * (44 / 36) * VERTICAL_SPRITE_SCALE;
     const geo = new THREE.PlaneGeometry(w, spriteH);
     geo.translate(0, spriteH / 2, 0);
@@ -181,6 +200,55 @@ export function createRoomScenery(h: House): THREE.Group {
     sh.position.set(npc.x, 0.02, npc.z);
     sh.userData.npcId = npc.id;
     group.add(sh);
+    if(npc.id==='earth') {
+      group.userData.athlete=npcMesh; group.userData.athleteShadow=sh;
+      group.userData.restTexture=tex; group.userData.gripTexture=createNpcTexture(npc,true);
+      const limbs=new THREE.Group(), bone=new THREE.CylinderGeometry(.057,.066,1,7);
+      const skin=new THREE.MeshLambertMaterial({color:0x80c7a2});
+      for(let i=0;i<4;i++)limbs.add(new THREE.Mesh(bone,skin));
+      limbs.visible=false;group.add(limbs);group.userData.limbs=limbs;
+    }
   }
   return group;
+}
+
+const earthShoulder=new THREE.Vector3(),earthElbow=new THREE.Vector3(),earthHand=new THREE.Vector3();
+const limbDir=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+function poseLimb(bone:THREE.Object3D,a:THREE.Vector3,b:THREE.Vector3){
+  bone.position.copy(a).add(b).multiplyScalar(.5);
+  limbDir.subVectors(b,a);bone.scale.y=limbDir.length();
+  bone.quaternion.setFromUnitVectors(up,limbDir.normalize());
+}
+
+/** A spin and a heels-over-head flip, a jog to the rail, six pull-ups and a jog home. */
+export function animateEarth(room: THREE.Group, time: number) {
+  const mesh = room.userData.athlete as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  if (!mesh) return;
+  const clamp=(n:number)=>Math.max(0,Math.min(1,n));
+  const outward=clamp((time-1.35)/1.05), home=clamp((time-6.1)/1.1);
+  const walk=outward*(1-home), flip=clamp((time-.5)/.85);
+  const gripping=time>=2.4 && time<=6.1;
+  const x=EARTH.x+(BAR.x-EARTH.x)*walk, z=EARTH.z+(BAR.z+.10-EARTH.z)*walk;
+  const reps=clamp((time-2.4)/3.7);
+  const lift=gripping ? .20+.42*(1-Math.cos(reps*12*Math.PI))*.5 : walk>0 && walk<1 ? .08*Math.abs(Math.sin(time*16)) : 0;
+  mesh.rotation.order='YXZ';
+  mesh.rotation.y=CAMERA_YAW+Math.PI*2*clamp(time/.5);
+  mesh.rotation.x=-Math.PI*2*flip;
+  mesh.position.set(x,lift+1.65*Math.sin(flip*Math.PI),z);
+  mesh.material.map=gripping ? room.userData.gripTexture : room.userData.restTexture;
+  room.userData.athleteShadow.position.set(x,.02,z);
+  const arms=room.userData.limbs as THREE.Group;
+  arms.visible=gripping;
+  if(gripping){
+    for(let i=0;i<2;i++){
+      const side=i===0?-1:1;
+      earthShoulder.set(x+side*.18,lift+.81,z-side*.12);
+      earthHand.set(BAR.x+side*.36,BAR.height,BAR.z);
+      earthElbow.copy(earthHand).add(earthShoulder).multiplyScalar(.5);
+      // Elbows fold outward under load while both hands stay on the same rail.
+      earthElbow.x+=side*(.06+(lift-.2)*.55);earthElbow.z+=.12;
+      poseLimb(arms.children[i*2],earthShoulder,earthElbow);
+      poseLimb(arms.children[i*2+1],earthElbow,earthHand);
+    }
+  }
 }

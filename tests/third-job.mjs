@@ -528,6 +528,23 @@ try {
     ms.forEach((m, i) => assert.equal(hitsOn(events, m).length, i % 2 ? 0 : 4, (i % 2 ? 'outside' : 'inside') + ' the pulse #' + i));
   }
 
+  {
+    const { p, target } = arena('Mage');
+    press(3,target);run(.22);
+    const field = p.inferno;
+    assert(field && field.age < 1);
+    // Step just the hero to hold the test enemy stationary while checking entry and exit.
+    const burn=(n)=>{const ev=[];for(let i=0;i<n;i++)player.stepPlayer(p,idle,w.map,[target],[],[],1/60,ev);return hitsOn(ev,target).length;};
+    Object.assign(target,{x:field.x+1,z:field.z,y:field.y});
+    assert.equal(burn(60),1);
+    target.x=field.x+field.radius+2;
+    assert.equal(burn(60),0);
+    target.x=field.x+2;
+    assert.equal(burn(180),3);
+    assert.equal(p.inferno,undefined);
+    assert.equal(burn(60),0);
+  }
+
   // ---- Twin Wing Scissor: charges 1.4 s, then one symmetric shear over a 25% bigger cone
   {
     assert.equal(items.WING_CHARGE_TIME, 1.4);

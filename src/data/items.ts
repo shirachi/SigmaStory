@@ -667,7 +667,7 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
       baseMaxDmg: 31,
       reach: INFERNO_PULSE_RADIUS,
       kind: 'fire_pulse',
-      description: 'A 4-hit fire pulse centred on you that engulfs nearly the whole screen. 15s CD.',
+      description: 'A four-hit eruption brands the ground where you cast. Enemies inside the fire circle burn once per second for five seconds.',
     },
   ],
   Archer: [
@@ -941,6 +941,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'warrior_tonic', name: 'Attack Boost Pill', icon: '💊', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 65, sellValue: 25, description: '+6 ATK for 45 seconds!', stats: { buffAtk: 6, buffDuration: 45 } },
   { id: 'iron_guard_pill', name: 'Iron Defense Pill', icon: '🛡', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 65, sellValue: 25, description: '+5 DEF for 45 seconds!', stats: { buffDef: 5, buffDuration: 45 } },
   { id: 'swift_herb', name: 'Haste Wind Pill', icon: '🍃', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 70, sellValue: 28, description: '+1.3 Move Speed for 45 seconds!', stats: { buffSpeed: 1.3, buffDuration: 45 } },
+  { id: 'nandino_five_minute_coupon', name: 'Nandino’s 2× EXP Coupon (5 min)', icon: '🎟', category: 'consumable', rarity: 'rare', levelReq: 1, price: 0, sellValue: 0, description: 'Five minutes of double EXP from experience orbs, courtesy of Nandino.', stats: { buffExpMult: 2, buffDuration: 300 } },
   { id: 'exp_coupon_2x', name: '2x EXP Coupon (60s)', icon: '🎟', category: 'consumable', rarity: 'rare', levelReq: 1, price: 180, sellValue: 70, description: 'Double EXP from all EXP Orbs for 60s!', stats: { buffExpMult: 2, buffDuration: 60 } },
   { id: 'weapon_scroll_70', name: 'Weapon Scroll 70%', icon: '✨', category: 'consumable', rarity: 'rare', levelReq: 1, price: 160, sellValue: 64, description: '70% chance to add ★+1 (+2 ATK) to your weapon!', stats: { scrollChance: 0.7, scrollAtkBonus: 2 } },
   { id: 'weapon_scroll_30', name: 'Gambit Weapon Scroll 30%', icon: '✦', category: 'consumable', rarity: 'epic', levelReq: 1, price: 260, sellValue: 104, description: '30% chance to add ★+1 (+7 ATK) to your weapon.', stats: { scrollChance: 0.3, scrollAtkBonus: 7 } },

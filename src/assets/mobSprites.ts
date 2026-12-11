@@ -398,13 +398,24 @@ function makeBossIgnisFrame(pose: 'idle' | 'move' | 'windup' | 'attack' | 'hit')
 /**
  * Rich, diverse 36×44 32-bit pixel NPC sprites tailored to each role and facing direction!
  */
-export function createNpcTexture(npc: NpcDef): THREE.CanvasTexture {
+export function createNpcTexture(npc: NpcDef, gripping=false): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(36, 44);
   const cx = 18;
   const baseY = 42;
   const out = '#141720';
   const dir = npc.facing ?? 'front';
   const lookShift = dir === 'right' ? 2 : dir === 'left' ? -2 : 0;
+
+  if (npc.id === 'park') {
+    const rect=(x:number,y:number,w:number,h:number,c:string)=>px(ctx,x,y,w,h,c);
+    for(const x of [13,19]){rect(x,30,2,11,'#705039');rect(x-2,40,5,2,'#412e2a');}
+    rect(7,23,17,9,out); rect(8,23,15,7,'#e7dfc5');rect(6,25,10,5,'#7e9392');
+    rect(18,13,5,15,out);rect(19,14,3,13,'#f9efd7');rect(18,11,8,6,out);rect(19,12,6,4,'#f8eed8');rect(23,13,1,1,out);
+    rect(26,14,8,2,'#b7843b');rect(26,14,5,1,'#ffcf63');
+    for(let i=0;i<7;i++){rect(20-i,4+i,2+i*2,1,i%2?'#e3bb70':'#d2a054');}
+    rect(12,11,19,2,'#926332');rect(18,13,1,7,'#a6844e');
+    return canvasToPixelTexture(canvas);
+  }
 
   if (npc.pizza) {
     drawPizzaNpc(ctx, npc, npc.pizza);
@@ -413,7 +424,7 @@ export function createNpcTexture(npc: NpcDef): THREE.CanvasTexture {
 
   if(npc.resident){
     const race=npc.resident, child=npc.child===true;
-    const skin={human:'#dcab80',elder:'#d5a37f',golem:'#939688',skeleton:'#e1d9bd',goblin:'#75a265',alien:'#b298d4'}[race];
+    const skin=npc.id==='daniel'?'#784b36':npc.id==='nandino'?'#bf5636':npc.id==='earth'?'#4d9d80':{human:'#dcab80',elder:'#d5a37f',golem:'#939688',skeleton:'#e1d9bd',goblin:'#75a265',alien:'#b298d4'}[race];
     const y=child?5:0, heavy=race==='golem'?2:0;
     const rect=(x:number,top:number,w:number,h:number,c:string)=>px(ctx,cx+x,top+y,w,h,c);
     rect(-8-heavy,24,16+heavy*2,13,out);rect(-7-heavy,25,14+heavy*2,11,npc.shirtColor);
@@ -428,6 +439,9 @@ export function createNpcTexture(npc: NpcDef): THREE.CanvasTexture {
     if(race==='golem'){rect(-7,14,4,2,'#646f69');rect(1,24,4,3,'#606d5c');rect(-2,27,4,3,npc.accentColor);}
     if(race==='alien'){rect(-5,18,10,2,'#9df0d2');rect(-4,9,1,5,skin);rect(3,9,1,5,skin);}
     if(race==='human'&&npc.look!=='bald'){rect(-7,12,13,4,'#624747');rect(4,14,3,5,'#624747');}
+    if(npc.id==='daniel'){rect(-7,11,14,4,'#252321');rect(-5,10,10,2,'#303031');rect(-6,17,5,3,'#28282d');rect(1,17,5,3,'#28282d');rect(-1,18,2,1,'#463932');rect(-4,18,2,1,'#c5d9cc');}
+    if(npc.id==='nandino'){rect(-6,13,3,1,'#ffb953');rect(5,20,2,3,'#ffab4b');rect(-5,26,10,10,'#d8b98b');rect(-3,29,6,2,'#713e29');rect(7,26,4,4,'#f7dfb5');}
+    if(npc.id==='earth'){rect(-7,12,12,3,'#436e45');rect(-6,10,3,3,'#98bd59');rect(-1,9,2,4,'#79b56c');rect(4,11,3,3,'#b2ce70');rect(-9,17,4,1,'#8bd9ba');rect(5,16,4,1,'#a6e4bf');rect(-5,31,10,2,'#82e0ce');if(gripping){ctx.clearRect(cx-9,26,4,8);ctx.clearRect(cx+5,26,4,8);}}
     if(npc.look==='bald'){rect(-4,14,5,1,'#efc69d');rect(-5,21,10,1,'#7a5a43');rect(-7,24,14,2,'#f1ece0');rect(-5,24,2,1,'#b8433f');rect(-1,24,2,1,'#b8433f');rect(3,24,2,1,'#b8433f');}
     if(npc.look==='tearful'){rect(-4,20,1,3,'#7fd3ff');rect(3,20,1,3,'#7fd3ff');rect(-4,23,1,1,'#bdeaff');rect(3,24,1,1,'#bdeaff');rect(-2,23,4,1,out);}
     return canvasToPixelTexture(canvas);

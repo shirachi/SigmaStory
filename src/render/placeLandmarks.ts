@@ -7,7 +7,7 @@ import type { MapProp, PropKind } from '../sim/types';
 // prop chunk with a black outline shell, so a place costs no extra materials or draw calls.
 // The tower is the exception: it is too tall for the chunk window, so scene.ts mounts it on its own.
 
-const SUPPORTED = new Set<PropKind>(['ice_shrine', 'cobble_tower', 'watchtower', 'outpost_tent']);
+const SUPPORTED = new Set<PropKind>(['ice_shrine', 'cobble_tower', 'watchtower', 'outpost_tent', 'espresso_keep', 'sand_keep', 'marsh_cottage', 'crane_pagoda']);
 const cache = new Map<string, THREE.BufferGeometry>();
 
 type Parts = THREE.BufferGeometry[];
@@ -169,6 +169,87 @@ function tent(p: ReturnType<typeof painter>, w: number, d: number, h: number): v
   for (const x of [-w - 0.05, w + 0.05]) box(x, h / 2 + 0.1, 0, 0.1, h + 0.2, 0.1, pole);
 }
 
+function travellerFacade(p: ReturnType<typeof painter>, kind: PropKind, w: number, d: number, h: number) {
+  const {box,round,cone,gable} = p;
+  if (kind === 'crane_pagoda') {
+    box(0,.22,0,2*w,.44,2*d,'#81877a');
+    for (let i=0;i<3;i++) {
+      const r=w*(1-i*.21), base=.42+i*h*.27, rise=h*(i ? .11 : .15);
+      box(0,base+rise*.5,0,r*1.36,rise,r*1.36,'#dfbf85');
+      for (const dx of [-1,1]) for(const dz of [-1,1]) {
+        box(dx*r*.68,base+rise*.5,dz*r*.68,.19,rise,.19,'#ac493d');
+        box(dx*r*.86,base+rise+.29,dz*r*.86,.5,.12,.5,'#477575',0,dx*.36);
+      }
+      for(const side of [-1,1]){
+        box(0,base+.22,side*r*.8,r*1.63,.075,.075,'#91493d');
+        for(const j of [-2,-1,0,1,2])box(j*r*.30,base+.12,side*r*.8,.06,.24,.06,'#9c5a45');
+      }
+      cone(0,base+rise+.46,0,r*1.55,1.0,'#376863',4,false,Math.PI/4);
+      box(0,base+rise+.04,0,r*2.13,.13,r*2.13,'#c99152');
+    }
+    round(0,h*.86,0,.07,.15,h*.23,'#dca857');
+    for(const x of [-1.25,1.25]) round(x,1.48,d*.69,.24,.22,.46,'#e9b54e');
+    box(0,.8,d*.69,1.05,1.35,.11,'#422e29');
+    return;
+  }
+  if (kind === 'marsh_cottage') {
+    for (const x of [-w*.8,w*.8]) for (const z of [-d*.78,d*.84]) round(x,.48,z,.15,.21,.96,'#433e2f');
+    box(0,.79,0,w*2,.18,d*2,'#67503a');
+    for (let j=0;j<6;j++) box(0,.99+j*.22,-.16,w*1.85,.25,d*1.65,j%2?'#8b7651':'#786841');
+    gable(0,2.22,-.05,w*1.08,h-2.1,d*2.1,'#666f38');
+    for(let i=0;i<13;i++) {
+      const z=-d+i*(2*d/12);
+      for(const s of [-1,1]) box(s*w*.56,2.93,z,.14,Math.hypot(w,h-2.1),.13,i%3?'#8a9151':'#b29d58',0,s*.99);
+    }
+    // Shingled reed bundles catch the light individually across both roof pitches.
+    for(let row=0;row<3;row++)for(let col=0;col<9;col++)for(const s of [-1,1]){
+      const u=.24+row*.29+(col%2)*.035;
+      box(s*u*w*1.08,2.22+(1-u)*(h-2.1)+.055,(col-4)*d*.22,.07,.48,.11,
+        ['#a19c5a','#81854b','#b0a46c'][(row+col)%3],0,s*Math.atan2(w*1.08,h-2.1));
+    }
+    const potX=-w*.63;
+    round(potX,.64,d*.91,.38,.25,.52,'#997855');
+    for(let i=0;i<6;i++)box(potX+.20*Math.sin(i),1.03,d*.91+.18*Math.cos(i),.055,.68,.055,'#829259',.13*Math.sin(i),.2*Math.cos(i));
+    box(0,1.51,d*.77,.94,1.38,.14,'#382d26');
+    for(let i=0;i<3;i++) box(0,.17+i*.22,d+ .56-i*.25,1.25,.2,.48,'#907f57');
+    return;
+  }
+  const sand=kind==='sand_keep', wall=sand?'#d6b279':'#575464', shade=sand?'#bc915d':'#37333e';
+  const trim=sand?'#efd39b':'#827c81', accent=sand?'#69b5ab':'#ed874d';
+  box(0,h*.28,0,2*w,h*.56,2*d,wall);
+  for(let row=0;row<5;row++) for(let i=0;i<7;i++) {
+    const x=(i-3)*w*.24+(row%2)*w*.08;
+    if(Math.abs(x)<.75 && row<4) continue;
+    box(x,.28+row*h*.1,d+.025,w*.22,.32,.06,(row+i)%3?wall:trim);
+  }
+  for(const x of [-w*.89,w*.89]) for(const z of [-d*.86,d*.86]){
+    round(x,h*.38,z,.71,.91,h*.76,shade,10);
+    round(x,h*.77,z,.84,.84,.22,trim,10);
+    if(sand) cone(x,h*.9,z,.89,h*.27,wall,10);
+    else for(let i=0;i<6;i++)box(x+.66*Math.cos(i*Math.PI/3),h*.84,z+.66*Math.sin(i*Math.PI/3),.31,.48,.31,trim);
+    box(x,h*.53,z+.73,.16,.53,.1,accent);
+  }
+  for(let i=-3;i<=3;i++) box(i*w*.24,h*.60,d-.12,.45,.44,.47,trim);
+  box(0,1.05,d+.065,1.36,2.1,.16,shade);
+  for(const x of [-.78,.78])box(x,1.05,d+.13,.18,2.1,.19,trim);
+  box(0,2.17,d+.13,1.66,.24,.2,accent);
+  // A little rooftop keep breaks up the silhouette behind the battlements.
+  round(-w*.13,h*.68,-d*.30,w*.37,w*.46,h*.34,sand?wall:shade,8);
+  cone(-w*.13,h*.91,-d*.30,w*.49,h*.25,sand?trim:'#543f47',8);
+  for(let i=0;i<4;i++){
+    const z=d*(.58-i*.39);
+    box(w+.025,h*.34,z,.07,.73,.25,shade);
+    box(w+.069,h*.36,z,.035,.36,.085,accent);
+  }
+  if(!sand){
+    // A copper cup sign on the eastern tower and a bed of glowing coals under its brazier.
+    round(w*.89,h*.93,d*.86,.46,.30,.38,'#ad6b43',10);
+    cone(w*.89,h*1.01,d*.86,.24,.5,'#ffae52');
+    for(let i=0;i<4;i++)box(-w*.65+i*.44,h*.38,d+.095,.24,.09,.08,'#ba704e');
+  }
+  if(sand){round(0,h*.76,0,.055,.075,h*.44,'#664b3b');box(.38,h*.94,0,.76,.33,.07,'#4d9c89');}
+}
+
 export function placeLandmarkGeometry(prop: MapProp): THREE.BufferGeometry | undefined {
   if (!SUPPORTED.has(prop.kind)) return undefined;
   const { kind, halfWidth: w, halfDepth: d, height: h } = prop;
@@ -180,7 +261,8 @@ export function placeLandmarkGeometry(prop: MapProp): THREE.BufferGeometry | und
     if (kind === 'ice_shrine') iceShrine(p, w, d, h);
     else if (kind === 'cobble_tower') cobbleTower(p, w, h);
     else if (kind === 'watchtower') watchtower(p, w, h);
-    else tent(p, w, d, h);
+    else if (kind === 'outpost_tent') tent(p, w, d, h);
+    else travellerFacade(p,kind,w,d,h);
     model = mergeGeometries(parts)!;
     for (const part of parts) part.dispose();
     cache.set(key, model);

@@ -109,6 +109,7 @@ export type PropKind =
   | 'pizza_hut' | 'pizza_tent' | 'pizza_camp_post' | 'pizza_lookout'
   | 'golden_bell'
   // Landmark places (src/sim/iceShrine.ts, cinderTower.ts, saltwatch.ts; drawn by src/render/placeLandmarks.ts)
+  | 'espresso_keep' | 'crane_pagoda' | 'marsh_cottage' | 'sand_keep'
   | 'ice_shrine' | 'cobble_tower' | 'watchtower' | 'outpost_tent';
 
 export type MobKind =
@@ -288,6 +289,8 @@ export interface SkillDef {
 export type ResidentKind = 'human'|'elder'|'golem'|'skeleton'|'goblin'|'alien';
 
 export interface NpcDef {
+  rotatingDialogue?: boolean;
+  interactionLabel?: string;
   resident?: ResidentKind;
   /** Sprite details for residents: a bald head, or tears running down the face. */
   look?: 'bald' | 'tearful';
@@ -717,6 +720,7 @@ export interface PlayerState {
    * Archer Skyfall: rise, hover for `hover` seconds once the leap peaks, then glide down. From the peak, rain
    * `lines` waves on (x, z), one every `nextWave` interval; `y` is the ground height there when the first wave falls.
    */
+  inferno?: {x:number; y:number; z:number; radius:number; age:number; ticks:number; min:number; max:number};
   skyVolley?: {
     elapsed: number; hover: number; x: number; z: number; y: number; min: number; max: number; lines: number;
     waves: number; nextWave: number; peaked: boolean;
@@ -827,11 +831,13 @@ export type SimEvent =
   | { type: 'scissor_slash'; x: number; y: number; z: number; angle: number; reach: number }
   | { type: 'arrow_ring'; x: number; y: number; z: number; radius: number }
   | { type: 'tidal_wave'; x: number; y: number; z: number; angle: number; reach: number }
+  | { type: 'cast_art'; id:string; x:number; y:number; z:number; reach:number; angle:number }
   | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
   | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; /** Skill icon id shown before the text. */ icon?: string };
 
 export interface WorldSnapshot {
+  earthRoutine?: number;
   time: import('./worldClock').WorldTime;
   room: GameMap | null;
   doorway: string | null;
