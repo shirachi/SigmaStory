@@ -4,7 +4,7 @@ import {
   renderCharacterPreviewDataUrl,
   SKIN_SWATCHES,
 } from '../assets/classSprites';
-import { itemIconHtml, itemIconUrl } from '../assets/itemIcons';
+import { itemIconHtml } from '../assets/itemIcons';
 import { skillIconHtml } from '../assets/skillIcons';
 import {
   ADMIN_ITEM_TABS,
@@ -86,6 +86,7 @@ import {
 } from '../sim/progression';
 import { weatherDialogue } from '../sim/regionalDialogue';
 import { clockLabel, type WorldTime } from '../sim/worldClock';
+import { CombatFeed } from './combatFeed';
 import { MinimapController } from './minimap';
 
 function statLabels(stats: ItemStats): string[] {
@@ -211,7 +212,6 @@ export class HudController {
   private activeInvTab: 'all' | InventoryTab = 'all';
   private npcShopTab: 'buy' | 'sell' = 'buy';
   private activeNpc: NpcDef | null = null;
-  private damageWindow: Array<{ time: number; dmg: number }> = [];
   private bossFlashTimer = 0;
   private bossPhaseBannerTimer = 0;
   private lastBossKind: MobState['kind'] | null = null;
@@ -242,9 +242,8 @@ export class HudController {
   private shadowsEnabled = true;
   private screenShakeEnabled = true;
 
+  private readonly feed: CombatFeed;
   private readonly mobHudLayer: HTMLElement;
-  private readonly damageLayer: HTMLElement;
-  private readonly toastStack: HTMLElement;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
   private readonly classNameEl: HTMLElement;
@@ -284,8 +283,6 @@ export class HudController {
   private readonly minimapLabel: HTMLElement;
   private readonly minimapLevel: HTMLElement;
   private readonly minimapClock: HTMLElement;
-  private readonly minimapDps: HTMLElement;
-  private readonly pickupFeed: HTMLElement;
   private readonly bossCataclysmBanner: HTMLElement;
   private readonly townFastTravelBtn: HTMLButtonElement;
   private currentWorldTime:WorldTime|undefined;
@@ -777,8 +774,7 @@ export class HudController {
     `;
 
     this.mobHudLayer = container.querySelector('[data-role="mob-hud-layer"]')!;
-    this.damageLayer = container.querySelector('[data-role="damage-layer"]')!;
-    this.toastStack = container.querySelector('[data-role="toast-stack"]')!;
+    this.feed = new CombatFeed(container);
     this.portraitImg = container.querySelector('[data-role="hero-portrait"]') as HTMLImageElement;
     this.levelPill = container.querySelector('[data-role="level-pill"]')!;
     this.classNameEl = container.querySelector('[data-role="class-name"]')!;
@@ -818,8 +814,6 @@ export class HudController {
     this.minimapLabel = container.querySelector('[data-role="minimap-label"]')!;
     this.minimapLevel = container.querySelector('[data-role="minimap-level"]')!;
     this.minimapClock = container.querySelector('[data-role="minimap-clock"]')!;
-    this.minimapDps = container.querySelector('[data-role="minimap-dps"]')!;
-    this.pickupFeed = container.querySelector('[data-role="pickup-feed"]')!;
     this.bossCataclysmBanner = container.querySelector('[data-role="boss-cataclysm-banner"]')!;
     this.townFastTravelBtn = container.querySelector('[data-btn="town"]') as HTMLButtonElement;
 
@@ -2100,33 +2094,10 @@ export class HudController {
     this.renderNpcModal(player);
   }
 
-  pushPickupFeed(text: string, tone: 'xp' | 'gold' | 'item' = 'item', itemId?: string): void {
-    const row = document.createElement('div');
-    row.className = `pickup-feed-row tone-${tone}`;
-    row.textContent = text;
-    const iconUrl = itemId ? itemIconUrl(itemId) : null;
-    if (iconUrl) {
-      const icon = document.createElement('img');
-      icon.className = 'item-icon';
-      icon.src = iconUrl;
-      icon.width = icon.height = 16;
-      icon.alt = '';
-      row.prepend(icon);
-    }
-    this.pickupFeed.appendChild(row);
-    while (this.pickupFeed.children.length > 8) {
-      this.pickupFeed.firstElementChild?.remove();
-    }
-    window.setTimeout(() => {
-      row.classList.add('fading');
-      window.setTimeout(() => row.remove(), 320);
-    }, 3700);
-  }
-
-  recordPlayerDamage(dmg: number): void {
-    if (dmg <= 0) return;
-    this.damageWindow.push({ time: performance.now(), dmg });
-  }
+  pushPickupFeed(...args: Parameters<CombatFeed['pushPickupFeed']>): void { this.feed.pushPickupFeed(...args); }
+  recordPlayerDamage(...args: Parameters<CombatFeed['recordPlayerDamage']>): void { this.feed.recordPlayerDamage(...args); }
+  pushToast(...args: Parameters<CombatFeed['pushToast']>): void { this.feed.pushToast(...args); }
+  spawnFloatingText(...args: Parameters<CombatFeed['spawnFloatingText']>): void { this.feed.spawnFloatingText(...args); }
 
   /** Phase label, 70/50/30% tick marks and the enrage pulse; every DOM write is diffed. */
   private updateBossPhaseBar(boss: Readonly<MobState>): void {
@@ -3139,45 +3110,6 @@ export class HudController {
     this.debugPanel.classList.toggle('hidden', !this.debugVisible);
   }
 
-  pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info', icon?: string): void {
-    const el = document.createElement('div');
-    el.className = `pixel-panel toast-item ${tone}`;
-    // Skill toasts lead with the skill's pixel icon.
-    if (icon) el.insertAdjacentHTML('afterbegin', skillIconHtml(icon, 16, 'toast-skill-icon'));
-    // Main-line toasts carry a red "Path of Sigma" label; the rest of the text stays plain text.
-    text.split(MAIN_LINE_LABEL).forEach((part, i) => {
-      if (i > 0) {
-        const label = document.createElement('span');
-        label.className = 'main-line-label';
-        label.style.color = '#ff3b30';
-        label.style.fontWeight = '800';
-        label.textContent = MAIN_LINE_LABEL;
-        el.appendChild(label);
-      }
-      if (part) el.appendChild(document.createTextNode(part));
-    });
-    this.toastStack.appendChild(el);
-    window.setTimeout(() => el.remove(), 3000);
-  }
-
-  spawnFloatingText(screenX: number, screenY: number, text: string, cssClass = ''): void {
-    // Cap live numbers so a screen-wide multi-hit (Inferno Pulse, Twin Wing Scissor) cannot flood the DOM.
-    if (this.damageLayer.childElementCount >= 64) return;
-    const el = document.createElement('div');
-    el.className = `damage-number ${cssClass}`.trim();
-    if (cssClass.includes('crit-hit')) {
-      const cleanNum = text.replace(/★/g, '');
-      el.innerHTML = `<span class="crit-val">${cleanNum}</span><span class="crit-star">★</span>`;
-    } else {
-      el.textContent = text;
-    }
-    const jitterX = (Math.random() - 0.5) * 24;
-    el.style.left = `${Math.round(screenX + jitterX)}px`;
-    el.style.top = `${Math.round(screenY - 10)}px`;
-    this.damageLayer.appendChild(el);
-    window.setTimeout(() => el.remove(), 780);
-  }
-
   private ensureSkillDockBuilt(player: Readonly<PlayerState>): void {
     const keySig = `${this.keybinds.skill0}_${this.keybinds.skill1}_${this.keybinds.skill2}_${this.keybinds.skill3}`;
     const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.weaponStars}_${player.skillRanks.join('/')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
@@ -3396,16 +3328,7 @@ export class HudController {
       this.playerPinArrow.classList.add('hidden');
     }
 
-    // Live 5-Second Rolling DPS Meter at Top Right of Mini-Map!
-    const nowMs = performance.now();
-    const cutoff = nowMs - 5000;
-    while (this.damageWindow.length > 0 && this.damageWindow[0].time < cutoff) {
-      this.damageWindow.shift();
-    }
-    let totalDmg5s = 0;
-    for (const d of this.damageWindow) totalDmg5s += d.dmg;
-    const dpsVal = Math.round(totalDmg5s / 5);
-    this.setTxt(this.minimapDps, `DPS ${dpsVal.toLocaleString()}/s`);
+    this.feed.updateDps();
 
     // Havenbrook 3-Minute Fast-Travel Cooldown Readout on Settings Menu Button!
     if (player.townTeleportCooldown > 0.1) {
