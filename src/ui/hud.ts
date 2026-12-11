@@ -1,9 +1,3 @@
-import { AuthUser, PlayerSavePayload } from '../api/client';
-import {
-  HAIR_COLORS,
-  renderCharacterPreviewDataUrl,
-  SKIN_SWATCHES,
-} from '../assets/classSprites';
 import { skillIconHtml } from '../assets/skillIcons';
 import { AudioSettings } from '../audio/audioEngine';
 import { getActiveClassSkills } from '../data/items';
@@ -25,22 +19,8 @@ import {
   getQuestStatus,
   spendableSp,
   respawnSecondsRemaining,
-  starterEquipment,
 } from '../sim/player';
-import {
-  BodyBuild,
-  CharacterAppearance,
-  DEFAULT_APPEARANCE,
-  GameMap,
-  HairStyle,
-  MobState,
-  NpcDef,
-  PlayerClass,
-  PlayerState,
-  Vec3,
-  WorldDrop,
-  ZoneInfo,
-} from '../sim/types';
+import { GameMap, MobState, NpcDef, PlayerClass, PlayerState, Vec3, WorldDrop, ZoneInfo } from '../sim/types';
 import { CameraMode } from '../render/camera';
 import { outsideDoor } from '../sim/interiors';
 import { clockLabel, type WorldTime } from '../sim/worldClock';
@@ -52,6 +32,7 @@ import { QuestLog } from './questLog';
 import { InventoryPanel } from './inventoryPanel';
 import { HudCallbacks, HudHost, HudModal } from './hudHost';
 export type { HudCallbacks } from './hudHost';
+import { MainMenu } from './mainMenu';
 import { MinimapController } from './minimap';
 import { NpcDialog } from './npcDialog';
 import { FieldGuide } from './fieldGuide';
@@ -72,10 +53,6 @@ export class HudController {
   private roomMinimap:MinimapController | null=null;
   private lastRoomId='';
   private readonly minimap: MinimapController;
-  private selectedClass: PlayerClass = 'Warrior';
-  private draftAppearance: CharacterAppearance = { ...DEFAULT_APPEARANCE };
-  private menuStep: 'auth' | 'ready' | 'class' | 'design' = 'auth';
-  private hasLocalSave = false;
   private activeModal: HudModal = 'menu';
   private mapCycleState: 'small' | 'big' | 'journal' = 'small';
   private lastDebugPlainText = '';
@@ -91,7 +68,6 @@ export class HudController {
   private lastBossKind: MobState['kind'] | null = null;
   private lastBossPhase = -1;
   private lastBossEnraged = false;
-  private authUser: AuthUser | null = null;
   private keybinds: KeybindMap;
   private listeningKeybindAction: KeybindAction | null = null;
   private lastZoneId = '';
@@ -110,6 +86,7 @@ export class HudController {
   private readonly questLog: QuestLog;
   private readonly skillDock: SkillDock;
   private readonly character: CharacterSheet;
+  private readonly menu: MainMenu;
   private readonly mobHudLayer: HTMLElement;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
@@ -153,13 +130,6 @@ export class HudController {
   private readonly townFastTravelBtn: HTMLButtonElement;
 
   private readonly menuBackdrop: HTMLElement;
-  private readonly menuStepAuth: HTMLElement;
-  private readonly menuStepReady: HTMLElement;
-  private readonly menuStepClass: HTMLElement;
-  private readonly menuStepDesign: HTMLElement;
-  private readonly menuReadySummary: HTMLElement;
-  private readonly designerBody: HTMLElement;
-  private readonly continueBtn: HTMLButtonElement;
   private readonly settingsUpgradeBang: HTMLElement;
   private readonly statsUpgradeBang: HTMLElement;
   private readonly settingsAdminTravelWrap: HTMLElement;
@@ -180,8 +150,6 @@ export class HudController {
   private readonly deathBackdrop: HTMLElement;
   private readonly deathCauseEl: HTMLElement;
   private readonly deathRespawnBtn: HTMLButtonElement;
-  private readonly menuAuthBox: HTMLElement;
-  private readonly menuAuthStatus: HTMLElement;
 
   private readonly mobPlates = new Map<string, PlateRefs>();
   private readonly npcPlates = new Map<string, { root: HTMLElement; badge: HTMLElement }>();
@@ -230,11 +198,10 @@ export class HudController {
       activeModal: () => this.activeModal,
       setModal: (next) => this.setModal(next),
       pushToast: (...args) => this.pushToast(...args),
-      isAdmin: () => this.authUser?.role === 'admin',
+      isAdmin: () => this.menu.isAdmin(),
       keybinds: () => this.keybinds,
       refreshSkillDock: () => this.skillDock.invalidate(),
     };
-    this.hasLocalSave = hasSave;
     this.draftAudio = { ...audioSettings };
 
     const sortedTravel = [...this.map.fastTravelPoints].sort((a, b) => (a.minLevel ?? 0) - (b.minLevel ?? 0));
@@ -683,13 +650,6 @@ export class HudController {
     this.townFastTravelBtn = container.querySelector('[data-btn="town"]') as HTMLButtonElement;
 
     this.menuBackdrop = container.querySelector('[data-modal="menu"]')!;
-    this.menuStepAuth = container.querySelector('[data-menu-step="auth"]')!;
-    this.menuStepReady = container.querySelector('[data-menu-step="ready"]')!;
-    this.menuStepClass = container.querySelector('[data-menu-step="class"]')!;
-    this.menuStepDesign = container.querySelector('[data-menu-step="design"]')!;
-    this.menuReadySummary = container.querySelector('[data-role="menu-ready-summary"]')!;
-    this.designerBody = container.querySelector('[data-role="designer-body"]')!;
-    this.continueBtn = container.querySelector('[data-btn="continue-game"]') as HTMLButtonElement;
     this.settingsUpgradeBang = container.querySelector('[data-role="settings-upgrade-bang"]')!;
     this.statsUpgradeBang = container.querySelector('[data-role="stats-upgrade-bang"]')!;
     this.settingsAdminTravelWrap = container.querySelector('[data-role="settings-admin-travel-wrap"]')!;
@@ -715,8 +675,6 @@ export class HudController {
     this.deathBackdrop = container.querySelector('[data-modal="dead"]')!;
     this.deathCauseEl = container.querySelector('[data-role="death-cause"]')!;
     this.deathRespawnBtn = container.querySelector('[data-btn="death-respawn"]')!;
-    this.menuAuthBox = container.querySelector('[data-role="menu-auth-box"]')!;
-    this.menuAuthStatus = container.querySelector('[data-role="menu-auth-status"]')!;
 
     const minimapCanvas = container.querySelector('[data-role="minimap-canvas"]') as HTMLCanvasElement;
     this.minimap = new MinimapController(minimapCanvas, map);
@@ -739,9 +697,10 @@ export class HudController {
       },
     );
 
-    this.renderAuthBox();
-    this.renderCharacterDesigner();
-    this.applyMenuStep();
+    this.menu = new MainMenu(container, host, hasSave, {
+      onEnterGame: () => { this.lastZoneId = ''; },
+      openAdmin: () => void this.toggleAdminConsole(true),
+    });
     this.renderKeybindsPane();
     this.applySettingsTab();
     this.bindEvents(container);
@@ -753,71 +712,6 @@ export class HudController {
       this.callbacks.onUiClick();
       this.callbacks.onInteractClick();
     });
-    container.querySelector('[data-btn="guest-resume"]')?.addEventListener('click', () => this.continueBtn.click());
-    container.querySelectorAll('[data-pick-class]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        const cls = el.getAttribute('data-pick-class') as PlayerClass;
-        this.selectedClass = cls;
-        container.querySelectorAll('[data-pick-class]').forEach((c) => {
-          c.classList.remove('selected');
-          c.setAttribute('aria-pressed', 'false');
-        });
-        el.classList.add('selected');
-        el.setAttribute('aria-pressed', 'true');
-        this.renderCharacterDesigner();
-        this.callbacks.onSelectPreviewClass(cls, { ...this.draftAppearance });
-      });
-    });
-
-    container.querySelector('[data-btn="guest-create"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.menuStep = 'class';
-      this.applyMenuStep();
-    });
-
-    container.querySelector('[data-btn="goto-class-select"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.menuStep = 'class';
-      this.applyMenuStep();
-    });
-
-    container.querySelector('[data-btn="back-from-class"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.menuStep = this.authUser ? 'ready' : 'auth';
-      this.applyMenuStep();
-    });
-
-    container.querySelector('[data-btn="goto-design"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.menuStep = 'design';
-      this.renderCharacterDesigner();
-      this.applyMenuStep();
-      this.callbacks.onSelectPreviewClass(this.selectedClass, { ...this.draftAppearance });
-    });
-
-    container.querySelector('[data-btn="back-to-class"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.menuStep = 'class';
-      this.applyMenuStep();
-    });
-
-    container.querySelector('[data-btn="start-game"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.lastZoneId = '';
-      this.setModal(null);
-      this.callbacks.onStartGame(this.selectedClass, { ...this.draftAppearance });
-      this.hasLocalSave = true;
-      container.querySelector('[data-btn="guest-resume"]')?.removeAttribute('hidden');
-    });
-
-    this.continueBtn.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.lastZoneId = '';
-      this.setModal(null);
-      this.callbacks.onContinueGame();
-    });
-
     const openSettingsFromMenu = () => {
       this.callbacks.onUiClick();
       this.returnToMenuFromSettings = true;
@@ -829,7 +723,7 @@ export class HudController {
     container.querySelector('[data-btn="open-settings-from-menu-ready"]')?.addEventListener('click', openSettingsFromMenu);
 
     container.querySelector('[data-btn="settings-admin-travel-go"]')?.addEventListener('click', () => {
-      if (this.authUser?.role !== 'admin') return;
+      if (!this.menu.isAdmin()) return;
       this.callbacks.onUiClick();
       const pointId = this.settingsAdminTravelSelect.value;
       this.setModal(null);
@@ -892,9 +786,7 @@ export class HudController {
       this.callbacks.onUiClick();
       this.callbacks.onRespawn();
       this.callbacks.onLeaveGame();
-      this.menuStep = this.authUser ? 'ready' : 'auth';
-      this.applyMenuStep();
-      this.setModal('menu');
+      this.menu.returnToStart();
     });
 
     container.querySelector('[data-btn="town"]')?.addEventListener('click', () => {
@@ -927,9 +819,7 @@ export class HudController {
       this.callbacks.onUiClick();
       this.cancelKeybindListen();
       this.returnToMenuFromSettings = false;
-      this.menuStep = this.authUser ? 'ready' : 'auth';
-      this.applyMenuStep();
-      this.setModal('menu');
+      this.menu.returnToStart();
     });
 
     container.querySelector('[data-btn="save-now"]')?.addEventListener('click', () => {
@@ -1228,7 +1118,7 @@ export class HudController {
   setClassPortrait(cls: PlayerClass, dataUrl: string): void {
     const menuImg = document.querySelector(`[data-menu-portrait="${cls}"]`) as HTMLImageElement | null;
     if (menuImg) menuImg.src = dataUrl;
-    if (cls === this.selectedClass) this.portraitImg.src = dataUrl;
+    if (cls === this.menu.selectedClass) this.portraitImg.src = dataUrl;
   }
 
   setActivePortrait(dataUrl: string): void {
@@ -1265,217 +1155,13 @@ export class HudController {
     }
   }
 
-  enterCharacterCreation(): void {
-    this.draftAppearance = { ...DEFAULT_APPEARANCE };
-    this.menuStep = 'class';
-    this.renderCharacterDesigner();
-    this.applyMenuStep();
-    this.setModal('menu');
-  }
+  enterCharacterCreation(): void { this.menu.enterCharacterCreation(); }
 
-  private applyMenuStep(): void {
-    this.menuStepAuth.classList.toggle('hidden', this.menuStep !== 'auth');
-    this.menuStepReady.classList.toggle('hidden', this.menuStep !== 'ready');
-    this.menuStepClass.classList.toggle('hidden', this.menuStep !== 'class');
-    this.menuStepDesign.classList.toggle('hidden', this.menuStep !== 'design');
-  }
-
-  private renderCharacterDesigner(): void {
-    const previewUrl = renderCharacterPreviewDataUrl(this.selectedClass, this.draftAppearance, starterEquipment(this.selectedClass));
-    const hairStyles: Array<{ id: HairStyle; label: string }> = [
-      { id: 'spiky', label: 'Spiky' },
-      { id: 'short', label: 'Short' },
-      { id: 'long', label: 'Long' },
-      { id: 'ponytail', label: 'Ponytail' },
-      { id: 'mohawk', label: 'Mohawk' },
-    ];
-    const builds: Array<{ id: BodyBuild; label: string }> = [
-      { id: 'slim', label: 'Slim' },
-      { id: 'balanced', label: 'Balanced' },
-      { id: 'broad', label: 'Broad' },
-    ];
-
-    this.designerBody.innerHTML = `
-      <div class="designer-layout">
-        <div class="designer-preview-col">
-          <img class="designer-preview-img" src="${previewUrl}" alt="Custom ${this.selectedClass} preview" />
-          <div style="font-size:12px;font-weight:900;color:var(--gold);">${this.selectedClass}</div>
-          <div style="font-size:9px;color:var(--hud-muted);text-align:center;">Starter Outfit:<br>Torn Rag Tunic &amp; Wraps</div>
-        </div>
-        <div class="designer-controls-col">
-          <div class="designer-group">
-            <span class="designer-label">Skin Tone</span>
-            <div class="swatch-row">
-              ${SKIN_SWATCHES.map(
-                (sw) =>
-                  `<button type="button" class="swatch-btn ${this.draftAppearance.skinColor === sw.hex ? 'active' : ''}" style="background:${sw.hex};" title="${sw.name}" aria-label="Skin tone: ${sw.name}" aria-pressed="${this.draftAppearance.skinColor === sw.hex}" data-design-skin="${sw.hex}"></button>`,
-              ).join('')}
-            </div>
-          </div>
-          <div class="designer-group">
-            <span class="designer-label">Hair Style</span>
-            <div class="designer-chip-row">
-              ${hairStyles
-                .map(
-                  (hs) =>
-                    `<button type="button" class="pixel-btn ${this.draftAppearance.hairStyle === hs.id ? 'primary' : ''}" style="padding:4px 8px;font-size:10px;" data-design-hair="${hs.id}">${hs.label}</button>`,
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="designer-group">
-            <span class="designer-label">Hair Color</span>
-            <div class="swatch-row">
-              ${HAIR_COLORS.map(
-                (hc) =>
-                  `<button type="button" class="swatch-btn ${this.draftAppearance.hairColor === hc.hex ? 'active' : ''}" style="background:${hc.hex};" title="${hc.name}" aria-label="Hair color: ${hc.name}" aria-pressed="${this.draftAppearance.hairColor === hc.hex}" data-design-hair-color="${hc.hex}"></button>`,
-              ).join('')}
-            </div>
-          </div>
-          <div class="designer-group">
-            <span class="designer-label">Body Build</span>
-            <div class="designer-chip-row">
-              ${builds
-                .map(
-                  (bd) =>
-                    `<button type="button" class="pixel-btn ${this.draftAppearance.build === bd.id ? 'primary' : ''}" style="padding:4px 10px;font-size:10px;" data-design-build="${bd.id}">${bd.label}</button>`,
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const applyAndRefresh = () => {
-      this.callbacks.onUiClick();
-      this.renderCharacterDesigner();
-      this.callbacks.onSelectPreviewClass(this.selectedClass, { ...this.draftAppearance });
-    };
-
-    this.designerBody.querySelectorAll('[data-design-skin]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.draftAppearance.skinColor = b.getAttribute('data-design-skin')!;
-        applyAndRefresh();
-      });
-    });
-    this.designerBody.querySelectorAll('[data-design-hair]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.draftAppearance.hairStyle = b.getAttribute('data-design-hair') as HairStyle;
-        applyAndRefresh();
-      });
-    });
-    this.designerBody.querySelectorAll('[data-design-hair-color]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.draftAppearance.hairColor = b.getAttribute('data-design-hair-color')!;
-        applyAndRefresh();
-      });
-    });
-    this.designerBody.querySelectorAll('[data-design-build]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.draftAppearance.build = b.getAttribute('data-design-build') as BodyBuild;
-        applyAndRefresh();
-      });
-    });
-  }
-
-  setAuthState(
-    user: AuthUser | null,
-    save: PlayerSavePayload | null,
-    statusMsg = '',
-    isError = false,
-    autoStep: 'auto' | 'keep' | 'class' = 'auto',
-  ): void {
-    this.authUser = user;
-    const isAdmin = user?.role === 'admin';
+  setAuthState(...args: Parameters<MainMenu['setAuthState']>): void {
+    const isAdmin = args[0]?.role === 'admin';
     this.settingsAdminBtn.classList.toggle('hidden', !isAdmin);
     this.settingsAdminTravelWrap.classList.toggle('hidden', !isAdmin);
-    const showContinue = Boolean(save || (!user && this.hasLocalSave));
-    this.continueBtn.style.display = showContinue ? '' : 'none';
-    if (save) {
-      this.continueBtn.textContent = `⏯ Continue (${save.className} LV.${save.level})`;
-      this.menuReadySummary.innerHTML = `Saved Hero: <strong style="color:var(--gold);">${save.className} LV.${save.level}</strong> · 🪙 ${save.gold}G · ${save.inventory.length} bag items`;
-    } else if (user) {
-      this.menuReadySummary.innerHTML = `Welcome, <strong style="color:var(--gold);">${user.username}</strong>! Create your first hero below.`;
-    } else {
-      this.menuReadySummary.innerHTML = '';
-    }
-    this.menuAuthStatus.textContent = statusMsg;
-    this.menuAuthStatus.className = `auth-status ${isError ? 'error' : statusMsg ? 'ok' : ''}`;
-    this.renderAuthBox();
-
-    if (autoStep === 'class') {
-      this.menuStep = 'class';
-      this.applyMenuStep();
-    } else if (autoStep === 'auto') {
-      this.menuStep = user ? 'ready' : 'auth';
-      this.applyMenuStep();
-    }
-  }
-
-  private renderAuthBox(): void {
-    if (this.authUser) {
-      const isAdmin = this.authUser.role === 'admin';
-      this.menuAuthBox.innerHTML = `
-        <div class="auth-row">
-          <span style="font-size:12px;">
-            Account: <strong style="color:var(--gold);">${this.authUser.username}</strong>
-            ${isAdmin ? '<span class="admin-badge">ADMIN</span>' : ''}
-          </span>
-          ${isAdmin ? '<button type="button" class="pixel-btn primary" data-btn="open-admin-menu">👑 Open Admin DB</button>' : ''}
-          <button type="button" class="pixel-btn" data-btn="auth-logout">Sign Out</button>
-        </div>
-      `;
-      this.menuAuthBox.querySelector('[data-btn="open-admin-menu"]')?.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        void this.toggleAdminConsole(true);
-      });
-      this.menuAuthBox.querySelector('[data-btn="auth-logout"]')?.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        void this.callbacks.onLogout();
-      });
-      return;
-    }
-
-    this.menuAuthBox.innerHTML = `
-      <form class="auth-row" data-form="auth-form">
-        <input class="pixel-input" type="text" name="username" placeholder="Username (e.g. admin)" autocomplete="username" style="width:165px;" />
-        <input class="pixel-input" type="password" name="password" placeholder="Password" autocomplete="current-password" style="width:140px;" />
-        <button type="submit" class="pixel-btn primary" data-auth-action="login">Sign In</button>
-        <button type="button" class="pixel-btn" data-auth-action="register">Register</button>
-      </form>
-    `;
-    const form = this.menuAuthBox.querySelector('[data-form="auth-form"]') as HTMLFormElement;
-    const uInput = form.querySelector('input[name="username"]') as HTMLInputElement;
-    const pInput = form.querySelector('input[name="password"]') as HTMLInputElement;
-
-    const runAuth = async (mode: 'login' | 'register') => {
-      this.callbacks.onUiClick();
-      const u = uInput.value.trim();
-      const p = pInput.value;
-      if (!u || !p) {
-        this.menuAuthStatus.textContent = 'Enter both a username and password.';
-        this.menuAuthStatus.className = 'auth-status error';
-        return;
-      }
-      this.menuAuthStatus.textContent = mode === 'login' ? 'Signing in...' : 'Registering account...';
-      this.menuAuthStatus.className = 'auth-status';
-      try {
-        if (mode === 'login') await this.callbacks.onLogin(u, p);
-        else await this.callbacks.onRegister(u, p);
-      } catch (err) {
-        this.menuAuthStatus.textContent = (err as Error).message || 'Authentication failed.';
-        this.menuAuthStatus.className = 'auth-status error';
-      }
-    };
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      void runAuth('login');
-    });
-    form.querySelector('[data-auth-action="register"]')?.addEventListener('click', () => {
-      void runAuth('register');
-    });
+    this.menu.setAuthState(...args);
   }
 
   toggleAdminConsole(fromMenu = false): Promise<void> { return this.admin.toggleAdminConsole(fromMenu); }
