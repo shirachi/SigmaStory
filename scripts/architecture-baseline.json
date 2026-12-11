@@ -5,7 +5,7 @@
     "src/ui/hud.ts": 585,
     "src/style.css": 10,
     "src/sim/map.ts": 268,
-    "src/sim/player.ts": 785
+    "src/sim/player.ts": 655
   },
   "grandfathered": [
     "src/assets/heroArt.ts",
