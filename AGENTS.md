@@ -98,7 +98,9 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `tests/landmarks.mjs` | Ice Shrine room boss (wake, room combat, reset, saved win), the Mason's Tower, Saltwatch Outpost and their quest lines |
 | `tests/unit/*.test.ts` | Vitest unit tests (`npm run test:unit`): fast, deterministic pins on progression, gear slots, world layout, map sampling and player stats. Stub `Math.random` and `performance.now` |
 | `scripts/check-architecture.mjs` | `npm run check:arch`: layer boundary, monolith ceilings, the 450-line limit, and matching constitution blocks. Baseline in `scripts/architecture-baseline.json` (ceilings only go down: `--ratchet`) |
-| `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
+| `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Then, as a made-up admin on an in-memory fake server, it trades at a shop and uses the Admin Console. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
+| `scripts/compare-slice.mjs` | `npm run verify:slice`: for extractions. Builds the code before and after, plays the same frozen, seeded tour through both and fails if any panel, mesh, pixel or the built stylesheet differs |
+| `scripts/lib/` | Shared by the two checks above: browser and build server (`headless.mjs`), fake game server (`fakeBackend.mjs`), shop and Admin Console checks (`shopAndAdmin.mjs`), frozen game clock and scene census (`frozenPage.mjs`), the tour (`sliceTour.mjs`) |
 | `scripts/verify.mjs` | `npm run verify` / `npm run verify:fast`: runs every gate in order and prints a summary |
 
 ---

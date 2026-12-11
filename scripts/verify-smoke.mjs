@@ -7,7 +7,8 @@
 // page error or console error, and on a soft-lock: the frame loop stalling, the hero unable to move, or a
 // dialog that will not close.
 //
-// It never touches the game server on port 3001, an account or the database.
+// Last, signed in to a made-up admin on an in-memory fake server (scripts/lib/fakeBackend.mjs), it trades at a shop
+// and uses the Admin Console. It never touches the game server on port 3001, a real account or the database.
 //
 //   SMOKE_SEED=1234 npm run verify:smoke     replay a failing run
 //   SMOKE_STEPS=800 npm run verify:smoke     longer fuzz (default 320)
@@ -15,11 +16,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { createFakeBackend } from './lib/fakeBackend.mjs';
+import { launchBrowser, rng, serveBuild } from './lib/headless.mjs';
+import { checkShopAndAdmin } from './lib/shopAndAdmin.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -31,81 +32,6 @@ const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const SKILL_KEYS = ['KeyJ', 'KeyL', 'Digit2', 'Digit3', 'KeyZ', 'KeyX'];
 const PANEL_KEYS = ['KeyI', 'KeyK', 'KeyV', 'KeyB', 'KeyM', 'F3', 'Escape', 'Tab'];
 const OTHER_KEYS = ['KeyQ', 'KeyR', 'KeyE', 'KeyN'];
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
-
-/** mulberry32: the whole run replays from the seed. */
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function serveDist() {
-  const server = createServer(async (req, res) => {
-    const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
-    if (path.startsWith('/api/')) { // no backend: the guest flow must not need one
-      res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"error":"smoke check has no backend"}');
-      return;
-    }
-    const file = normalize(join(DIST, path === '/' ? 'index.html' : path));
-    if (file !== DIST && !file.startsWith(DIST + sep)) { res.writeHead(403).end(); return; }
-    try {
-      const data = await readFile(file);
-      res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' }).end(data);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
-}
-
-const SOFTWARE_GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-
-/** Which WebGL renderer a blank page gets, or null when the browser cannot create a context at all. */
-async function probeWebgl(browser) {
-  const page = await browser.newPage();
-  try {
-    return await page.evaluate(() => {
-      const gl = document.createElement('canvas').getContext('webgl2') ?? document.createElement('canvas').getContext('webgl');
-      if (!gl) return null;
-      const info = gl.getExtension('WEBGL_debug_renderer_info');
-      return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown renderer');
-    });
-  } finally {
-    await page.close();
-  }
-}
-
-async function launchBrowser() {
-  // Without these, Chromium throttles a page it considers backgrounded to about one frame a second.
-  const base = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
-  const headless = !process.env.SMOKE_HEADED;
-  const tried = [];
-  // An installed Chrome or Edge first (no download), then a Playwright-managed Chromium if one is installed.
-  // Headless Chrome uses the real GPU when there is one; software GL is the fallback for machines without.
-  for (const channel of ['chrome', 'msedge', undefined]) {
-    for (const software of process.env.SMOKE_SOFTWARE ? [true] : [false, true]) {
-      let browser;
-      try {
-        browser = await chromium.launch({ channel, headless, args: software ? [...base, ...SOFTWARE_GL] : base });
-        const renderer = await probeWebgl(browser);
-        if (renderer) return { browser, name: channel ?? 'chromium', renderer, slow: software || /swiftshader|llvmpipe|software/i.test(renderer) };
-        tried.push(`${channel ?? 'chromium'}${software ? ' (software GL)' : ''}: no WebGL context`);
-        await browser.close();
-      } catch (err) {
-        await browser?.close().catch(() => {});
-        tried.push(`${channel ?? 'chromium'}: ${String(err.message).split('\n')[0]}`);
-        break; // this browser is not installed: try the next one
-      }
-    }
-  }
-  throw new Error('No Chromium-based browser with WebGL could be launched. Install Chrome or Edge, or run `npx playwright-core install chromium`.\n  ' + tried.join('\n  '));
-}
 
 /** Newest modification time under a folder: the build is stale when a source file is newer than it. */
 function newestMtime(dir) {
@@ -127,8 +53,9 @@ if (sourceAt > builtAt) {
 
 const rand = rng(SEED);
 const pick = (list) => list[Math.floor(rand() * list.length)];
-const server = await serveDist();
-const url = `http://127.0.0.1:${server.address().port}/`;
+const backend = createFakeBackend();
+const server = await serveBuild(DIST, backend);
+const { url } = server;
 const { browser, name: browserName, renderer, slow } = await launchBrowser();
 // Software GL renders a few frames a second and the game clamps each frame to 0.1 s, so game time runs slow:
 // stretch every wait and relax the frame-rate floor instead of failing a machine that has no GPU.
@@ -401,6 +328,7 @@ try {
   stage = 'veteran hero';
   await page.goto('about:blank'); // leaving the game saves the hero; only then is it safe to edit the save
   await context.addInitScript((level) => {
+    if (location.protocol === 'about:') return; // a blank page has no storage
     const key = 'become_sigma_save_v3';
     if (localStorage.getItem('smoke_veteran') === 'done' || !localStorage.getItem(key)) return;
     const save = JSON.parse(localStorage.getItem(key));
@@ -427,7 +355,8 @@ try {
   await wait(300);
   assert(/Jumps: 2\/2/.test(await debugText()), 'A veteran hero should have two jumps available on the ground.');
   await page.keyboard.press('Space');
-  await wait(180);
+  // Not a fixed pause: stretched for software GL, it outlasted the jump and the hero had already landed.
+  assert(await sawText('Jumps: 1/2', 1500), 'The first Space press did not spend a jump.');
   await page.keyboard.press('Space');
   assert(await sawText('Jumps: 0/2', 1500), 'The second Space press did not spend the double jump.');
   await untilGrounded().catch(() => assert.fail('The hero did not land after a double jump.'));
@@ -460,7 +389,10 @@ try {
   await assertCanMove('veteran after the fuzz');
   failFast();
 
-  console.log(`Smoke check passed (seed ${SEED}, ${browserName}${slow ? ', software GL' : ''}): ${heroClass} guest booted with WebGL, walked ${walked.toFixed(1)} tiles, jumped and landed, opened and closed 5 panels and the field journal, survived ${STEPS} fuzzed inputs with zero console or page errors, ${returnedToMenu ? `returned from the main menu ${returnedToMenu}x, ` : ''}then walked ${recovered.toFixed(1)} tiles at ${endFrames} frames/s and resumed the saved hero after a reload. As a Lv.${VETERAN_LEVEL} veteran it double-jumped, cast all four tier-3 skills, rode the snail mount ${ridden.toFixed(1)} tiles and survived ${Math.ceil(STEPS / 2)} more fuzzed inputs.`);
+  // 8. The panels a guest cannot reach, signed in to a made-up admin on a made-up server.
+  const goods = await checkShopAndAdmin({ page, backend, url, wait, openModals, showDebug, failFast, setStage: (name) => { stage = name; } });
+
+  console.log(`Smoke check passed (seed ${SEED}, ${browserName}${slow ? ', software GL' : ''}): ${heroClass} guest booted with WebGL, walked ${walked.toFixed(1)} tiles, jumped and landed, opened and closed 5 panels and the field journal, survived ${STEPS} fuzzed inputs with zero console or page errors, ${returnedToMenu ? `returned from the main menu ${returnedToMenu}x, ` : ''}then walked ${recovered.toFixed(1)} tiles at ${endFrames} frames/s and resumed the saved hero after a reload. As a Lv.${VETERAN_LEVEL} veteran it double-jumped, cast all four tier-3 skills, rode the snail mount ${ridden.toFixed(1)} tiles and survived ${Math.ceil(STEPS / 2)} more fuzzed inputs. It traded at a shop with ${goods} goods and used the Admin Console against a fake server.`);
 } catch (err) {
   console.error(`Smoke check FAILED at stage "${stage}" (seed ${SEED}). Replay with: SMOKE_SEED=${SEED} npm run verify:smoke`);
   if (trail.length) console.error('Last inputs: ' + trail.join('  '));

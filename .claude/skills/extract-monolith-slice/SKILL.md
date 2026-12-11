@@ -3,7 +3,7 @@ name: extract-monolith-slice
 description: "Checklist for safely moving ONE self-contained feature out of a frozen monolith (hud.ts, scene.ts, player.ts, map.ts or style.css) into its own module without changing behaviour."
 argument-hint: "<monolith path> <slice name> -> <new module path>"
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git status*), Bash(git branch*), Bash(git switch*), Bash(git add*), Bash(git commit*), Bash(git diff*), Bash(git log*), Bash(npm run verify), Bash(npm run verify:fast), Bash(npm run verify:smoke), Bash(npm run check:arch), Bash(npm run typecheck), Bash(npm run test:unit), Bash(npm run build), Bash(node scripts/check-architecture.mjs --ratchet), Bash(wc -l*)
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git status*), Bash(git branch*), Bash(git switch*), Bash(git add*), Bash(git commit*), Bash(git diff*), Bash(git log*), Bash(npm run verify), Bash(npm run verify:fast), Bash(npm run verify:smoke), Bash(npm run verify:slice), Bash(npm run check:arch), Bash(npm run typecheck), Bash(npm run test:unit), Bash(npm run build), Bash(node scripts/check-architecture.mjs --ratchet), Bash(wc -l*)
 ---
 
 # Extract Monolith Slice
@@ -41,8 +41,9 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 
 1. `npm run verify:fast` (architecture check, typecheck, unit tests, build, smoke). Fix wiring errors and rerun until it exits 0.
 2. `node scripts/check-architecture.mjs --ratchet` to lower the monolith's ceiling to its new size. Commit the changed `scripts/architecture-baseline.json` with the slice.
-3. `npm run verify` (adds the integration suites) before the commit.
-4. If the slice has pure logic that no unit test covers, add one in `tests/unit/` that pins what the code does today.
+3. `npm run verify:slice` before the commit. It plays the same scripted tour through `HEAD` and your changes and fails if any panel, mesh, pixel or the built stylesheet differs. It takes several minutes. A difference means the slice changed behaviour: the message names the stop and shows the lines or pictures. If the tour never shows the thing you are moving, add a stop for it to `scripts/lib/sliceTour.mjs` in its own commit before the slice.
+4. `npm run verify` (adds the integration suites) before the commit.
+5. If the slice has pure logic that no unit test covers, add one in `tests/unit/` that pins what the code does today.
 
 A check that fails means the wiring is wrong. Never loosen a test, a pin or a baseline to pass. A moved pin in `tests/unit/pins/` during an extraction means behaviour changed: an extraction never regenerates pins.
 
@@ -52,7 +53,7 @@ A check that fails means the wiring is wrong. Never loosen a test, a pin or a ba
 - Message: `refactor(<area>): extract <slice-name> from <monolith>`.
 - Show `git diff --stat HEAD~1` and the monolith's line count before and after.
 - Give the one-line undo: `git revert --no-edit HEAD` (safe after a push), or `git reset --hard HEAD~1` if the commit has not been pushed.
-- List what the automated checks cannot see for this slice and should be looked at in the game (for example, the Admin Console needs an admin login the smoke check does not have).
+- List what the automated checks cannot see for this slice and should be looked at in the game (sound, for example, and anything the tour in `scripts/lib/sliceTour.mjs` never reaches).
 - List the unrelated problems you noticed and left alone.
 
 ## Suggested order (lowest coupling first)

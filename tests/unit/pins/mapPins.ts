@@ -16,6 +16,11 @@ export const PINNED_MAP = {
     fastTravel: 'af8dd660ee684dcf', houses: '466931d8d26bd488', ponds: '6dcc319f2998221d', frame: 'b2729490012bd674',
     all: 'adfd35c880295053',
   },
+  /** Digests of the lists in build order (helpers/mapOrder.ts). */
+  order: {
+    props: '60904981cf479db7', npcs: '68b5d61a8614f933', houses: '5008290cedfc22b7', settlements: '2baeb8cc12031fc7',
+    ponds: '55ffaaeff33042ec', startingMobs: 'a7256cb1168cac71',
+  },
   tileBlocks: {
     'x0-206 z0-141': 'bd0656572bfe7b1c', 'x206-412 z0-141': '659b0585f2a50aec',
     'x412-618 z0-141': 'a24219e9417554cd', 'x618-824 z0-141': '469c696d852e57b8',

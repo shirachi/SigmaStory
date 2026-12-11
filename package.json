@@ -7,6 +7,7 @@
     "verify": "node scripts/verify.mjs",
     "verify:fast": "node scripts/verify.mjs --fast",
     "verify:smoke": "node scripts/verify-smoke.mjs",
+    "verify:slice": "node scripts/compare-slice.mjs",
     "smoke": "node scripts/verify-smoke.mjs",
     "check:arch": "node scripts/check-architecture.mjs",
     "typecheck": "tsc --noEmit",

@@ -26,7 +26,9 @@ The steps, runnable on their own:
 3. `npm run test:unit`: Vitest, `tests/unit/*.test.ts`. Fast and deterministic.
 4. `npm run build`: typecheck plus `vite build` into `dist/`.
 5. `npm test` and `npm run test:extended`: the integration suites in `tests/*.mjs` (full verify only).
-6. `npm run verify:smoke`: rebuilds `dist/` if `src/` is newer, serves it on a spare port and opens it in headless Chromium (your installed Chrome or Edge) as a guest. It walks, jumps, opens every panel and the field journal, fuzzes movement, jumps, skills and the `[I]` `[K]` `[V]` `[B]` `[M]` `F3` `Esc` toggles, reloads and resumes the save, then repeats as a Lv.45 veteran with double jump, all four tier-3 skills and the snail mount. It prints its seed; rerun a failure with `SMOKE_SEED=<seed> npm run verify:smoke` (`SMOKE_STEPS=800` for a longer fuzz, `SMOKE_HEADED=1` to watch).
+6. `npm run verify:smoke`: rebuilds `dist/` if `src/` is newer, serves it on a spare port and opens it in headless Chromium (your installed Chrome or Edge) as a guest. It walks, jumps, opens every panel and the field journal, fuzzes movement, jumps, skills and the `[I]` `[K]` `[V]` `[B]` `[M]` `F3` `Esc` toggles, reloads and resumes the save, then repeats as a Lv.45 veteran with double jump, all four tier-3 skills and the snail mount. Last, signed in as a made-up admin on an in-memory fake server, it buys and sells at the blacksmith and edits, saves and deletes fake players in the Admin Console. It prints its seed; rerun a failure with `SMOKE_SEED=<seed> npm run verify:smoke` (`SMOKE_STEPS=800` for a longer fuzz, `SMOKE_HEADED=1` to watch).
+
+`npm run verify:slice` is a separate check, for extractions only: it proves the game came out identical (see the `extract-monolith-slice` skill). It is not part of the gate because a feature or a fix is supposed to change what the game shows.
 
 ## Reading a failure
 
@@ -38,7 +40,7 @@ The steps, runnable on their own:
 
 ## What the gate cannot see
 
-- The Admin Console (it needs an admin login), boss fights, shops and quests in the browser: the smoke hero is a guest in the starting zone.
+- Boss fights and quests in the browser, and the real game server: the Admin Console and shop checks talk to a fake one.
 - Art and layout. A panel that renders in the wrong place still passes.
 - Unit tests are not typechecked by `npm run typecheck` (`tsconfig.json` covers `src/` only); Vitest only transpiles them.
 
@@ -47,5 +49,5 @@ Say so in the report when a change touches one of these, and look at it in the g
 ## Rules
 
 - Fix a failure at its cause. Never delete, skip or loosen a test or a baseline to get green.
-- Never point any check at port 3001, the admin account or `server/database.sqlite`. The smoke check uses its own port, a fresh browser profile and a guest hero.
+- Never point any check at port 3001, the admin account or `server/database.sqlite`. The smoke check uses its own port, a fresh browser profile, a guest hero and a fake server for the admin part.
 - Report the result honestly: which command ran, that it exited 0, or the failing step and its output.
