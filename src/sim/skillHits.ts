@@ -8,6 +8,13 @@ import { recalcPlayerDerivedStats } from './playerStats';
 import { inTidalWave } from './tidalWave';
 import { GameMap, MobState, PlayerState, SimEvent, WorldDrop } from './types';
 
+let projCounter = 0;
+
+/** Id for the next shot the hero fires. */
+export function nextProjectileId(): string {
+  return `proj_${projCounter++}`;
+}
+
 /** Rolls one hit in [min, max] with the hero's crit chance (×1.45 on a crit). */
 export function rollPlayerDamage(player: Readonly<PlayerState>, min: number, max: number): { dmg: number; isCrit: boolean } {
   return rollDamage(player, min, max);
