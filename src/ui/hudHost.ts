@@ -69,4 +69,5 @@ export interface HudHost {
   pushToast(text: string, tone?: 'info' | 'loot' | 'warn' | 'epic', icon?: string): void;
   isAdmin(): boolean;
   keybinds(): KeybindMap;
+  refreshSkillDock(): void;
 }
