@@ -19,4 +19,7 @@ export const ALIEN_Z = 380;
 export const MAP_DEPTH = BASE_DEPTH;
 export const OX = 170;
 export const OZ = 206;
+/** How far Training Meadow's original 90×70 map moved when the world was doubled around it. */
+export const TMX = 80;
+export const TMZ = 72;
 export const XENON_GATE_X = 254;
