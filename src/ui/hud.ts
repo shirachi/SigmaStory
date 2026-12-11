@@ -2,13 +2,7 @@ import { skillIconHtml } from '../assets/skillIcons';
 import { AudioSettings } from '../audio/audioEngine';
 import { getActiveClassSkills } from '../data/items';
 import { QUEST_BY_ID } from '../data/quests';
-import {
-  DEFAULT_KEYBINDS,
-  formatKeyCode,
-  KEYBIND_META,
-  KeybindAction,
-  KeybindMap,
-} from '../input/keybinds';
+import { formatKeyCode, KeybindMap } from '../input/keybinds';
 import { getTileAt } from '../sim/map';
 import { bossPhaseMarks, bossPhaseName, isBossShielded } from '../sim/bossPhases';
 import { RING_SLOTS } from '../sim/gearSlots';
@@ -35,10 +29,11 @@ export type { HudCallbacks } from './hudHost';
 import { MainMenu } from './mainMenu';
 import { MinimapController } from './minimap';
 import { NpcDialog } from './npcDialog';
+import { SettingsPanel } from './settingsPanel';
 import { FieldGuide } from './fieldGuide';
 import { HUNTS } from '../sim/fieldJournal';
-import { FRAME_CAPS, FrameCap, normalizeFrameCap } from '../render/framePacing';
-import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, clampBrightness, loadDisplaySettings } from '../displaySettings';
+import { FRAME_CAPS } from '../render/framePacing';
+import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, loadDisplaySettings } from '../displaySettings';
 import { questTitleHtml } from './questHtml';
 
 interface PlateRefs {
@@ -61,23 +56,16 @@ export class HudController {
   private readonly guideBackdrop: HTMLElement;
   private readonly huntStatus: HTMLElement;
   private readonly pinStatus: HTMLElement;
-  private settingsTab: 'menu' | 'keybinds' | 'audio' | 'video' = 'menu';
-  private returnToMenuFromSettings = false;
   private bossFlashTimer = 0;
   private bossPhaseBannerTimer = 0;
   private lastBossKind: MobState['kind'] | null = null;
   private lastBossPhase = -1;
   private lastBossEnraged = false;
-  private keybinds: KeybindMap;
-  private listeningKeybindAction: KeybindAction | null = null;
   private lastZoneId = '';
   private zoneBannerTimer = 0;
   private getPlayerFn: (() => Readonly<PlayerState>) | null = null;
   private debugVisible = false;
   private fpsSmoothed = 60;
-  private currentPixelScale = 2.0;
-  private shadowsEnabled = true;
-  private screenShakeEnabled = true;
 
   private readonly feed: CombatFeed;
   private readonly admin: AdminConsole;
@@ -87,6 +75,7 @@ export class HudController {
   private readonly skillDock: SkillDock;
   private readonly character: CharacterSheet;
   private readonly menu: MainMenu;
+  private readonly settings: SettingsPanel;
   private readonly mobHudLayer: HTMLElement;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
@@ -132,19 +121,10 @@ export class HudController {
   private readonly menuBackdrop: HTMLElement;
   private readonly settingsUpgradeBang: HTMLElement;
   private readonly statsUpgradeBang: HTMLElement;
-  private readonly settingsAdminTravelWrap: HTMLElement;
-  private readonly settingsAdminTravelSelect: HTMLSelectElement;
   private readonly invBackdrop: HTMLElement;
   private readonly charBackdrop: HTMLElement;
   private readonly questBackdrop: HTMLElement;
   private readonly settingsBackdrop: HTMLElement;
-  private readonly settingsMenuPane: HTMLElement;
-  private readonly settingsKeybindsPane: HTMLElement;
-  private readonly settingsAudioPane: HTMLElement;
-  private readonly settingsVideoPane: HTMLElement;
-  private readonly settingsApplyBar: HTMLElement;
-  private readonly settingsApplyStatus: HTMLElement;
-  private readonly settingsAdminBtn: HTMLButtonElement;
   private readonly npcBackdrop: HTMLElement;
   private readonly adminBackdrop: HTMLElement;
   private readonly deathBackdrop: HTMLElement;
@@ -158,20 +138,10 @@ export class HudController {
   private lastQuestTrackerHtml = '';
   private debugRefreshAccum = 0;
   private readonly textCache = new Map<HTMLElement, string>();
-  private draftAudio: AudioSettings;
-  private draftResolution = 'auto';
-  private draftDisplayMode: 'windowed' | 'fullscreen' = 'windowed';
-  private draftPixelScale = 2;
-  private draftShadows = true;
-  private draftShake = true;
-  private draftFrameCap: FrameCap = loadDisplaySettings().frameCap;
-  private draftBrightness = loadDisplaySettings().brightness;
-  private frameCapShown: FrameCap = loadDisplaySettings().frameCap;
   private pinArrowActive = false;
   private pinTextTimer = 0;
   private pinArrowPos = '';
   private pinArrowDeg = NaN;
-  private settingsDirty = false;
 
   private setTxt(el: HTMLElement, val: string): void {
     if (this.textCache.get(el) !== val) {
@@ -190,7 +160,6 @@ export class HudController {
     callbacks: HudCallbacks,
   ) {
     this.map = map;
-    this.keybinds = { ...initialKeybinds };
     this.callbacks = callbacks;
     const host: HudHost = {
       callbacks,
@@ -199,10 +168,9 @@ export class HudController {
       setModal: (next) => this.setModal(next),
       pushToast: (...args) => this.pushToast(...args),
       isAdmin: () => this.menu.isAdmin(),
-      keybinds: () => this.keybinds,
+      keybinds: () => this.settings.keybinds,
       refreshSkillDock: () => this.skillDock.invalidate(),
     };
-    this.draftAudio = { ...audioSettings };
 
     const sortedTravel = [...this.map.fastTravelPoints].sort((a, b) => (a.minLevel ?? 0) - (b.minLevel ?? 0));
     const travelOptionsHtml = sortedTravel
@@ -652,8 +620,6 @@ export class HudController {
     this.menuBackdrop = container.querySelector('[data-modal="menu"]')!;
     this.settingsUpgradeBang = container.querySelector('[data-role="settings-upgrade-bang"]')!;
     this.statsUpgradeBang = container.querySelector('[data-role="stats-upgrade-bang"]')!;
-    this.settingsAdminTravelWrap = container.querySelector('[data-role="settings-admin-travel-wrap"]')!;
-    this.settingsAdminTravelSelect = container.querySelector('[data-role="settings-admin-travel-select"]') as HTMLSelectElement;
     this.invBackdrop = container.querySelector('[data-modal="inventory"]')!;
     this.inventory = new InventoryPanel(container, host);
     this.charBackdrop = container.querySelector('[data-modal="character"]')!;
@@ -661,13 +627,6 @@ export class HudController {
     this.questBackdrop = container.querySelector('[data-modal="quests"]')!;
     this.questLog = new QuestLog(container, host);
     this.settingsBackdrop = container.querySelector('[data-modal="settings"]')!;
-    this.settingsMenuPane = container.querySelector('[data-role="settings-pane-menu"]')!;
-    this.settingsKeybindsPane = container.querySelector('[data-role="settings-pane-keybinds"]')!;
-    this.settingsAudioPane = container.querySelector('[data-role="settings-pane-audio"]')!;
-    this.settingsVideoPane = container.querySelector('[data-role="settings-pane-video"]')!;
-    this.settingsApplyBar = container.querySelector('[data-role="settings-apply-bar"]')!;
-    this.settingsApplyStatus = container.querySelector('[data-role="settings-apply-status"]')!;
-    this.settingsAdminBtn = container.querySelector('[data-btn="open-admin-settings"]') as HTMLButtonElement;
     this.npcBackdrop = container.querySelector('[data-modal="npc"]')!;
     this.npc = new NpcDialog(container, host);
     this.adminBackdrop = container.querySelector('[data-modal="admin"]')!;
@@ -701,8 +660,10 @@ export class HudController {
       onEnterGame: () => { this.lastZoneId = ''; },
       openAdmin: () => void this.toggleAdminConsole(true),
     });
-    this.renderKeybindsPane();
-    this.applySettingsTab();
+    this.settings = new SettingsPanel(container, host, audioSettings, initialKeybinds, {
+      openAdmin: () => void this.toggleAdminConsole(false),
+      returnToTitle: () => this.menu.returnToStart(),
+    });
     this.bindEvents(container);
   }
 
@@ -712,33 +673,6 @@ export class HudController {
       this.callbacks.onUiClick();
       this.callbacks.onInteractClick();
     });
-    const openSettingsFromMenu = () => {
-      this.callbacks.onUiClick();
-      this.returnToMenuFromSettings = true;
-      this.settingsTab = 'video';
-      this.applySettingsTab();
-      this.setModal('settings');
-    };
-    container.querySelector('[data-btn="open-settings-from-menu"]')?.addEventListener('click', openSettingsFromMenu);
-    container.querySelector('[data-btn="open-settings-from-menu-ready"]')?.addEventListener('click', openSettingsFromMenu);
-
-    container.querySelector('[data-btn="settings-admin-travel-go"]')?.addEventListener('click', () => {
-      if (!this.menu.isAdmin()) return;
-      this.callbacks.onUiClick();
-      const pointId = this.settingsAdminTravelSelect.value;
-      this.setModal(null);
-      this.callbacks.onAdminFastTravel(pointId);
-    });
-
-    container.querySelectorAll('[data-settings-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        this.cancelKeybindListen();
-        this.settingsTab = btn.getAttribute('data-settings-tab') as 'menu' | 'keybinds' | 'audio' | 'video';
-        this.applySettingsTab();
-      });
-    });
-
     container.querySelector('[data-btn="toggle-minimap"]')?.addEventListener('click', () => {
       this.callbacks.onUiClick();
       this.toggleMinimapZoom();
@@ -795,159 +729,11 @@ export class HudController {
       this.callbacks.onFastTravelTown();
     });
 
-    container.querySelector('[data-btn="settings"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.toggleSettings();
-    });
-
     container.querySelectorAll('[data-btn="close-modal"]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.callbacks.onUiClick();
         this.setModal(null);
       });
-    });
-
-    container.querySelector('[data-btn="close-settings"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.cancelKeybindListen();
-      this.setModal(this.returnToMenuFromSettings ? 'menu' : null);
-      this.returnToMenuFromSettings = false;
-    });
-
-    container.querySelector('[data-btn="return-main-menu"]')?.addEventListener('click', () => {
-      if (!this.returnToMenuFromSettings) this.callbacks.onLeaveGame();
-      this.callbacks.onUiClick();
-      this.cancelKeybindListen();
-      this.returnToMenuFromSettings = false;
-      this.menu.returnToStart();
-    });
-
-    container.querySelector('[data-btn="save-now"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      void this.callbacks.onManualSave();
-    });
-
-    this.settingsAdminBtn.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.returnToMenuFromSettings = false;
-      void this.toggleAdminConsole(false);
-    });
-
-    const markSettingsDirty = () => {
-      this.settingsDirty = true;
-      this.settingsApplyStatus.textContent = 'Pending changes — click Apply to save.';
-      this.settingsApplyStatus.classList.add('dirty');
-    };
-
-    const bindRange = (attr: string, key: 'master' | 'bgm' | 'sfx') => {
-      const el = container.querySelector(`[data-setting="${attr}"]`) as HTMLInputElement | null;
-      el?.addEventListener('input', () => {
-        this.draftAudio = { ...this.draftAudio, [key]: Number(el.value) / 100 };
-        markSettingsDirty();
-      });
-    };
-    bindRange('master', 'master');
-    bindRange('bgm', 'bgm');
-    bindRange('sfx', 'sfx');
-
-    const resSel = container.querySelector('[data-setting="resolution"]') as HTMLSelectElement | null;
-    resSel?.addEventListener('change', () => {
-      this.callbacks.onUiClick();
-      this.draftResolution = resSel.value;
-      markSettingsDirty();
-    });
-
-    const winBtn = container.querySelector('[data-setting-display="windowed"]') as HTMLButtonElement | null;
-    const fsBtn = container.querySelector('[data-setting-display="fullscreen"]') as HTMLButtonElement | null;
-    const syncDisplayButtons = () => {
-      winBtn?.classList.toggle('primary', this.draftDisplayMode === 'windowed');
-      fsBtn?.classList.toggle('primary', this.draftDisplayMode === 'fullscreen');
-    };
-    winBtn?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.draftDisplayMode = 'windowed';
-      syncDisplayButtons();
-      markSettingsDirty();
-    });
-    fsBtn?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.draftDisplayMode = 'fullscreen';
-      syncDisplayButtons();
-      markSettingsDirty();
-    });
-    document.addEventListener('fullscreenchange', () => {
-      this.draftDisplayMode = document.fullscreenElement ? 'fullscreen' : 'windowed';
-      syncDisplayButtons();
-    });
-    this.draftDisplayMode = document.fullscreenElement ? 'fullscreen' : 'windowed';
-    syncDisplayButtons();
-
-    const pixelSel = container.querySelector('[data-setting="pixelScale"]') as HTMLSelectElement | null;
-    pixelSel?.addEventListener('change', () => {
-      this.draftPixelScale = Number(pixelSel.value);
-      markSettingsDirty();
-    });
-
-    const capSel = container.querySelector('[data-setting="frameCap"]') as HTMLSelectElement | null;
-    capSel?.addEventListener('change', () => {
-      this.draftFrameCap = normalizeFrameCap(capSel.value);
-      markSettingsDirty();
-    });
-    const brightSlider = container.querySelector('[data-setting="brightness"]') as HTMLInputElement | null;
-    const brightValue = container.querySelector('[data-role="brightness-value"]') as HTMLElement | null;
-    brightSlider?.addEventListener('input', () => {
-      this.draftBrightness = clampBrightness(brightSlider.value);
-      if (brightValue) brightValue.textContent = `${this.draftBrightness}%`;
-      markSettingsDirty();
-    });
-
-    const shadowBtn = container.querySelector('[data-setting-toggle="shadows"]') as HTMLButtonElement | null;
-    shadowBtn?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.draftShadows = !this.draftShadows;
-      shadowBtn.textContent = this.draftShadows ? 'ON' : 'OFF';
-      markSettingsDirty();
-    });
-
-    const shakeBtn = container.querySelector('[data-setting-toggle="shake"]') as HTMLButtonElement | null;
-    shakeBtn?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.draftShake = !this.draftShake;
-      shakeBtn.textContent = this.draftShake ? 'ON' : 'OFF';
-      markSettingsDirty();
-    });
-
-    container.querySelector('[data-btn="apply-settings"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.callbacks.onUpdateAudio({ ...this.draftAudio });
-      this.currentPixelScale = this.draftPixelScale;
-      this.shadowsEnabled = this.draftShadows;
-      this.screenShakeEnabled = this.draftShake;
-      const resPatch =
-        this.draftResolution === 'auto'
-          ? { width: null, height: null }
-          : (() => {
-              const [w, h] = this.draftResolution.split('x').map(Number);
-              return { width: w || null, height: h || null };
-            })();
-      this.callbacks.onUpdateGraphics({
-        pixelScale: this.currentPixelScale,
-        resolution: resPatch,
-        shadows: this.shadowsEnabled,
-        screenShake: this.screenShakeEnabled,
-        frameCap: this.draftFrameCap,
-        brightness: this.draftBrightness,
-      });
-      this.frameCapShown = this.draftFrameCap;
-      if (this.draftDisplayMode === 'fullscreen' && !document.fullscreenElement) {
-        void document.documentElement.requestFullscreen().catch(() => {});
-      } else if (this.draftDisplayMode === 'windowed' && document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => {});
-      }
-      this.settingsDirty = false;
-      this.settingsApplyStatus.textContent = '✓ Settings applied!';
-      this.settingsApplyStatus.classList.remove('dirty');
-      this.pushToast('⚙ Audio & Video settings applied!', 'info');
     });
   }
 
@@ -955,12 +741,12 @@ export class HudController {
     this.getPlayerFn = getPlayer;
     document.querySelector('[data-btn="inventory"]')?.addEventListener('click', () => {
       this.callbacks.onUiClick();
-      this.returnToMenuFromSettings = false;
+      this.settings.returnToMenuFromSettings = false;
       this.toggleInventory(getPlayer());
     });
     document.querySelector('[data-btn="character"]')?.addEventListener('click', () => {
       this.callbacks.onUiClick();
-      this.returnToMenuFromSettings = false;
+      this.settings.returnToMenuFromSettings = false;
       this.toggleCharacterSheet(getPlayer());
     });
     document.querySelector('[data-btn="hero-skills"]')?.addEventListener('click', () => {
@@ -969,120 +755,13 @@ export class HudController {
     });
     document.querySelector('[data-btn="quests"]')?.addEventListener('click', () => {
       this.callbacks.onUiClick();
-      this.returnToMenuFromSettings = false;
+      this.settings.returnToMenuFromSettings = false;
       this.toggleQuestLog(getPlayer());
     });
   }
 
-  private applySettingsTab(): void {
-    const gameMenu = this.settingsBackdrop.querySelector<HTMLButtonElement>('[data-settings-tab="menu"]');
-    if (gameMenu) gameMenu.hidden = this.returnToMenuFromSettings;
-    this.settingsBackdrop.querySelectorAll('[data-settings-tab]').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-settings-tab') === this.settingsTab);
-    });
-    this.settingsMenuPane.classList.toggle('hidden', this.settingsTab !== 'menu');
-    this.settingsKeybindsPane.classList.toggle('hidden', this.settingsTab !== 'keybinds');
-    this.settingsAudioPane.classList.toggle('hidden', this.settingsTab !== 'audio');
-    this.settingsAudioPane.style.display = this.settingsTab === 'audio' ? 'flex' : 'none';
-    this.settingsVideoPane.classList.toggle('hidden', this.settingsTab !== 'video');
-    this.settingsVideoPane.style.display = this.settingsTab === 'video' ? 'flex' : 'none';
-    const showApply = this.settingsTab === 'audio' || this.settingsTab === 'video';
-    this.settingsApplyBar.classList.toggle('hidden', !showApply);
-    if (showApply && !this.settingsDirty) {
-      this.settingsApplyStatus.textContent = 'Adjust settings, then click Apply.';
-      this.settingsApplyStatus.classList.remove('dirty');
-    }
-  }
-
-  private readonly handleKeybindCapture = (e: KeyboardEvent): void => {
-    if (!this.listeningKeybindAction) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.code === 'Escape') {
-      this.cancelKeybindListen();
-      return;
-    }
-    const action = this.listeningKeybindAction;
-    this.keybinds = { ...this.keybinds, [action]: e.code };
-    this.cancelKeybindListen();
-    this.callbacks.onUpdateKeybinds(this.keybinds);
-    this.skillDock.invalidate();
-    this.renderKeybindsPane();
-    this.pushToast(`Rebound ${KEYBIND_META.find((m) => m.action === action)?.label ?? action} → [${formatKeyCode(e.code)}]`, 'info');
-  };
-
-  private cancelKeybindListen(): void {
-    if (this.listeningKeybindAction) {
-      window.removeEventListener('keydown', this.handleKeybindCapture, true);
-      this.listeningKeybindAction = null;
-      this.renderKeybindsPane();
-    }
-  }
-
-  private renderKeybindsPane(): void {
-    const groups: Array<'Movement' | 'Combat & Skills' | 'Menus & Utility'> = [
-      'Movement',
-      'Combat & Skills',
-      'Menus & Utility',
-    ];
-    const sectionsHtml = groups
-      .map((grp) => {
-        const rows = KEYBIND_META.filter((m) => m.group === grp)
-          .map((m) => {
-            const listening = this.listeningKeybindAction === m.action;
-            const keyLabel = listening ? 'Press any key...' : formatKeyCode(this.keybinds[m.action]);
-            return `
-              <div class="keybind-row">
-                <div>
-                  <strong>${m.label}</strong>
-                  ${m.hint ? `<span style="color:var(--hud-muted);font-size:9px;margin-left:5px;">${m.hint}</span>` : ''}
-                </div>
-                <button type="button" class="pixel-btn ${listening ? 'primary' : ''}" style="min-width:92px;padding:4px 8px;font-size:10px;" data-rebind="${m.action}">${keyLabel}</button>
-              </div>
-            `;
-          })
-          .join('');
-        return `
-          <div style="margin-bottom:8px;">
-            <div style="font-size:10px;font-weight:900;color:var(--gold);text-transform:uppercase;margin-bottom:4px;">${grp}</div>
-            <div style="display:flex;flex-direction:column;gap:4px;">${rows}</div>
-          </div>
-        `;
-      })
-      .join('');
-
-    this.settingsKeybindsPane.innerHTML = `
-      <div class="keybinds-scroll">${sectionsHtml}</div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
-        <span style="font-size:10px;color:var(--hud-muted);">Click any key to customize (ESC cancels).</span>
-        <button type="button" class="pixel-btn" data-btn="reset-keybinds">↺ Reset Defaults</button>
-      </div>
-    `;
-
-    this.settingsKeybindsPane.querySelectorAll('[data-rebind]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        const action = btn.getAttribute('data-rebind') as KeybindAction;
-        this.cancelKeybindListen();
-        this.listeningKeybindAction = action;
-        window.addEventListener('keydown', this.handleKeybindCapture, true);
-        this.renderKeybindsPane();
-      });
-    });
-
-    this.settingsKeybindsPane.querySelector('[data-btn="reset-keybinds"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.cancelKeybindListen();
-      this.keybinds = { ...DEFAULT_KEYBINDS };
-      this.callbacks.onUpdateKeybinds(this.keybinds);
-      this.skillDock.invalidate();
-      this.renderKeybindsPane();
-      this.pushToast('Keyboard bindings reset to defaults!', 'info');
-    });
-  }
-
   toggleMinimapZoom(): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
+    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     const activeMap = this.roomMinimap ?? this.minimap;
     // Cycle cleanly: Small Map -> Big Map -> Field Journal World Map -> Small Map!
     if (this.activeModal === 'journal' || this.mapCycleState === 'journal') {
@@ -1130,7 +809,7 @@ export class HudController {
   }
 
   toggleJournal(): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
+    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     if (this.activeModal === 'journal') this.setModal(null);
     else {
       this.fieldGuide.render();
@@ -1158,16 +837,16 @@ export class HudController {
   enterCharacterCreation(): void { this.menu.enterCharacterCreation(); }
 
   setAuthState(...args: Parameters<MainMenu['setAuthState']>): void {
-    const isAdmin = args[0]?.role === 'admin';
-    this.settingsAdminBtn.classList.toggle('hidden', !isAdmin);
-    this.settingsAdminTravelWrap.classList.toggle('hidden', !isAdmin);
+    this.settings.setAdmin(args[0]?.role === 'admin');
     this.menu.setAuthState(...args);
   }
 
   toggleAdminConsole(fromMenu = false): Promise<void> { return this.admin.toggleAdminConsole(fromMenu); }
 
+  toggleSettings(): void { this.settings.toggleSettings(); }
+
   toggleInventory(player?: Readonly<PlayerState>): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
+    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     if (this.activeModal === 'inventory') this.setModal(null);
     else {
       this.setModal('inventory');
@@ -1176,7 +855,7 @@ export class HudController {
   }
 
   toggleCharacterSheet(player?: Readonly<PlayerState>): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
+    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     if (this.activeModal === 'character') this.setModal(null);
     else {
       if (player) this.character.activeJobTab = player.jobTier;
@@ -1186,31 +865,11 @@ export class HudController {
   }
 
   toggleQuestLog(player?: Readonly<PlayerState>): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
+    if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     if (this.activeModal === 'quests') this.setModal(null);
     else {
       this.setModal('quests');
       if (player) this.questLog.render(player);
-    }
-  }
-
-  toggleSettings(): void {
-    if (this.activeModal === 'menu' || this.activeModal === 'dead') return;
-    if (this.activeModal === 'settings') {
-      this.cancelKeybindListen();
-      this.setModal(this.returnToMenuFromSettings ? 'menu' : null);
-      this.returnToMenuFromSettings = false;
-    } else if (this.activeModal !== null) {
-      this.setModal(null);
-    } else {
-      this.returnToMenuFromSettings = false;
-      this.settingsTab = 'menu';
-      this.applySettingsTab();
-      this.setModal('settings');
-      if (this.getPlayerFn) {
-        // Refresh keybinds view cleanly
-        this.renderKeybindsPane();
-      }
     }
   }
 
@@ -1541,8 +1200,8 @@ export class HudController {
     this.setTxt(
       this.apSpHint,
       player.ap > 0 || freeSp > 0
-        ? `+${player.ap} AP · +${freeSp} SP [${formatKeyCode(this.keybinds.character)}]`
-        : `Stats & Skills [${formatKeyCode(this.keybinds.character)}]`,
+        ? `+${player.ap} AP · +${freeSp} SP [${formatKeyCode(this.settings.keybinds.character)}]`
+        : `Stats & Skills [${formatKeyCode(this.settings.keybinds.character)}]`,
     );
 
     // Flashing yellow exclamation mark (!) in Settings button & Stats tile whenever AP or SP can be upgraded!
@@ -1701,7 +1360,7 @@ export class HudController {
     if (doorway && this.activeModal === null) {
       this.npcPrompt.classList.remove('hidden');
       const isSign = doorway.startsWith('Read:');
-      this.npcPrompt.textContent = `[${formatKeyCode(this.keybinds.interact)}] ${player.journal.roomId || isSign ? '' : 'Enter '}${doorway}`;
+      this.npcPrompt.textContent = `[${formatKeyCode(this.settings.keybinds.interact)}] ${player.journal.roomId || isSign ? '' : 'Enter '}${doorway}`;
       if (doorAnchor) {
         const pt = project(doorAnchor.x, doorAnchor.y, doorAnchor.z);
         const sx = Math.max(76, Math.min(window.innerWidth - 76, Math.round(pt.x)));
@@ -1714,7 +1373,7 @@ export class HudController {
       }
     } else if (nearbyNpc && this.activeModal === null) {
       this.npcPrompt.classList.remove('hidden');
-      this.npcPrompt.textContent = `[${formatKeyCode(this.keybinds.interact)}] ${nearbyNpc.name}`;
+      this.npcPrompt.textContent = `[${formatKeyCode(this.settings.keybinds.interact)}] ${nearbyNpc.name}`;
       const pt = project(nearbyNpc.x, nearbyNpc.baseY + 2.35, nearbyNpc.z);
       const sx = Math.max(76, Math.min(window.innerWidth - 76, Math.round(pt.x)));
       const sy = Math.max(58, Math.min(window.innerHeight - 86, Math.round(pt.y)));
@@ -1755,7 +1414,7 @@ export class HudController {
         `Gear: ${eqSummary}`,
         `Nearby: ${nearbyCount} mobs in 34m | Closest: ${nearestMob ? `${nearestMob.kind}(LV.${nearestMob.level} ${nearestMob.hp}/${nearestMob.maxHp} ${nearestMob.state} ${nearestDist.toFixed(1)}m)` : 'none'}`,
         `Interact: NPC=${nearbyNpc?.id ?? 'none'} | Door/Sign=${doorway ?? 'none'} | Boss=${activeBoss?.kind ?? 'none'}`,
-        `View: Cam=${cameraMode} | Pixel=${this.currentPixelScale}x | Win=${window.innerWidth}x${window.innerHeight} | FPS=${Math.round(this.fpsSmoothed)} (cap ${this.frameCapShown === 0 ? 'unlimited' : this.frameCapShown}) | Map=${this.map.width}x${this.map.depth}`,
+        `View: Cam=${cameraMode} | Pixel=${this.settings.currentPixelScale}x | Win=${window.innerWidth}x${window.innerHeight} | FPS=${Math.round(this.fpsSmoothed)} (cap ${this.settings.frameCapShown === 0 ? 'unlimited' : this.settings.frameCapShown}) | Map=${this.map.width}x${this.map.depth}`,
       ];
       this.lastDebugPlainText = lines.join('\n');
       this.debugBody.innerHTML = lines.join('<br>');
