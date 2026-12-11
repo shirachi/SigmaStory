@@ -36,6 +36,9 @@ export {
   isSkillUnlocked, spendableSp, maxJobTierForLevel, usableJobTier, setPlayerJobTier, getScaledSkillDamage,
   recalcPlayerDerivedStats, allocateStatPoint, upgradeSkillLevel, grantPlayerXp,
 } from './playerStats';
+export {
+  SNAIL_MOUNT_LEVEL, SNAIL_MOUNT_ANIM_TIME, SNAIL_DISMOUNT_ANIM_TIME, isMountCombatLocked, toggleSnailMount,
+} from './playerMount';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
@@ -68,6 +71,7 @@ import {
   recalcPlayerDerivedStats,
   skillRankOf,
 } from './playerStats';
+import { isMountCombatLocked, toggleSnailMount } from './playerMount';
 
 const BASE_MOVE_SPEED = 5.4;
 const GROUND_ACCEL = 52;
@@ -83,45 +87,10 @@ const JUMP_BUFFER_TIME = 0.115;
 export const AUTO_STEP_HEIGHT = 0.34;
 
 const MAX_WEAPON_STARS = 7;
-export const SNAIL_MOUNT_LEVEL = 10;
 const RESPAWN_DELAY_MS = 5_000;
-export const SNAIL_MOUNT_ANIM_TIME = 0.85;
-export const SNAIL_DISMOUNT_ANIM_TIME = 0.55;
 export const TOWN_TELEPORT_COOLDOWN_SEC = 180;
 
 let projCounter = 0;
-
-export function isMountCombatLocked(player: Readonly<PlayerState>): boolean {
-  return player.mountState === 'summoning' || player.mountState === 'riding';
-}
-
-export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void {
-  if (player.dead) return;
-  if (player.level < SNAIL_MOUNT_LEVEL) {
-    events.push({ type: 'toast', text: `Giant Snail Mount unlocks at Level ${SNAIL_MOUNT_LEVEL}.`, tone: 'warn' });
-    return;
-  }
-  if (player.mountState === 'summoning' || player.mountState === 'dismissing') return;
-  if (player.mountState === 'none') {
-    player.mountState = 'summoning';
-    player.mountAnimTimer = SNAIL_MOUNT_ANIM_TIME;
-    player.pendingStrike = player.bufferedSkill = player.travelAttack = player.leapSlamAttack = player.skyVolley = null;
-    player.attackAnimTimer = player.beamTimer = 0;
-    events.push({ type: 'sfx', sound: 'mount_whistle' });
-    events.push({ type: 'mount_changed', state: 'summoning' });
-    events.push({ type: 'toast', text: 'Summoning Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
-  } else {
-    player.mountState = 'dismissing';
-    player.mountAnimTimer = SNAIL_DISMOUNT_ANIM_TIME;
-    player.maxJumps = getMaxJumpsForLevel(player.level);
-    player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
-    player.vy = Math.max(player.vy, 6.4);
-    player.grounded = false;
-    events.push({ type: 'sfx', sound: 'jump' });
-    events.push({ type: 'mount_changed', state: 'dismissing' });
-    events.push({ type: 'toast', text: 'Hopped off Giant Snail Mount!', tone: 'info', icon: 'snail_mount' });
-  }
-}
 
 export function addItemToInventory(player: PlayerState, itemId: string, qty = 1): void {
   const existing = player.inventory.find((e) => e.itemId === itemId);
