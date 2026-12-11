@@ -1,0 +1,386 @@
+/* --- EQUIPMENT +/- STAT COMPARISON DIFFS --- */
+.stat-diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 3px 5px;
+  background: rgba(11, 16, 26, 0.72);
+  border-left: 2px solid var(--hud-border);
+}
+
+.stat-diff-vs {
+  color: var(--hud-muted);
+  font-weight: 700;
+}
+
+.stat-diff-pos {
+  color: #69db7c;
+}
+
+.stat-diff-neg {
+  color: #ff7b7b;
+}
+
+.stat-diff-eq {
+  color: var(--hud-muted);
+}
+
+/* --- ADMIN FAST TRAVEL BAR --- */
+.admin-travel-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: rgba(245, 196, 81, 0.1);
+  border: 2px solid var(--gold);
+  padding: 7px 9px;
+}
+
+/* --- AUTO-FADING TOP-CENTER ZONE ARRIVAL BANNER --- */
+.zone-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  min-width: 280px;
+  max-width: min(440px, 72vw);
+  padding: 10px 22px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 22;
+  opacity: 0;
+  transform: translate3d(-50%, -14px, 0);
+  transition: opacity 320ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zone-banner.visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.zone-banner.below-boss {
+  top: 84px;
+}
+
+.zone-banner-region {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #74d7ff;
+}
+
+.zone-banner-title {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 2px 0;
+  text-shadow: 2px 2px 0 var(--hud-ink);
+}
+
+.zone-banner-sub {
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+/* --- UNIFIED SETTINGS MENU HUB & KEYBINDS EDITOR --- */
+.menu-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.menu-hub-grid.hidden { display: none; }
+
+.keybinds-scroll {
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.keybind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.npc-quest-badge.ready { color: #ffd43b; }
+.npc-quest-badge.available { color: #ffe066; }
+.npc-quest-badge.active { color: #9eb0cf; }
+
+.quest-card {
+  background: var(--hud-surface);
+  border: 2px solid var(--hud-border);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.quest-card.ready { border-color: var(--gold); }
+.quest-card.completed { opacity: 0.65; }
+
+.toast-stack {
+  top: 196px;
+}
+
+.hud-debug {
+  top: 44px;
+}
+
+/* --- BUFF & HAZARD DEBUFF CHIPS (Clean Top-Left Strip) --- */
+.buff-row {
+  top: 14px;
+  left: 14px;
+}
+
+.buff-chip.debuff-lava {
+  background: rgba(217, 43, 58, 0.9);
+  border-color: #ff922b;
+  color: #fff3b0;
+}
+
+.buff-chip.debuff-burn {
+  background: rgba(232, 89, 12, 0.9);
+  border-color: #ffd43b;
+  color: #ffffff;
+}
+
+.buff-chip.swim-chip {
+  background: rgba(28, 126, 214, 0.85);
+  border-color: #74c0fc;
+  color: #e7f5ff;
+}
+
+/* --- ARCH SIGMA SKILLS 1ST / 2ND / 3RD / 4TH JOB TABS --- */
+.char-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hud-border);
+}
+
+.job-tier-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.job-tab-btn {
+  padding: 4px 10px;
+  font-size: 10px;
+}
+
+.job-tab-btn.locked {
+  opacity: 0.6;
+}
+
+.job-tier-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: rgba(16, 23, 38, 0.85);
+  border: 1px solid var(--hud-border);
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+.job-tier-status.active {
+  border-color: var(--gold);
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.job-tier-status.locked {
+  border-color: #6b3b42;
+  color: #ff9e9e;
+}
+
+/* Locked skills (level gate or rank 0) grey out; the +1 buttons stay bright so the first point is easy to spend. */
+.skill-locked-row > :first-child {
+  opacity: 0.62;
+  filter: grayscale(0.85);
+}
+
+.skill-learn-hint {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.job-sp-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+.job-sp-line strong { color: var(--gold); }
+
+.job-tab-sp {
+  display: inline-block;
+  min-width: 14px;
+  margin-left: 3px;
+  padding: 0 3px;
+  background: var(--gold);
+  color: #1a1208;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 13px;
+  text-align: center;
+}
+
+/* 32×32 pixel-art skill icons (src/assets/skillIcons.ts). */
+.skill-icon-img {
+  display: inline-block;
+  vertical-align: middle;
+  image-rendering: pixelated;
+}
+
+.skill-icon-img.greyed,
+.skill-slot.locked .skill-icon-img,
+.skill-slot.mount-locked .skill-icon-img {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.skill-lock-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-size: 10px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 #000);
+}
+
+.skill-row-icon { margin-right: 3px; vertical-align: -6px; }
+.buff-chip-icon { margin-right: 3px; vertical-align: -3px; }
+.toast-skill-icon { margin-right: 5px; vertical-align: -3px; }
+
+/* --- MINECRAFT-STYLE DEATH SCREEN WITH PIRATE SKULL --- */
+.death-backdrop {
+  background: radial-gradient(circle at center, rgba(72, 10, 18, 0.72) 0%, rgba(18, 4, 8, 0.88) 100%);
+  backdrop-filter: blur(2px);
+  z-index: 95;
+}
+
+.death-card {
+  width: min(440px, 90vw);
+  padding: 28px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  border-color: #d92b3a;
+  background: rgba(20, 12, 18, 0.94);
+  box-shadow:
+    inset 0 0 0 2px #7a1c26,
+    0 18px 40px rgba(0, 0, 0, 0.85);
+}
+
+.death-skull-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 5px 12px rgba(217, 43, 58, 0.55));
+}
+
+.death-title {
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #ff3b4a;
+  text-shadow: 3px 3px 0 #140609;
+}
+
+.death-cause {
+  font-size: 12px;
+  color: #e4cad0;
+  margin-top: -6px;
+}
+
+.death-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.death-btn {
+  width: 100%;
+  padding: 11px 16px;
+  font-size: 13px;
+}
+
+/* --- FULL-SCREEN FIELD JOURNAL & DIAGONAL ZOOMABLE WORLD MAP --- */
+.dialog-card.fullscreen-modal {
+  width: 96vw;
+  max-width: 96vw;
+  height: 94vh;
+  max-height: 94vh;
+}
+
+.dialog-card.fullscreen-modal .diag-atlas-wrap {
+  height: min(68vh, 720px);
+}
+
+.atlas-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.zoom-readout {
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--gold);
+  min-width: 44px;
+  text-align: center;
+  background: rgba(11, 16, 26, 0.85);
+  border: 1px solid var(--hud-border);
+  padding: 3px 6px;
+}
+
+.diag-atlas-wrap {
+  position: relative;
+  width: 100%;
+  height: min(46vh, 420px);
+  background: #0d1320;
+  border: 2px solid var(--hud-border-hi);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.diag-atlas-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  image-rendering: pixelated;
+}
+
+.diag-atlas-canvas:active {
+  cursor: grabbing;
+}
+

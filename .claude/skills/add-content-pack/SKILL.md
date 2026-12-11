@@ -32,13 +32,13 @@ Reference packs to copy from:
 ## Zone or settlement
 
 1. `src/sim/<pack>.ts` (new): terrain, props, NPCs, safe zone, waystone. Export one `build<Pack>(world, zoneAt)`.
-2. `src/sim/map.ts`: one import and one call next to `buildHotDogKingdom`. Zone bounds and `getZoneInfoAt` entry if it is a new zone.
+2. `src/sim/map.ts`: one import and one call next to `buildHotDogKingdom`. A new zone also needs its bounds in `src/sim/zones.ts` (`getZoneInfoAt`).
 3. `src/sim/types.ts`: new `PropKind` / `MobKind` / zone id members.
 4. `src/sim/zoneProgression.ts`: an entry in `ZONE_PROGRESSION` at the right level, with a walkable centre.
 5. `src/ui/fieldGuide.ts`: the world-map label (`AREA_LABELS`).
 6. `src/audio/zoneMusic.ts`: distinct zone music.
 7. `src/sim/regionScenery.ts`, `src/sim/architecture.ts`, `src/render/regionalBuildings.ts`: only if the zone uses regional scenery or building styles.
-8. Art: `src/render/<pack>Art.ts` (new) for prop geometry, wired by one `??` in the prop loop of `scene.ts`. Shared materials, black outlines, props inside the 32×32 culled chunks, rocks and crates `standable: true`, nothing on water, biome borders feathered.
+8. Art: `src/render/<pack>Art.ts` (new) for prop geometry, wired by one `??` in the prop loop of `src/render/props/worldProps.ts`. Shared materials, black outlines, props inside the 32×32 culled chunks, rocks and crates `standable: true`, nothing on water, biome borders feathered.
 9. Fast travel: if the zone is gated, refuse its waystones while the gate is shut (`src/sim/hotDogGate.ts`).
 
 ## Mobs and bosses

@@ -1,11 +1,11 @@
 {
   "note": "Ceilings only go down. Run: node scripts/check-architecture.mjs --ratchet after an extraction. Never raise a number or add a file here to make the check pass.",
   "monoliths": {
-    "src/render/scene.ts": 4012,
-    "src/ui/hud.ts": 3726,
-    "src/style.css": 2811,
-    "src/sim/map.ts": 2812,
-    "src/sim/player.ts": 2418
+    "src/render/scene.ts": 505,
+    "src/ui/hud.ts": 585,
+    "src/style.css": 10,
+    "src/sim/map.ts": 268,
+    "src/sim/player.ts": 431
   },
   "grandfathered": [
     "src/assets/heroArt.ts",

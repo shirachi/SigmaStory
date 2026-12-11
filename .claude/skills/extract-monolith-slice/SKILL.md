@@ -3,7 +3,7 @@ name: extract-monolith-slice
 description: "Checklist for safely moving ONE self-contained feature out of a frozen monolith (hud.ts, scene.ts, player.ts, map.ts or style.css) into its own module without changing behaviour."
 argument-hint: "<monolith path> <slice name> -> <new module path>"
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git status*), Bash(git branch*), Bash(git switch*), Bash(git add*), Bash(git commit*), Bash(git diff*), Bash(git log*), Bash(npm run verify), Bash(npm run verify:fast), Bash(npm run verify:smoke), Bash(npm run check:arch), Bash(npm run typecheck), Bash(npm run test:unit), Bash(npm run build), Bash(node scripts/check-architecture.mjs --ratchet), Bash(wc -l*)
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git status*), Bash(git branch*), Bash(git switch*), Bash(git add*), Bash(git commit*), Bash(git diff*), Bash(git log*), Bash(npm run verify), Bash(npm run verify:fast), Bash(npm run verify:smoke), Bash(npm run verify:slice), Bash(npm run check:arch), Bash(npm run typecheck), Bash(npm run test:unit), Bash(npm run build), Bash(node scripts/check-architecture.mjs --ratchet), Bash(wc -l*)
 ---
 
 # Extract Monolith Slice
@@ -33,7 +33,8 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 - Keep the exact call order and timing: the same `update` cadence, the same DOM write points, the same draw order. A HUD panel that diffed its DOM writes still diffs them.
 - Tests import by path. If a test imports a moved symbol, re-export it from the old file or update the test's import, and nothing else in the test.
 - Layer rule: a module under `src/sim/` or `src/data/` never imports `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/` or `three`. Shared numbers go in a pure `src/sim/` module the way `tidalWave.ts` and `viewMetrics.ts` do.
-- CSS slices: move whole rule blocks into a new file and import it right after `style.css` so the cascade order is unchanged. Check for later rules in `style.css` or `parchment.css` that override the moved ones.
+- Render slices: Three.js settles draw-order ties by which material was made first, so keep the order materials are created in. A module-level material is made when its file is first imported (see `src/render/outline.ts`).
+- CSS slices: move whole rule blocks into a new file and keep its place in the cascade. `style.css` is now only an ordered list of the files in `src/styles/`; check for later rules there or in `parchment.css` that override the moved ones.
 
 **Do not**, in the same pass: fix a bug you noticed, rename anything outside the slice, reformat, change a constant, "improve" an algorithm, or extract a second feature. Write those down for the report.
 
@@ -41,8 +42,9 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 
 1. `npm run verify:fast` (architecture check, typecheck, unit tests, build, smoke). Fix wiring errors and rerun until it exits 0.
 2. `node scripts/check-architecture.mjs --ratchet` to lower the monolith's ceiling to its new size. Commit the changed `scripts/architecture-baseline.json` with the slice.
-3. `npm run verify` (adds the integration suites) before the commit.
-4. If the slice has pure logic that no unit test covers, add one in `tests/unit/` that pins what the code does today.
+3. `npm run verify:slice` before the commit. It plays the same scripted tour through `HEAD` and your changes and fails if any panel, mesh, pixel or the built stylesheet differs. It takes several minutes. A difference means the slice changed behaviour: the message names the stop and shows the lines or pictures. If the tour never shows the thing you are moving, add a stop for it to `scripts/lib/sliceTour.mjs` in its own commit before the slice.
+4. `npm run verify` (adds the integration suites) before the commit.
+5. If the slice has pure logic that no unit test covers, add one in `tests/unit/` that pins what the code does today.
 
 A check that fails means the wiring is wrong. Never loosen a test, a pin or a baseline to pass. A moved pin in `tests/unit/pins/` during an extraction means behaviour changed: an extraction never regenerates pins.
 
@@ -52,13 +54,9 @@ A check that fails means the wiring is wrong. Never loosen a test, a pin or a ba
 - Message: `refactor(<area>): extract <slice-name> from <monolith>`.
 - Show `git diff --stat HEAD~1` and the monolith's line count before and after.
 - Give the one-line undo: `git revert --no-edit HEAD` (safe after a push), or `git reset --hard HEAD~1` if the commit has not been pushed.
-- List what the automated checks cannot see for this slice and should be looked at in the game (for example, the Admin Console needs an admin login the smoke check does not have).
+- List what the automated checks cannot see for this slice and should be looked at in the game (sound, for example, and anything the tour in `scripts/lib/sliceTour.mjs` never reaches).
 - List the unrelated problems you noticed and left alone.
 
-## Suggested order (lowest coupling first)
+## What is left
 
-`hud.ts`: Admin Console, DPS meter, NPC shop dialog, settings panel, world plates.
-`scene.ts`: snail mount visual, weather particles, drop meshes, floating damage, prop factories.
-`style.css`: one panel's rules at a time, following the matching `hud.ts` slice.
-`player.ts`: per-skill release code into one module per class tier; stat aggregation.
-`map.ts`: one region builder at a time, following `hotDogKingdom.ts` / `frontierMap.ts`.
+All five monoliths have been split, and the files are small now. `hud.ts` and `scene.ts` are the two still over 450 lines: what remains in them is the wiring between panels and between render modules, so extract from them only when a feature has grown back in.

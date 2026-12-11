@@ -6,6 +6,9 @@ import { inSettlement } from '../../src/sim/landmarks';
 import type { GameMap } from '../../src/sim/types';
 import { countBy, fingerprintMap, fingerprintQueries } from './helpers/mapFingerprint';
 import type { MapFingerprint } from './helpers/mapFingerprint';
+import { fingerprintOrder } from './helpers/mapOrder';
+import { seedRandom } from './helpers/determinism';
+import { dumpPins } from './helpers/trace';
 import { round } from './helpers/hash';
 import { PINNED_MAP } from './pins/mapPins';
 
@@ -68,6 +71,13 @@ describe('world map fingerprint', () => {
     const queries = fingerprintQueries(map);
     expect(queries.zoneSamples).toEqual(PINNED_MAP.queries.zoneSamples);
     expect(changed({ ...queries, zoneSamples: '' }, { ...PINNED_MAP.queries, zoneSamples: '' }), `${HINT} queries`).toEqual([]);
+  });
+
+  it('pins the order things are built in, and where every monster starts', () => {
+    seedRandom(); // monsters roll their idle timers with Math.random; their spawn points must not depend on it
+    const order = fingerprintOrder(map);
+    dumpPins('mapOrder', order);
+    expect(changed(order, PINNED_MAP.order), 'built in a different order: call the moved code at the same point in the build. Changed').toEqual([]);
   });
 
   it('pins the settlements and the fast-travel list in order', () => {

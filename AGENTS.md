@@ -18,7 +18,7 @@
      Pos: x=206.60, y=0.18, z=143.49 | Tile: (206, 143) town_plaza h=0.18
      Zone: havenbrook-town ("Havenbrook Town") | ... | FPS=141 | Map=1030x563
      ```
-   - Always cross-reference the pasted `(x, z)` and `Zone` directly against `src/sim/map.ts`, `src/sim/frontierMap.ts`, or `src/sim/silkRoad.ts` rather than guessing locations.
+   - Always cross-reference the pasted `(x, z)` and `Zone` directly against the module that builds that area (`src/sim/worldTerrain.ts`, `homeProps.ts`, `wildProps.ts`, `worldNpcs.ts`, `worldRegions.ts`, `frontierMap.ts` or `silkRoad.ts`) rather than guessing locations.
 4. **Launching the App**:
    - Players run the game via `Play SigmaStory.bat` (which runs `node scripts/launcher.mjs --build-only` and launches the desktop window via `SigmaStory.vbs` + Express-free Node 24 HTTP/SQLite server in `server/index.mjs` on port `3001`).
 
@@ -37,7 +37,7 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 
 ### 1. Hard layer boundaries
 - `src/sim/` is the fixed 60 Hz deterministic simulation and `src/data/` is its content. Neither may import from `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/`, `src/main.ts`, `src/displaySettings.ts` or `three`, not even with `import type`.
-- The simulation advances only through `GameWorld.update` in `FIXED_DT` ticks. New simulation code takes time from the tick (`dt`, tick counters), never from the DOM, a canvas or a wall clock, and takes randomness from a seeded generator so a test can replay it. The existing `Math.random()`, `performance.now()` and `localStorage` calls in `mobs.ts`, `player.ts`, `bossPhases.ts` and `world.ts` are legacy: do not add more, and stub them in unit tests.
+- The simulation advances only through `GameWorld.update` in `FIXED_DT` ticks. New simulation code takes time from the tick (`dt`, tick counters), never from the DOM, a canvas or a wall clock, and takes randomness from a seeded generator so a test can replay it. The existing `Math.random()`, `performance.now()` and `localStorage` calls in `mobs.ts`, `player.ts`, `playerHealth.ts`, `playerInventory.ts`, `skillCast.ts`, `skillHits.ts`, `bossPhases.ts` and `world.ts` are legacy: do not add more, and stub them in unit tests.
 - `src/render/` and `src/ui/` read simulation state and snapshots; they never mutate it. Player intent reaches the simulation through `InputState` and the `GameWorld` methods `src/main.ts` calls.
 - Geometry or constants that both a hit test and its visual need live in a pure module under `src/sim/` that both sides import: follow `src/sim/tidalWave.ts` and `src/sim/viewMetrics.ts`. Never copy a number across the boundary.
 
@@ -72,7 +72,11 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | --- | --- |
 | `src/main.ts` | App bootstrap, input loop (including hold-to-auto-cast), API auth/save wiring, F3 debug formatting |
 | `src/sim/types.ts` | All core types (`PlayerState`, `MobState`, `MapProp`, `PropKind`, `SurfaceType`, `NpcDef`, `SimEvent`, `WorldSnapshot`) |
-| `src/sim/map.ts` | Main world builder (authored in the legacy `854`-wide space, then shifted by `padWest()`), terrain elevation, sky staircase, Havenbrook Town, biome scatter, NPCs, climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`) |
+| `src/sim/map.ts` | `createTrainingMeadowMap`: runs the world's builders in a fixed order (authored in the legacy `854`-wide space, then shifted by `padWest()`). Passes on the modules below, so importers may keep using `./map` |
+| `src/sim/worldTerrain.ts`, `pondsAndCoast.ts`, `tilePainter.ts`, `worldBands.ts` | The ground: highlands, Citadel Valley, sky islands, ponds, coastline; the tile brushes; the map's size and band constants |
+| `src/sim/homeProps.ts`, `wildProps.ts`, `propPlacer.ts` | What stands in the meadow and Havenbrook, and everywhere else; `addProp`, the seeded `scatterRegion` and `furnishCourtyard` |
+| `src/sim/worldNpcs.ts`, `worldRegions.ts` | Mainland NPC definitions; regions built in world coordinates (gate knights, Xenon Castle, Zephira, Hollowvale) |
+| `src/sim/mapCollision.ts`, `zones.ts` | Climbable support height (`sampleSupportHeight`), collision (`isPositionBlocked`, `resolveEntityPosition`), prop and tile lookups; `getZoneInfoAt` |
 | `src/sim/trainingGrounds.ts` | Post-pass after `padWest`: clears the Training Meadow deck and dirt road of wild props and furnishes the deck (armor stands, weapon racks, dummies) with stable `training-*` ids |
 | `src/sim/zoneProgression.ts` | `ZONE_PROGRESSION`: the one ordered route of areas (world-space centres, level ranges) shared by the map's recommended area and the Path of Sigma |
 | `src/sim/exploration.ts` | World-map fog of war: `trackExploration` (stamps the 21-tile reveal circle, reached area centres, recommended-area toast) and one-time `seedFog` (spawn circle for new heroes; waystone, area and position circles for older saves) |
@@ -81,16 +85,26 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `src/sim/silkRoad.ts` | Southern Silk Road 5-district corridor (**Reed Lantern Ferry → Nine Bells Monastery**), organic biome feathering (`blendBorders`), road furnishings |
 | `src/sim/interiors.ts` | Enterable town buildings (Inn, Apothecary, Blacksmith, Library/Hall) + door anchor positions |
 | `src/sim/world.ts` | Fixed-timestep (`60 Hz`) simulation loop, doors/signs/chests/healing shrines/bounce shrooms/campfires, alien border guard lasers, projectiles, hazards, drops, save/load |
-| `src/sim/player.ts` | Movement, swimming (water & lava DoT + post-lava burn), debuff ticking (`burn`/`chill`/`poison`/`shock`), Level 1–100 progression, Arch Sigma skills, Double Jump (Lv.10+), death/respawn |
+| `src/sim/player.ts` | `stepPlayer`: one tick of movement, jumping, swimming (water & lava DoT + post-lava burn) and debuffs (`burn`/`chill`/`poison`/`shock`). Passes on the modules below, so importers may keep using `./player` |
+| `src/sim/playerStats.ts`, `newPlayer.ts`, `playerMotion.ts`, `playerMount.ts` | Level 1–100 progression, job tiers, skill ranks and derived stats; hero creation; movement constants; the snail mount |
+| `src/sim/playerInventory.ts`, `playerQuests.ts`, `playerHealth.ts` | Gear, consumables and shops; quest status, turn-ins and kill counts; damage, death and respawn |
+| `src/sim/skillCast.ts`, `skillRelease.ts`, `warriorSkills.ts`, `mageSkills.ts`, `archerSkills.ts`, `heldSkills.ts`, `skillHits.ts` | Arch Sigma skills: key press to wind-up (`skillCast`), what each class's skills do when they go off, Skyfall and the Aether Beam (`heldSkills`), and hit shapes, damage rolls and kill credit (`skillHits`) |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
 | `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`, `revealed` base64 bitset of uncovered 4×4-tile map cells with `stampReveal`/`isRevealed`) |
 | `src/data/gearExpansion.ts` | Seven gap-filling class sets (Lv.21–81), 30 universal rings, pizza outpost rewards, and every expansion item's source (drops, Foundry shop, quest-only and boss-only lists) |
 | `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st, 2nd & 3rd Tier Arch Sigma skill tables (`CLASS_SKILLS_TIER3`: tier-3 damage is derived as 2× the tier-2 skill in the same slot) |
 | `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
-| `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |
+| `src/render/scene.ts` | Three.js 2.5D isometric renderer: owns the scene, camera and hero, and calls the modules below each frame |
+| `src/render/terrain.ts`, `pondMeshes.ts`, `worldChunks.ts` | Ground, cliffs and water meshes; the `32×32` chunks that keep only the land near the hero in the scene |
+| `src/render/props/` | 3D props by family; `worldProps.ts` puts every prop in its chunk and merges the static ones, `propKit.ts` holds the shared materials and geometries |
+| `src/render/mobVisuals.ts`, `npcFigures.ts`, `trainingDummies.ts`, `snailMount.ts`, `billboard.ts`, `outline.ts` | Figures: monsters, townsfolk, dummies, the snail; how sprites face the camera; the black outline on 3D props |
+| `src/render/combatEffects.ts`, `projectileVisuals.ts`, `particlePool.ts`, `dropVisuals.ts`, `gateVisuals.ts`, `ambience.ts` | Skill and hit flashes, shots and warning rings, capped particles, ground loot, the guarded gates, idle world motion and biome motes |
 | `src/render/camera.ts` | 45° isometric camera (`CAMERA_YAW`), smooth follow, movement-skill anti-dizzy lock |
 | `src/assets/` | Procedural pixel-art sprite sheets (`playerSprites.ts`, `mobSprites.ts`, `tileTextures.ts`, `heroAnimation.ts`, `courtyardArt.ts`) |
-| `src/ui/hud.ts` & `src/style.css` | Bottom flat Hero HUD, Skills dock, Debuff icon dock + hover tooltips, `[I]` split Equipment/Bag UI with hover Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), Settings + Apply bar, Admin Console |
+| `src/ui/hud.ts` & `src/ui/hudHost.ts`, `hudHtml.ts` | `HudController` creates the panels and forwards to them; `HudHost` is all a panel may ask of the HUD; the page structure |
+| `src/ui/inventoryPanel.ts`, `itemTooltip.ts`, `characterSheet.ts`, `questLog.ts`, `npcDialog.ts`, `settingsPanel.ts`, `mainMenu.ts`, `adminConsole.ts`, `debugPanel.ts` | Dialogs: `[I]` Equipment/Bag with Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), quests, talk and shops, Settings + Apply bar, title menu, Admin Console, F3 |
+| `src/ui/skillDock.ts`, `statusEffects.ts`, `bossBar.ts`, `nameplates.ts`, `combatFeed.ts`, `pinArrow.ts`, `textCache.ts` | Always-on pieces: skill slots, debuff icons, boss bar, floating names, toasts and damage numbers, the pin arrow; the text diffing they share |
+| `src/styles/` | Stylesheets, listed in cascade order by `src/style.css` |
 | `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
@@ -98,14 +112,16 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `tests/landmarks.mjs` | Ice Shrine room boss (wake, room combat, reset, saved win), the Mason's Tower, Saltwatch Outpost and their quest lines |
 | `tests/unit/*.test.ts` | Vitest unit tests (`npm run test:unit`): fast, deterministic pins on progression, gear slots, world layout, map sampling and player stats. Stub `Math.random` and `performance.now` |
 | `scripts/check-architecture.mjs` | `npm run check:arch`: layer boundary, monolith ceilings, the 450-line limit, and matching constitution blocks. Baseline in `scripts/architecture-baseline.json` (ceilings only go down: `--ratchet`) |
-| `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
+| `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Then, as a made-up admin on an in-memory fake server, it trades at a shop and uses the Admin Console. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
+| `scripts/compare-slice.mjs` | `npm run verify:slice`: for extractions. Builds the code before and after, plays the same frozen, seeded tour through both and fails if any panel, mesh, pixel or the built stylesheet differs |
+| `scripts/lib/` | Shared by the two checks above: browser and build server (`headless.mjs`), fake game server (`fakeBackend.mjs`), shop and Admin Console checks (`shopAndAdmin.mjs`), frozen game clock and scene census (`frozenPage.mjs`), the tour (`sliceTour.mjs`) |
 | `scripts/verify.mjs` | `npm run verify` / `npm run verify:fast`: runs every gate in order and prints a summary |
 
 ---
 
 ## 3. World Layout (`1030 × 563`, `WORLD_LAYOUT = 5`)
 
-> **Coordinate shift:** everything in `map.ts`, `landmarks.ts`, `xenonTerrain.ts` and `silkRoad.ts` is still authored in the legacy `854`-wide space. At the end of the build `padWest()` moves every tile, prop, NPC, settlement, waystone and pond `WEST_PAD = 176` tiles east (`src/sim/worldLayout.ts`), and `buildHotDogKingdom()` fills the freed `x < 176` strip. Raw world coordinates used at runtime (mob spawns, field-guide labels, quest text, tests) need `+ WEST_PAD`; build-time code uses `legacyWorldX` / `legacyZoneAt`. Saves at layout 4 migrate by `+176` on x. The bands below give legacy x values.
+> **Coordinate shift:** everything `map.ts` builds before `padWest()` (`worldTerrain.ts`, `pondsAndCoast.ts`, `homeProps.ts`, `wildProps.ts`, `worldNpcs.ts`, `worldRegions.ts`), `landmarks.ts`, `xenonTerrain.ts` and `silkRoad.ts` is still authored in the legacy `854`-wide space. At the end of the build `padWest()` moves every tile, prop, NPC, settlement, waystone and pond `WEST_PAD = 176` tiles east (`src/sim/worldLayout.ts`), and `buildHotDogKingdom()` fills the freed `x < 176` strip. Raw world coordinates used at runtime (mob spawns, field-guide labels, quest text, tests) need `+ WEST_PAD`; build-time code uses `legacyWorldX` / `legacyZoneAt`. Saves at layout 4 migrate by `+176` on x. The bands below give legacy x values.
 
 - **Hot Dog Kingdom (`x = 0..176`, `z ≈ 46..398`, `Lv.85–95`)**: top-left of the map, past Glacier Ridge, joined by a mustard causeway at `z ≈ 200`. Capital **Royal Frankfurt** (safe town, centre `x=124, z=214`), Stale Bun Hollow (abandoned), the Grillfields, the Crags and the **Throne Grill** (`x=62, z=96`, King Frankfurt the Everlasting, Lv.95 boss). Map labels are red. Built in `src/sim/hotDogKingdom.ts`; half the walkable area of the Xenon Expanse (checked in tests).
 
@@ -133,11 +149,11 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 
 ## 4. FPS & Performance Rules (Target: 140–165 FPS)
 
-1. **Chunk Everything Static**: Never add hundreds of unculled individual meshes to the scene root. Static props belong in `this.propChunks` (`32×32`) and static terrain belongs in `this.terrainChunks` (`32×32`).
-2. **Share Materials & Geometries**: Inside `buildProps`, reuse shared `MeshLambertMaterial` / `MeshBasicMaterial` and shared geometries across props. Do not instantiate new materials per loop iteration.
+1. **Chunk Everything Static**: Never add hundreds of unculled individual meshes to the scene root. Static props belong in the `32×32` chunks (`src/render/props/worldProps.ts`, `src/render/terrain.ts`, culled by `src/render/worldChunks.ts`).
+2. **Share Materials & Geometries**: In `src/render/props/`, reuse the kit's (`propKit.ts`) shared `MeshLambertMaterial` / `MeshBasicMaterial` and shared geometries across props. Do not instantiate new materials per loop iteration.
 3. **Batch Repeated Detail Meshes**: `courtyardArt` geometries are merged into 1 single draw call per `32×32` chunk via `mergeGeometries`.
-4. **Cap Dynamic Particles**: Keep `this.particles.length` strictly capped (`<= 74` for ambient particles, `<= 90` for combat bursts). Avoid per-frame heap allocations in hot render loops.
-5. **Avoid HUD DOM Thrashing**: In `src/ui/hud.ts`, always diff strings (`setTxt`, signature caching like `lastDebuffSig`) before touching `.textContent` or `.innerHTML`, and range-cull floating mob/NPC nameplates (`<= 34–38` tiles).
+4. **Cap Dynamic Particles**: Keep `ParticlePool` (`src/render/particlePool.ts`) strictly capped (`<= 74` for ambient particles, `<= 90` for combat bursts). Avoid per-frame heap allocations in hot render loops.
+5. **Avoid HUD DOM Thrashing**: In `src/ui/`, always diff strings (`TextCache`, signature caching like `lastDebuffSig`) before touching `.textContent` or `.innerHTML`, and range-cull floating mob/NPC nameplates (`<= 34–38` tiles).
 6. **Pixel Filter Resolution**: Keep `renderer.setPixelRatio(1)` and scale the internal canvas buffer via `pixelScale` (`1x / 2x / 3x`) rather than expensive fullscreen post-processing shaders.
 
 ---
