@@ -7,7 +7,6 @@ import { getTileAt } from '../sim/map';
 import { RING_SLOTS } from '../sim/gearSlots';
 import {
   getCdrPercent,
-  getNpcQuestMarker,
   getQuestCount,
   getQuestStatus,
   spendableSp,
@@ -28,6 +27,7 @@ import { HudCallbacks, HudHost, HudModal } from './hudHost';
 export type { HudCallbacks } from './hudHost';
 import { MainMenu } from './mainMenu';
 import { MinimapController } from './minimap';
+import { Nameplates } from './nameplates';
 import { NpcDialog } from './npcDialog';
 import { SettingsPanel } from './settingsPanel';
 import { FieldGuide } from './fieldGuide';
@@ -35,12 +35,6 @@ import { HUNTS } from '../sim/fieldJournal';
 import { FRAME_CAPS } from '../render/framePacing';
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, loadDisplaySettings } from '../displaySettings';
 import { questTitleHtml } from './questHtml';
-
-interface PlateRefs {
-  root: HTMLElement;
-  label: HTMLElement;
-  fill: HTMLElement;
-}
 
 export class HudController {
   private readonly callbacks: HudCallbacks;
@@ -72,7 +66,7 @@ export class HudController {
   private readonly menu: MainMenu;
   private readonly settings: SettingsPanel;
   private readonly boss: BossBar;
-  private readonly mobHudLayer: HTMLElement;
+  private readonly plates: Nameplates;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
   private readonly classNameEl: HTMLElement;
@@ -118,9 +112,6 @@ export class HudController {
   private readonly deathBackdrop: HTMLElement;
   private readonly deathCauseEl: HTMLElement;
   private readonly deathRespawnBtn: HTMLButtonElement;
-
-  private readonly mobPlates = new Map<string, PlateRefs>();
-  private readonly npcPlates = new Map<string, { root: HTMLElement; badge: HTMLElement }>();
   private lastBuffHtml = '';
   private lastDebuffSig = '';
   private lastQuestTrackerHtml = '';
@@ -561,7 +552,7 @@ export class HudController {
       </div>
     `;
 
-    this.mobHudLayer = container.querySelector('[data-role="mob-hud-layer"]')!;
+    this.plates = new Nameplates(container);
     this.feed = new CombatFeed(container);
     this.portraitImg = container.querySelector('[data-role="hero-portrait"]') as HTMLImageElement;
     this.levelPill = container.querySelector('[data-role="level-pill"]')!;
@@ -882,92 +873,10 @@ export class HudController {
     if((room?.id??'')!==this.lastRoomId) {
       this.lastRoomId=room?.id??'';
       this.roomMinimap=room?new MinimapController(this.minimap.canvas,room):null;
-      for(const p of this.mobPlates.values()) p.root.style.display='none';
-      for(const p of this.npcPlates.values()) p.root.style.display='none';
+      this.plates.hideAll();
     }
     if(this.roomMinimap){this.roomMinimap.render(player,mobs,drops,elapsedTime);return;}
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    const PLATE_RANGE = 34;
-    for (const mob of mobs) {
-      if (mob.isBoss) continue;
-      const inRange =
-        mob.alive &&
-        Math.abs(mob.x - player.x) <= PLATE_RANGE &&
-        Math.abs(mob.z - player.z) <= PLATE_RANGE;
-
-      if (!inRange) {
-        const existing = this.mobPlates.get(mob.id);
-        if (existing) existing.root.style.display = 'none';
-        continue;
-      }
-
-      let plate = this.mobPlates.get(mob.id);
-      if (!plate) {
-        const root = document.createElement('div');
-        root.className = 'mob-plate';
-        root.innerHTML = `<span class="mob-name"></span><div class="mob-hp-track"><div class="mob-hp-fill"></div></div>`;
-        this.mobHudLayer.appendChild(root);
-        plate = {
-          root,
-          label: root.querySelector('.mob-name') as HTMLElement,
-          fill: root.querySelector('.mob-hp-fill') as HTMLElement,
-        };
-        this.mobPlates.set(mob.id, plate);
-      }
-
-      const pos = project(mob.x, mob.y + mob.height + 0.55, mob.z);
-      if (pos.x < -60 || pos.x > vw + 60 || pos.y < -40 || pos.y > vh + 40) {
-        plate.root.style.display = 'none';
-        continue;
-      }
-
-      plate.root.style.display = 'flex';
-      plate.root.style.transform = `translate3d(${Math.round(pos.x)}px, ${Math.round(pos.y)}px, 0) translate(-50%, -100%)`;
-      const nextLabel = `LV.${mob.level} ${mob.ownerId?'':mob.size+' '}${mob.name} ${mob.hp}/${mob.maxHp}`;
-      if (plate.label.textContent !== nextLabel) plate.label.textContent = nextLabel;
-      plate.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, mob.hp / mob.maxHp))})`;
-    }
-
-    // Town & World NPC Nameplates + Classic MapleStory (! / ?) Quest Markers (range-culled for FPS!)
-    for (const npc of this.map.npcs) {
-      const inRange = Math.abs(npc.x - player.x) <= 38 && Math.abs(npc.z - player.z) <= 38;
-      if (!inRange) {
-        const existing = this.npcPlates.get(npc.id);
-        if (existing) existing.root.style.display = 'none';
-        continue;
-      }
-      let entry = this.npcPlates.get(npc.id);
-      if (!entry) {
-        const root = document.createElement('div');
-        root.className = 'mob-plate';
-        root.innerHTML = `<span class="npc-quest-badge"></span><span class="mob-name npc">★ ${npc.name}</span>`;
-        this.mobHudLayer.appendChild(root);
-        entry = { root, badge: root.querySelector('.npc-quest-badge') as HTMLElement };
-        this.npcPlates.set(npc.id, entry);
-      }
-      const pos = project(npc.x, npc.baseY + (npc.plateHeight ?? 1.9), npc.z);
-      if (pos.x < -60 || pos.x > vw + 60 || pos.y < -40 || pos.y > vh + 40) {
-        entry.root.style.display = 'none';
-      } else {
-        entry.root.style.display = 'flex';
-        entry.root.style.transform = `translate3d(${Math.round(pos.x)}px, ${Math.round(pos.y)}px, 0) translate(-50%, -100%)`;
-        const marker = getNpcQuestMarker(player, npc.id);
-        if (marker === 'ready') {
-          entry.badge.className = 'npc-quest-badge ready';
-          entry.badge.textContent = '?';
-        } else if (marker === 'available') {
-          entry.badge.className = 'npc-quest-badge available';
-          entry.badge.textContent = '!';
-        } else if (marker === 'active') {
-          entry.badge.className = 'npc-quest-badge active';
-          entry.badge.textContent = '…';
-        } else {
-          entry.badge.textContent = '';
-        }
-      }
-    }
+    this.plates.update(player, mobs, this.map.npcs, project);
 
     this.minimap.render(player, mobs, drops, elapsedTime);
   }
