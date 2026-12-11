@@ -1,4 +1,4 @@
-import { AdminPlayerRecord, AuthUser, PlayerSavePayload } from '../api/client';
+import { AuthUser, PlayerSavePayload } from '../api/client';
 import {
   HAIR_COLORS,
   renderCharacterPreviewDataUrl,
@@ -6,16 +6,6 @@ import {
 } from '../assets/classSprites';
 import { itemIconHtml } from '../assets/itemIcons';
 import { skillIconHtml } from '../assets/skillIcons';
-import {
-  ADMIN_ITEM_TABS,
-  ADMIN_SLOT_FILTERS,
-  AdminItemTab,
-  AdminSlotFilter,
-  adminItemMatches,
-  adminTabCounts,
-  itemStatLines,
-  sortAdminItems,
-} from './adminItems';
 import { AudioSettings } from '../audio/audioEngine';
 import {
   CLASS_SKILLS,
@@ -23,7 +13,6 @@ import {
   CLASS_SKILLS_TIER3,
   getActiveClassSkills,
   ITEM_BY_ID,
-  ITEMS,
   SECOND_JOB_LEVEL,
   THIRD_JOB_LEVEL,
 } from '../data/items';
@@ -66,7 +55,6 @@ import {
   EquipSlot,
   GameMap,
   HairStyle,
-  InventoryEntry,
   InventoryTab,
   ItemDef,
   ItemStats,
@@ -81,12 +69,13 @@ import {
 } from '../sim/types';
 import { CameraMode } from '../render/camera';
 import { houseResidents, outsideDoor } from '../sim/interiors';
-import {
-  levelBudget, MAX_SKILL_LEVEL, MAX_TIER_SP, normalizeSkillTree, reallocateForLevel, skillRankReqLevel, TierSp,
-} from '../sim/progression';
+import { MAX_SKILL_LEVEL, MAX_TIER_SP, skillRankReqLevel } from '../sim/progression';
 import { weatherDialogue } from '../sim/regionalDialogue';
 import { clockLabel, type WorldTime } from '../sim/worldClock';
+import { AdminConsole } from './adminConsole';
 import { CombatFeed } from './combatFeed';
+import { HudCallbacks, HudHost, HudModal } from './hudHost';
+export type { HudCallbacks } from './hudHost';
 import { MinimapController } from './minimap';
 
 function statLabels(stats: ItemStats): string[] {
@@ -121,61 +110,10 @@ function questRewardText(quest: typeof QUESTS[number], player: Readonly<PlayerSt
     itemIconHtml(ITEM_BY_ID[itemId], 16) + ' ' + (qty > 1 ? qty + ' × ' : '') + ITEM_BY_ID[itemId].name);
   return [quest.rewardXp + ' XP', quest.rewardGold + 'G', ...items].join(' · ');
 }
-import { FieldGuide, GuideActions } from './fieldGuide';
+import { FieldGuide } from './fieldGuide';
 import { HUNTS } from '../sim/fieldJournal';
 import { FRAME_CAPS, FrameCap, normalizeFrameCap } from '../render/framePacing';
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, clampBrightness, loadDisplaySettings } from '../displaySettings';
-
-export interface HudCallbacks {
-  guide: GuideActions;
-  onLeaveGame: () => void;
-  onStartGame: (cls: PlayerClass, appearance: CharacterAppearance) => void;
-  onContinueGame: () => void;
-  onSelectPreviewClass: (cls: PlayerClass, appearance?: CharacterAppearance) => void;
-  onLogin: (username: string, password: string) => Promise<void>;
-  onRegister: (username: string, password: string) => Promise<void>;
-  onLogout: () => Promise<void>;
-  onManualSave: () => Promise<void>;
-  onFetchAdminPlayers: () => Promise<AdminPlayerRecord[]>;
-  onAdminUpdatePlayer: (
-    userId: number,
-    patch: {
-      className?: PlayerClass;
-      level?: number;
-      gold?: number;
-      ap?: number;
-      tierSp?: TierSp;
-      inventory?: InventoryEntry[];
-    },
-  ) => Promise<AdminPlayerRecord>;
-  onAdminDeletePlayer: (userId: number) => Promise<void>;
-  onAdminFastTravel: (pointId: string) => void;
-  onToggleMount: () => void;
-  onEquipItem: (itemId: string) => void;
-  onUnequipSlot: (slot: EquipSlot) => void;
-  onUseItem: (itemId: string) => void;
-  onBuyItem: (itemId: string) => void;
-  onSellItem: (itemId: string) => void;
-  onAllocateStat: (stat: keyof StatAllocation, count?: number) => void;
-  onUpgradeSkill: (tier: 1 | 2 | 3, slot: 0 | 1 | 2 | 3, count?: number) => void;
-  onSetJobTier: (tier: 1 | 2 | 3) => void;
-  onRespawn: () => boolean;
-  onAcceptQuest: (questId: string) => void;
-  onCompleteQuest: (questId: string) => void;
-  onFastTravelTown: () => void;
-  onInteractClick: () => void;
-  onUpdateAudio: (patch: Partial<AudioSettings>) => void;
-  onUpdateGraphics: (patch: {
-    pixelScale?: number;
-    shadows?: boolean;
-    screenShake?: boolean;
-    resolution?: { width: number | null; height: number | null };
-    frameCap?: FrameCap;
-    brightness?: number;
-  }) => void;
-  onUpdateKeybinds: (next: KeybindMap) => void;
-  onUiClick: () => void;
-}
 
 interface PlateRefs {
   root: HTMLElement;
@@ -195,7 +133,7 @@ export class HudController {
   private draftAppearance: CharacterAppearance = { ...DEFAULT_APPEARANCE };
   private menuStep: 'auth' | 'ready' | 'class' | 'design' = 'auth';
   private hasLocalSave = false;
-  private activeModal: 'menu' | 'inventory' | 'character' | 'quests' | 'settings' | 'npc' | 'admin' | 'journal' | 'dead' | null = 'menu';
+  private activeModal: HudModal = 'menu';
   private mapCycleState: 'small' | 'big' | 'journal' = 'small';
   private activeJobTab: 1 | 2 | 3 | 4 = 1;
   private lastDebugPlainText = '';
@@ -206,7 +144,6 @@ export class HudController {
   private readonly pinStatus: HTMLElement;
   private settingsTab: 'menu' | 'keybinds' | 'audio' | 'video' = 'menu';
   private returnToMenuFromSettings = false;
-  private returnToMenuFromAdmin = false;
   private activeQuestTab: QuestTab = 'ongoing';
   private readonly collapsedQuestRegions = new Set<string>();
   private activeInvTab: 'all' | InventoryTab = 'all';
@@ -223,19 +160,6 @@ export class HudController {
   private lastZoneId = '';
   private zoneBannerTimer = 0;
   private getPlayerFn: (() => Readonly<PlayerState>) | null = null;
-  private adminPlayers: AdminPlayerRecord[] = [];
-  private adminSelectedUserId: number | null = null;
-  private adminDraftInv: InventoryEntry[] = [];
-  private adminDraftLevel = 1;
-  private adminDraftGold = 60;
-  private adminDraftAp = 3;
-  /** Unspent SP per job tier (1st, 2nd, 3rd, reserved 4th) for the selected player. */
-  private adminDraftTierSp: TierSp = [0, 0, 0, 0];
-  private adminDraftClass: PlayerClass = 'Warrior';
-  private adminPickTab: AdminItemTab = 'all';
-  private adminPickSlot: AdminSlotFilter = 'any';
-  private adminPickQuery = '';
-  private adminInvTab: AdminItemTab = 'all';
   private debugVisible = false;
   private fpsSmoothed = 60;
   private currentPixelScale = 2.0;
@@ -243,6 +167,7 @@ export class HudController {
   private screenShakeEnabled = true;
 
   private readonly feed: CombatFeed;
+  private readonly admin: AdminConsole;
   private readonly mobHudLayer: HTMLElement;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
@@ -318,7 +243,6 @@ export class HudController {
   private readonly npcTitle: HTMLElement;
   private readonly npcBody: HTMLElement;
   private readonly adminBackdrop: HTMLElement;
-  private readonly adminBody: HTMLElement;
   private readonly deathBackdrop: HTMLElement;
   private readonly deathCauseEl: HTMLElement;
   private readonly deathRespawnBtn: HTMLButtonElement;
@@ -369,6 +293,14 @@ export class HudController {
     this.map = map;
     this.keybinds = { ...initialKeybinds };
     this.callbacks = callbacks;
+    const host: HudHost = {
+      callbacks,
+      map,
+      activeModal: () => this.activeModal,
+      setModal: (next) => this.setModal(next),
+      pushToast: (...args) => this.pushToast(...args),
+      isAdmin: () => this.authUser?.role === 'admin',
+    };
     this.hasLocalSave = hasSave;
     this.draftAudio = { ...audioSettings };
 
@@ -848,7 +780,7 @@ export class HudController {
     this.npcTitle = container.querySelector('[data-role="npc-title"]')!;
     this.npcBody = container.querySelector('[data-role="npc-body"]')!;
     this.adminBackdrop = container.querySelector('[data-modal="admin"]')!;
-    this.adminBody = container.querySelector('[data-role="admin-body"]')!;
+    this.admin = new AdminConsole(container, host);
     this.deathBackdrop = container.querySelector('[data-modal="dead"]')!;
     this.deathCauseEl = container.querySelector('[data-role="death-cause"]')!;
     this.deathRespawnBtn = container.querySelector('[data-btn="death-respawn"]')!;
@@ -1078,17 +1010,6 @@ export class HudController {
       this.callbacks.onUiClick();
       this.returnToMenuFromSettings = false;
       void this.toggleAdminConsole(false);
-    });
-
-    container.querySelector('[data-btn="refresh-admin"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      void this.loadAndRenderAdmin();
-    });
-
-    container.querySelector('[data-btn="close-admin"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      this.setModal(this.returnToMenuFromAdmin ? 'menu' : null);
-      this.returnToMenuFromAdmin = false;
     });
 
     const markSettingsDirty = () => {
@@ -1396,7 +1317,7 @@ export class HudController {
     }
   }
 
-  private setModal(next: typeof this.activeModal): void {
+  private setModal(next: HudModal): void {
     this.activeModal = next;
     this.menuBackdrop.classList.toggle('hidden', next !== 'menu');
     this.guideBackdrop.classList.toggle('hidden', next !== 'journal');
@@ -1626,415 +1547,7 @@ export class HudController {
     });
   }
 
-  async toggleAdminConsole(fromMenu = false): Promise<void> {
-    if (this.authUser?.role !== 'admin') return;
-    if (this.activeModal === 'admin') {
-      this.setModal(this.returnToMenuFromAdmin ? 'menu' : null);
-      this.returnToMenuFromAdmin = false;
-      return;
-    }
-    this.returnToMenuFromAdmin = fromMenu || this.activeModal === 'menu';
-    this.setModal('admin');
-    await this.loadAndRenderAdmin();
-  }
-
-  private async loadAndRenderAdmin(): Promise<void> {
-    this.adminBody.innerHTML = `<div style="color:var(--hud-muted);font-size:12px;">Loading SQLite database records...</div>`;
-    try {
-      this.adminPlayers = await this.callbacks.onFetchAdminPlayers();
-      if (this.adminPlayers.length > 0 && !this.adminPlayers.some((p) => p.id === this.adminSelectedUserId)) {
-        this.selectAdminUser(this.adminPlayers[0].id);
-      } else if (this.adminSelectedUserId !== null) {
-        this.selectAdminUser(this.adminSelectedUserId);
-      }
-      this.renderAdminModal();
-    } catch (err) {
-      this.adminBody.innerHTML = `<div style="color:var(--danger-ink);font-size:12px;">Failed to load database: ${(err as Error).message}</div>`;
-    }
-  }
-
-  private selectAdminUser(userId: number): void {
-    this.adminSelectedUserId = userId;
-    const rec = this.adminPlayers.find((p) => p.id === userId);
-    const s = rec?.save;
-    this.adminDraftClass = s?.className ?? 'Warrior';
-    this.adminDraftLevel = s?.level ?? 1;
-    this.adminDraftGold = s?.gold ?? 60;
-    this.adminDraftAp = s?.ap ?? 3;
-    this.adminDraftTierSp = s ? normalizeSkillTree(s).tierSp : [0, 0, 0, 0];
-    this.adminDraftInv = s ? s.inventory.map((e) => ({ ...e })) : [];
-  }
-
-  /** One item row (icon, name, level, class, price, stat chips) shared by the give picker and the remove list. */
-  private adminItemRowHtml(def: ItemDef, actionsHtml: string, qty?: number, equipped = false): string {
-    const meta: string[] = [`Lv.${def.levelReq}`];
-    if (def.classReq) meta.push(`<span class="admin-item-class">${def.classReq}</span>`);
-    if (def.slot) meta.push(def.slot);
-    meta.push(def.rarity);
-    if (def.price > 0) meta.push(`Buy ${def.price}G`);
-    if (def.sellValue > 0) meta.push(`Sell ${def.sellValue}G`);
-    const stats = itemStatLines(def)
-      .map((l) => `<span class="admin-stat-chip">${l.label} <strong>${l.value}</strong></span>`)
-      .join('');
-    return `
-      <div class="admin-item-row">
-        <span class="admin-item-icon rarity-${def.rarity}">${itemIconHtml(def, 24)}</span>
-        <div class="admin-item-main" title="${def.description.replace(/"/g, '&quot;')}">
-          <div class="admin-item-name rarity-text-${def.rarity}">${def.name}${qty !== undefined ? ` <strong class="admin-item-qty">x${qty}</strong>` : ''}${equipped ? ' <span class="admin-item-equipped">★ Equipped</span>' : ''}</div>
-          <div class="admin-item-meta">${meta.join(' · ')}</div>
-          ${stats ? `<div class="admin-item-stats">${stats}</div>` : ''}
-        </div>
-        <div class="admin-item-actions">${actionsHtml}</div>
-      </div>`;
-  }
-
-  private adminTabBarHtml(attr: string, active: AdminItemTab, counts: Record<AdminItemTab, number>): string {
-    return ADMIN_ITEM_TABS.map(
-      (t) =>
-        `<button type="button" class="tab-btn ${active === t.id ? 'active' : ''}" data-${attr}="${t.id}">${t.label} (${counts[t.id]})</button>`,
-    ).join('');
-  }
-
-  /** Re-renders the remove list (tabs, worn strip, rows) for the draft inventory. Runs on tab/qty changes only. */
-  private refreshAdminInvPanel(selected: AdminPlayerRecord | null): void {
-    const listEl = this.adminBody.querySelector('[data-role="admin-inv-list"]');
-    if (!listEl) return;
-    const counts = adminTabCounts(this.adminDraftInv.map((e) => ITEM_BY_ID[e.itemId]));
-    const worn: Partial<Record<string, string | null>> = selected?.save?.equipped ?? {};
-    const equippedIds = new Set<string>(Object.values(worn).filter((id): id is string => Boolean(id)));
-    const title = this.adminBody.querySelector('[data-role="admin-inv-title"]');
-    if (title) title.textContent = `Current Inventory (${this.adminDraftInv.length} stacks)`;
-    const tabsEl = this.adminBody.querySelector('[data-role="admin-inv-tabs"]');
-    if (tabsEl) tabsEl.innerHTML = this.adminTabBarHtml('admin-inv-tab', this.adminInvTab, counts);
-
-    const eqEl = this.adminBody.querySelector('[data-role="admin-equipped"]');
-    if (eqEl) {
-      const chips = Object.entries(worn)
-        .filter((entry): entry is [string, string] => Boolean(entry[1] && ITEM_BY_ID[entry[1]]))
-        .map(([slot, id]) => {
-          const d = ITEM_BY_ID[id];
-          const stats = itemStatLines(d).map((l) => `${l.label} ${l.value}`).join(', ');
-          return `<span class="admin-equip-chip rarity-${d.rarity}" title="${stats}">${itemIconHtml(d, 16)} <em>${slot}</em> ${d.name} <small>Lv.${d.levelReq}</small></span>`;
-        })
-        .join('');
-      eqEl.innerHTML = chips ? `<span class="admin-equip-label">Worn:</span>${chips}` : '';
-    }
-
-    const rows: string[] = [];
-    this.adminDraftInv.forEach((entry, idx) => {
-      const def = ITEM_BY_ID[entry.itemId];
-      if (!def) {
-        if (this.adminInvTab === 'all') {
-          rows.push(`<div class="admin-item-row"><div class="admin-item-main">${entry.itemId} <strong>x${entry.qty}</strong> (unknown item)</div><div class="admin-item-actions"><button type="button" class="pixel-btn admin-mini-btn danger" data-admin-inv-del="${idx}">Remove</button></div></div>`);
-        }
-        return;
-      }
-      if (this.adminInvTab !== 'all' && def.category !== this.adminInvTab) return;
-      rows.push(
-        this.adminItemRowHtml(
-          def,
-          `<button type="button" class="pixel-btn admin-mini-btn" data-admin-inv-dec="${idx}">-1</button>
-           <button type="button" class="pixel-btn admin-mini-btn" data-admin-inv-inc="${idx}">+1</button>
-           <button type="button" class="pixel-btn admin-mini-btn danger" data-admin-inv-del="${idx}">Remove</button>`,
-          entry.qty,
-          equippedIds.has(def.id),
-        ),
-      );
-    });
-    const emptyMsg = this.adminDraftInv.length === 0 ? 'Inventory is empty. Add items from the list below.' : 'No items in this tab.';
-    listEl.innerHTML = rows.length > 0 ? rows.join('') : `<div class="admin-empty">${emptyMsg}</div>`;
-  }
-
-  /** Re-renders the give-item picker. Runs on tab / search / slot change only (never per frame). */
-  private refreshAdminPicker(): void {
-    const listEl = this.adminBody.querySelector('[data-role="admin-pick-list"]');
-    if (!listEl) return;
-    const tabsEl = this.adminBody.querySelector('[data-role="admin-pick-tabs"]');
-    if (tabsEl) tabsEl.innerHTML = this.adminTabBarHtml('admin-pick-tab', this.adminPickTab, adminTabCounts(ITEMS));
-    this.adminBody.querySelector('[data-admin-pick-slot]')?.classList.toggle('hidden', this.adminPickTab !== 'equipment');
-    const matches = sortAdminItems(ITEMS.filter((it) => adminItemMatches(it, this.adminPickTab, this.adminPickSlot, this.adminPickQuery)));
-    const maxRows = 80;
-    const shown = matches.slice(0, maxRows);
-    const rowsHtml = shown
-      .map((def) => this.adminItemRowHtml(def, `<button type="button" class="pixel-btn admin-mini-btn primary" data-admin-give="${def.id}">+ Give</button>`))
-      .join('');
-    const more = matches.length > shown.length ? `<div class="admin-empty">Showing ${shown.length} of ${matches.length}. Refine the search to see more.</div>` : '';
-    listEl.innerHTML = matches.length > 0 ? rowsHtml + more : `<div class="admin-empty">No items match.</div>`;
-  }
-
-  private renderAdminModal(): void {
-    const selected = this.adminPlayers.find((p) => p.id === this.adminSelectedUserId) ?? null;
-
-    const userListHtml = this.adminPlayers
-      .map((u) => {
-        const active = u.id === this.adminSelectedUserId;
-        const meta = u.save
-          ? `${u.save.className} · LV.${u.save.level} · ${u.save.gold}G · ${u.save.inventory.length} items`
-          : 'No character save yet';
-        return `
-          <button type="button" class="admin-user-btn ${active ? 'active' : ''}" data-admin-pick="${u.id}">
-            <span><strong>${u.username}</strong>${u.role === 'admin' ? ' <span class="admin-badge">ADMIN</span>' : ''}</span>
-            <span style="font-size:9px;color:var(--hud-muted);">${meta}</span>
-          </button>
-        `;
-      })
-      .join('');
-
-    const editorHtml = selected
-      ? `
-        <div class="admin-editor">
-          <div style="font-size:13px;font-weight:900;color:var(--gold);">
-            Editing User #${selected.id}: ${selected.username}
-          </div>
-          <div class="admin-fields-grid">
-            <label class="admin-field">
-              <span>Class</span>
-              <select class="pixel-input" data-admin-field="className">
-                <option value="Warrior" ${this.adminDraftClass === 'Warrior' ? 'selected' : ''}>Warrior</option>
-                <option value="Mage" ${this.adminDraftClass === 'Mage' ? 'selected' : ''}>Mage</option>
-                <option value="Archer" ${this.adminDraftClass === 'Archer' ? 'selected' : ''}>Archer</option>
-              </select>
-            </label>
-            <label class="admin-field">
-              <span>Level (1–100)</span>
-              <input class="pixel-input" type="number" min="1" max="100" value="${this.adminDraftLevel}" data-admin-field="level" />
-            </label>
-            <label class="admin-field">
-              <span>Gold</span>
-              <input class="pixel-input" type="number" min="0" value="${this.adminDraftGold}" data-admin-field="gold" />
-            </label>
-            <label class="admin-field">
-              <span>AP / SP 1st · 2nd · 3rd job</span>
-              <div style="display:flex;gap:4px;">
-                <input class="pixel-input" type="number" min="0" value="${this.adminDraftAp}" data-admin-field="ap" style="width:25%;" title="AP" />
-                ${[0, 1, 2].map((t) => `<input class="pixel-input" type="number" min="0" value="${this.adminDraftTierSp[t]}" data-admin-field="sp" data-sp-tier="${t}" style="width:25%;" title="${['1st', '2nd', '3rd'][t]} Job SP" />`).join('')}
-              </div>
-            </label>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="pixel-btn" data-admin-lv-add="1">Level +1</button>
-            <button type="button" class="pixel-btn" data-admin-lv-add="5">Level +5</button>
-            <button type="button" class="pixel-btn" data-admin-lv-add="10">Level +10</button>
-            <button type="button" class="pixel-btn" data-admin-gold-add="1000">+1000G</button>
-          </div>
-
-          <small class="hidden" data-role="admin-level-hint">AP, SP, allocated stats, and skill ranks are recalculated for the selected level.</small>
-          <div class="admin-item-panel">
-            <div class="admin-panel-title" data-role="admin-inv-title"></div>
-            <div class="admin-equipped" data-role="admin-equipped"></div>
-            <div class="tab-bar inv-tabs" data-role="admin-inv-tabs"></div>
-            <div class="admin-item-list" data-role="admin-inv-list"></div>
-          </div>
-
-          <div class="admin-item-panel">
-            <div class="admin-panel-title">Give Items</div>
-            <div class="tab-bar inv-tabs" data-role="admin-pick-tabs"></div>
-            <div class="admin-pick-tools">
-              <input class="pixel-input" type="search" placeholder="Search name, class, slot, rarity..." value="${this.adminPickQuery.replace(/"/g, '&quot;')}" data-admin-pick-search />
-              <select class="pixel-input hidden" data-admin-pick-slot>
-                ${ADMIN_SLOT_FILTERS.map((f) => `<option value="${f.id}" ${this.adminPickSlot === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
-              </select>
-              <label class="admin-field admin-qty-field"><span>Qty</span>
-                <input class="pixel-input" type="number" min="1" max="99" value="1" data-admin-add-qty />
-              </label>
-            </div>
-            <div class="admin-item-list" data-role="admin-pick-list"></div>
-          </div>
-
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
-            ${
-              selected.role !== 'admin'
-                ? `<button type="button" class="pixel-btn danger-btn" data-btn="admin-delete-player" style="padding:8px 12px;">🗑 Remove Player</button>`
-                : `<span style="font-size:10px;color:var(--hud-muted);">Protected Admin Account</span>`
-            }
-            <button type="button" class="pixel-btn primary" data-btn="admin-save-player" style="padding:8px 16px;">💾 Save Player to Database</button>
-          </div>
-        </div>
-      `
-      : `<div style="color:var(--hud-muted);">Select a user on the left to modify their level & inventory.</div>`;
-
-    const sortedTravel = [...this.map.fastTravelPoints].sort((a, b) => (a.minLevel ?? 0) - (b.minLevel ?? 0));
-    const travelOptions = sortedTravel
-      .map((pt) => `<option value="${pt.id}">${pt.name} · ${pt.region}</option>`)
-      .join('');
-
-    this.adminBody.innerHTML = `
-      <div class="admin-travel-bar" style="margin-bottom:10px;">
-        <span style="font-size:10px;font-weight:900;color:var(--gold);white-space:nowrap;">👑 Admin Fast Travel</span>
-        <select class="pixel-input" data-admin-travel-select style="flex:1;min-width:210px;">${travelOptions}</select>
-        <button type="button" class="pixel-btn primary" data-btn="admin-travel-go">⚡ Warp Now</button>
-      </div>
-      <div class="admin-layout">
-        <div>
-          <div style="font-size:11px;font-weight:800;color:var(--gold);margin-bottom:6px;">Registered Accounts (${this.adminPlayers.length})</div>
-          <div class="admin-user-list">${userListHtml}</div>
-        </div>
-        <div>${editorHtml}</div>
-      </div>
-    `;
-
-    this.adminBody.querySelector('[data-btn="admin-travel-go"]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      const sel = this.adminBody.querySelector('[data-admin-travel-select]') as HTMLSelectElement | null;
-      if (!sel) return;
-      this.returnToMenuFromAdmin = false;
-      this.setModal(null);
-      this.callbacks.onAdminFastTravel(sel.value);
-    });
-
-    this.adminBody.querySelectorAll('[data-admin-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        this.selectAdminUser(Number(btn.getAttribute('data-admin-pick')));
-        this.renderAdminModal();
-      });
-    });
-
-    const changesAllocation = () => this.adminDraftLevel !== (selected?.save?.level ?? 1) ||
-      this.adminDraftClass !== (selected?.save?.className ?? 'Warrior');
-    const syncInputsFromDom = () => {
-      const clsEl = this.adminBody.querySelector('[data-admin-field="className"]') as HTMLSelectElement | null;
-      const lvEl = this.adminBody.querySelector('[data-admin-field="level"]') as HTMLInputElement | null;
-      const gEl = this.adminBody.querySelector('[data-admin-field="gold"]') as HTMLInputElement | null;
-      const apEl = this.adminBody.querySelector('[data-admin-field="ap"]') as HTMLInputElement | null;
-      if (clsEl) this.adminDraftClass = clsEl.value as PlayerClass;
-      if (lvEl) this.adminDraftLevel = Math.max(1, Math.min(100, Math.floor(Number(lvEl.value) || 1)));
-      if (gEl) this.adminDraftGold = Math.max(0, Number(gEl.value) || 0);
-      if (apEl && !apEl.disabled) this.adminDraftAp = Math.max(0, Number(apEl.value) || 0);
-      for (const spEl of this.adminBody.querySelectorAll<HTMLInputElement>('[data-admin-field="sp"]')) {
-        if (!spEl.disabled) this.adminDraftTierSp[Number(spEl.dataset.spTier)] = Math.max(0, Math.floor(Number(spEl.value) || 0));
-      }
-    };
-
-    const refreshPointFields = () => {
-      const source = selected?.save;
-      const changed = changesAllocation();
-      const points = source
-        ? reallocateForLevel(source, this.adminDraftLevel, this.adminDraftClass)
-        : levelBudget(this.adminDraftLevel, this.adminDraftClass);
-      for (const input of this.adminBody.querySelectorAll<HTMLInputElement>('[data-admin-field="ap"], [data-admin-field="sp"]')) {
-        input.disabled = changed;
-        const ap = input.dataset.adminField === 'ap';
-        const tier = Number(input.dataset.spTier);
-        input.value = String(changed ? (ap ? points.ap : points.tierSp[tier]) : (ap ? this.adminDraftAp : this.adminDraftTierSp[tier]));
-      }
-      this.adminBody.querySelector('[data-role="admin-level-hint"]')?.classList.toggle('hidden', !changed);
-    };
-    this.adminBody.querySelectorAll('[data-admin-field="level"], [data-admin-field="className"]').forEach((input) => {
-      input.addEventListener('input', () => { syncInputsFromDom(); refreshPointFields(); });
-    });
-    refreshPointFields();
-
-    this.adminBody.querySelectorAll('[data-admin-lv-add]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onUiClick();
-        syncInputsFromDom();
-        const delta = Number(btn.getAttribute('data-admin-lv-add'));
-        this.adminDraftLevel = Math.min(100, this.adminDraftLevel + delta);
-        this.renderAdminModal();
-      });
-    });
-
-    this.adminBody.querySelector('[data-admin-gold-add]')?.addEventListener('click', () => {
-      this.callbacks.onUiClick();
-      syncInputsFromDom();
-      this.adminDraftGold += 1000;
-      this.renderAdminModal();
-    });
-
-    this.refreshAdminInvPanel(selected);
-    this.refreshAdminPicker();
-
-    this.adminBody.querySelector('[data-role="admin-inv-list"]')?.addEventListener('click', (ev) => {
-      const btn = (ev.target as HTMLElement).closest('button');
-      if (!btn) return;
-      const dec = btn.getAttribute('data-admin-inv-dec');
-      const inc = btn.getAttribute('data-admin-inv-inc');
-      const del = btn.getAttribute('data-admin-inv-del');
-      const idx = Number(dec ?? inc ?? del);
-      const entry = this.adminDraftInv[idx];
-      if (!entry) return;
-      this.callbacks.onUiClick();
-      if (dec !== null) {
-        entry.qty -= 1;
-        if (entry.qty <= 0) this.adminDraftInv.splice(idx, 1);
-      } else if (inc !== null) entry.qty += 1;
-      else if (del !== null) this.adminDraftInv.splice(idx, 1);
-      this.refreshAdminInvPanel(selected);
-    });
-    this.adminBody.querySelector('[data-role="admin-inv-tabs"]')?.addEventListener('click', (ev) => {
-      const tab = (ev.target as HTMLElement).closest('[data-admin-inv-tab]')?.getAttribute('data-admin-inv-tab');
-      if (!tab) return;
-      this.callbacks.onUiClick();
-      this.adminInvTab = tab as AdminItemTab;
-      this.refreshAdminInvPanel(selected);
-    });
-    this.adminBody.querySelector('[data-role="admin-pick-tabs"]')?.addEventListener('click', (ev) => {
-      const tab = (ev.target as HTMLElement).closest('[data-admin-pick-tab]')?.getAttribute('data-admin-pick-tab');
-      if (!tab) return;
-      this.callbacks.onUiClick();
-      this.adminPickTab = tab as AdminItemTab;
-      this.refreshAdminPicker();
-    });
-    this.adminBody.querySelector('[data-admin-pick-search]')?.addEventListener('input', (ev) => {
-      this.adminPickQuery = (ev.target as HTMLInputElement).value;
-      this.refreshAdminPicker();
-    });
-    this.adminBody.querySelector('[data-admin-pick-slot]')?.addEventListener('change', (ev) => {
-      this.adminPickSlot = (ev.target as HTMLSelectElement).value as AdminSlotFilter;
-      this.refreshAdminPicker();
-    });
-    this.adminBody.querySelector('[data-role="admin-pick-list"]')?.addEventListener('click', (ev) => {
-      const btn = (ev.target as HTMLElement).closest('[data-admin-give]');
-      if (!btn) return;
-      this.callbacks.onUiClick();
-      const itemId = btn.getAttribute('data-admin-give')!;
-      const qtyIn = this.adminBody.querySelector('[data-admin-add-qty]') as HTMLInputElement;
-      const qty = Math.max(1, Math.min(99, Math.floor(Number(qtyIn.value) || 1)));
-      const existing = this.adminDraftInv.find((e) => e.itemId === itemId);
-      if (existing) existing.qty += qty;
-      else this.adminDraftInv.push({ itemId, qty });
-      this.refreshAdminInvPanel(selected);
-    });
-
-    this.adminBody.querySelector('[data-btn="admin-save-player"]')?.addEventListener('click', async () => {
-      if (!selected) return;
-      this.callbacks.onUiClick();
-      syncInputsFromDom();
-      try {
-        const updated = await this.callbacks.onAdminUpdatePlayer(selected.id, {
-          className: this.adminDraftClass,
-          level: this.adminDraftLevel,
-          gold: this.adminDraftGold,
-          ...(changesAllocation() ? {} : { ap: this.adminDraftAp, tierSp: [...this.adminDraftTierSp] as TierSp }),
-          inventory: this.adminDraftInv,
-        });
-        const idx = this.adminPlayers.findIndex((p) => p.id === updated.id);
-        if (idx >= 0) this.adminPlayers[idx] = updated;
-        this.selectAdminUser(updated.id);
-        this.renderAdminModal();
-        this.pushToast(`Updated ${updated.username} (LV.${updated.save?.level}) in SQLite DB!`, 'epic');
-      } catch (err) {
-        this.pushToast(`Admin save failed: ${(err as Error).message}`, 'warn');
-      }
-    });
-
-    this.adminBody.querySelector('[data-btn="admin-delete-player"]')?.addEventListener('click', async () => {
-      if (!selected || selected.role === 'admin') return;
-      this.callbacks.onUiClick();
-      if (!window.confirm(`Permanently delete player "${selected.username}" and their save data?`)) return;
-      try {
-        await this.callbacks.onAdminDeletePlayer(selected.id);
-        this.adminPlayers = this.adminPlayers.filter((p) => p.id !== selected.id);
-        this.adminSelectedUserId = this.adminPlayers[0]?.id ?? null;
-        if (this.adminSelectedUserId !== null) this.selectAdminUser(this.adminSelectedUserId);
-        this.renderAdminModal();
-        this.pushToast(`Removed player "${selected.username}" from database.`, 'warn');
-      } catch (err) {
-        this.pushToast(`Delete failed: ${(err as Error).message}`, 'warn');
-      }
-    });
-  }
+  toggleAdminConsole(fromMenu = false): Promise<void> { return this.admin.toggleAdminConsole(fromMenu); }
 
   toggleInventory(player?: Readonly<PlayerState>): void {
     if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.returnToMenuFromSettings) return;
