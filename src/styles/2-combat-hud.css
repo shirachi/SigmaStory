@@ -1,0 +1,402 @@
+/* --- BOSS HEALTH BAR --- */
+.boss-bar-wrap {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 46vw);
+  padding: 8px 12px;
+}
+
+.boss-bar-wrap.hidden { display: none; }
+
+.boss-bar-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffd43b;
+  margin-bottom: 5px;
+  letter-spacing: 0.06em;
+}
+
+.boss-bar-track {
+  height: 12px;
+  background: #2b0f14;
+  border: 2px solid var(--hud-ink);
+}
+
+.boss-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #e03131, #ff7b00);
+  transform-origin: left center;
+  transition: transform 100ms ease-out;
+}
+
+/* Boss phases: 70/50/30% tick marks, phase label and the ENRAGE pulse. */
+.boss-bar-track { position: relative; }
+.boss-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff3b0;
+  box-shadow: 0 0 0 1px var(--hud-ink);
+}
+.boss-tick.passed { background: #ff6b3d; opacity: 0.6; }
+.boss-phase-label {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffe8a3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.boss-bar-wrap.enraged {
+  border-color: #ff4b2b;
+  animation: boss-enrage-pulse 0.8s ease-in-out infinite alternate;
+}
+.boss-bar-wrap.enraged .boss-bar-header,
+.boss-bar-wrap.enraged .boss-phase-label { color: #ff8a65; }
+.boss-bar-wrap.enraged .boss-bar-fill { background: linear-gradient(90deg, #9e0f0f, #ff2b2b, #ff7b00); }
+@keyframes boss-enrage-pulse {
+  from { box-shadow: 0 0 6px rgba(255, 60, 30, 0.45); }
+  to { box-shadow: 0 0 22px rgba(255, 60, 30, 0.95); }
+}
+
+/* Big centred banner announcing each boss phase. */
+.boss-phase-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 22vh;
+}
+.boss-phase-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 26px;
+  background: rgba(20, 10, 8, 0.92);
+  border: 3px solid #ffd43b;
+  color: #fff3d6;
+  font-size: 12px;
+  text-align: center;
+  animation: boss-phase-in 0.35s ease-out;
+}
+.boss-phase-card em { font-style: normal; font-size: 11px; letter-spacing: 0.2em; color: #ffd43b; }
+.boss-phase-card strong { font-size: 28px; letter-spacing: 0.08em; text-shadow: 2px 2px 0 #000; }
+.boss-phase-banner.enraged .boss-phase-card { border-color: #ff3b1f; box-shadow: 0 0 34px rgba(255, 59, 31, 0.8); }
+.boss-phase-banner.enraged .boss-phase-card strong { color: #ff6b3d; }
+.boss-phase-banner.final .boss-phase-card { background: rgba(40, 4, 4, 0.94); }
+@keyframes boss-phase-in {
+  from { transform: scale(1.35); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* --- BOTTOM SKILL DOCK (Perched cleanly above the Flat Bottom Hero Bar!) --- */
+.hud-skill-dock {
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 15;
+}
+
+.skill-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  min-width: 126px;
+  overflow: hidden;
+}
+
+.skill-slot.locked {
+  opacity: 0.45;
+  border-color: #3a4559;
+}
+
+.skill-slot.tier2-skill {
+  border-color: #f5c451;
+}
+
+.skill-slot.tier3-skill {
+  border-color: #ff7b54;
+  box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.55);
+}
+
+.skill-slot.disabled { opacity: 0.52; }
+
+/* The pixel-art icon brings its own class-coloured frame. */
+.skill-icon {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.skill-icon .skill-icon-img {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.skill-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.skill-title {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.skill-sub {
+  font-size: 9px;
+  color: var(--hud-muted);
+}
+
+.skill-cd-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 14, 22, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.skill-cd-overlay.hidden { display: none; }
+
+.hud-bottom-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  font-size: 10px;
+  color: var(--hud-muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.hud-key {
+  color: var(--hud-text);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+/* --- COMPACT DOOR / SIGN / NPC INTERACT PROMPT & TOASTS --- */
+.npc-prompt {
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: max-content;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--gold);
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 30;
+  border-color: var(--gold);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.62);
+}
+
+.npc-prompt:hover {
+  background: #24334d;
+  color: #fff3b0;
+}
+
+.npc-prompt.world-anchored {
+  left: 0;
+  top: 0;
+  bottom: auto;
+  will-change: transform;
+}
+
+.npc-prompt.world-anchored::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--gold);
+}
+
+.npc-prompt.hidden { display: none; }
+
+.toast-stack {
+  position: absolute;
+  top: 150px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 300px;
+}
+
+.toast-item {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  animation: toast-in 180ms ease-out;
+}
+
+.toast-item.loot { color: #69db7c; }
+.toast-item.warn { color: #ff8787; }
+.toast-item.epic { color: #ffd43b; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* --- FLOATING WORLD PLATES & DAMAGE NUMBERS --- */
+.mob-hud-layer,
+.damage-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mob-plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.mob-name {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f4f7ff;
+  text-shadow: -1px -1px 0 #10141c, 1px -1px 0 #10141c, -1px 1px 0 #10141c, 1px 1px 0 #10141c;
+}
+
+.mob-name.npc {
+  color: #ffe066;
+  font-size: 20px;
+  line-height: 1.1;
+  margin-top: 2px;
+  text-shadow: -2px -2px 0 #10141c, 2px -2px 0 #10141c, -2px 2px 0 #10141c, 2px 2px 0 #10141c;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+.mob-hp-track {
+  width: 54px;
+  height: 6px;
+  background: rgba(20, 12, 18, 0.88);
+  border: 1px solid #0b0e16;
+}
+
+.mob-hp-fill {
+  width: 100%;
+  height: 100%;
+  background: #e54d5d;
+  transform-origin: left center;
+}
+
+.damage-number {
+  position: absolute;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffd166;
+  text-shadow: -2px -2px 0 #16101f, 2px -2px 0 #16101f, -2px 2px 0 #16101f, 2px 2px 0 #16101f;
+  transform: translate(-50%, -50%);
+  animation: dmg-float 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.damage-number.flaming-hit { font-size: 25px; color: #ff9f1c; }
+.damage-number.crit-hit {
+  font-size: 26.4px;
+  color: #ff2a38;
+  text-shadow: -2px -2px 0 #1a060a, 2px -2px 0 #1a060a, -2px 2px 0 #1a060a, 2px 2px 0 #1a060a;
+  display: inline-flex;
+  align-items: flex-start;
+}
+.damage-number.crit-hit .crit-star {
+  position: relative;
+  top: -7px;
+  margin-left: 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: -1px -1px 0 #14080c, 1px -1px 0 #14080c, -1px 1px 0 #14080c, 1px 1px 0 #14080c;
+}
+.damage-number.player-hurt { font-size: 22px; color: #ff5c6c; }
+.damage-number.xp-gain { font-size: 14px; color: #74d7ff; }
+.damage-number.gold-gain { font-size: 14px; color: #ffd43b; }
+.damage-number.level-up-banner { font-size: 24px; color: #fff3b0; }
+
+@keyframes dmg-float {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); }
+  18% { opacity: 1; transform: translate(-50%, -65%) scale(1.2); }
+  75% { opacity: 1; transform: translate(-50%, -145%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -185%) scale(0.92); }
+}
+
+/* --- DEBUG PANEL (Top-Left, Rich Telemetry + Copy Button) --- */
+.hud-debug {
+  position: absolute;
+  top: 44px;
+  left: 14px;
+  padding: 8px 10px;
+  font-size: 10px;
+  line-height: 1.5;
+  min-width: 320px;
+  max-width: min(520px, 88vw);
+  font-variant-numeric: tabular-nums;
+  z-index: 35;
+}
+
+.debug-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--hud-border);
+}
+
+.hud-debug.hidden { display: none; }
+

@@ -1,0 +1,378 @@
+/* --- FULLSCREEN MAIN MENU & MODALS --- */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 13, 22, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.modal-backdrop.hidden { display: none; }
+
+.modal-backdrop[data-modal="menu"] {
+  background:
+    linear-gradient(180deg, rgba(10, 14, 24, 0.28) 0%, rgba(10, 14, 24, 0.42) 100%),
+    url('/menu-bg.jpg') center center / cover no-repeat;
+}
+
+.main-menu-card {
+  width: min(620px, 88vw);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  background: rgba(16, 22, 36, 0.86);
+  backdrop-filter: blur(2px);
+}
+
+.menu-title {
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  text-shadow: 3px 3px 0 var(--hud-ink);
+}
+
+.menu-subtitle {
+  font-size: 12px;
+  color: var(--hud-muted);
+  margin-top: -10px;
+}
+
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.class-card {
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border: 2px solid var(--hud-border);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease-out;
+}
+
+.class-card.selected {
+  border-color: var(--gold);
+  background: #222f47;
+  box-shadow: inset 0 0 0 2px rgba(245, 196, 81, 0.35);
+}
+
+.class-portrait-lg {
+  width: 68px;
+  height: 68px;
+  border: 2px solid var(--hud-border-hi);
+  image-rendering: pixelated;
+  background: #141b29;
+}
+
+.class-card-name {
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.class-card-role {
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+.class-card-skills {
+  font-size: 10px;
+  color: var(--hud-text);
+  line-height: 1.45;
+}
+
+.menu-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* --- INVENTORY / SETTINGS / NPC MODAL --- */
+.dialog-card {
+  width: min(680px, 92vw);
+  max-height: 84vh;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--hud-border);
+  padding-bottom: 8px;
+}
+
+.dialog-title {
+  font-size: 15px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.inv-layout {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 14px;
+}
+
+.equip-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.equip-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.stats-box {
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--hud-muted);
+}
+
+.bag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+
+.item-card {
+  background: var(--hud-surface);
+  border: 2px solid var(--hud-border);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+}
+
+.item-card.rarity-uncommon { border-color: var(--rarity-uncommon); }
+.item-card.rarity-rare { border-color: var(--rarity-rare); }
+.item-card.rarity-epic { border-color: var(--rarity-epic); }
+.item-card.rarity-legendary { border-color: var(--rarity-legendary); }
+
+.item-card-top {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.item-card-desc {
+  color: var(--hud-muted);
+  font-size: 9px;
+}
+
+.item-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.item-card-actions .pixel-btn {
+  padding: 3px 7px;
+  font-size: 9px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  font-size: 12px;
+}
+
+.npc-dialogue-box {
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* --- BOTTOM-LEFT DIAGONAL DIAMOND MINI-MAP --- */
+.minimap-wrap {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 15;
+}
+
+.minimap-canvas {
+  display: block;
+  width: 186px;
+  height: 186px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+}
+
+.minimap-clock {
+  position: absolute;
+  right: 0;
+  bottom: 27px;
+  padding: 3px 5px;
+  color: var(--gold);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.minimap-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.minimap-wrap.expanded {
+  z-index: 25;
+}
+
+.minimap-wrap.expanded .minimap-canvas {
+  width: 256px;
+  height: 256px;
+}
+
+@media (max-width: 1240px) {
+  .boss-bar-wrap {
+    top: 114px;
+    width: min(360px, 62vw);
+  }
+
+  .minimap-canvas {
+    width: 138px;
+    height: 138px;
+  }
+
+  .minimap-wrap.expanded {
+    bottom: 108px;
+  }
+
+  .hud-skill-dock {
+    left: auto;
+    right: 14px;
+    transform: none;
+    gap: 5px;
+  }
+
+  .skill-slot {
+    min-width: 120px;
+    padding: 4px 7px;
+  }
+
+  .hud-bottom-hint {
+    left: auto;
+    right: 14px;
+    transform: none;
+    gap: 8px;
+    padding: 4px 9px;
+    font-size: 9px;
+  }
+
+  .npc-prompt {
+    left: auto;
+    right: 14px;
+    transform: none;
+  }
+}
+
+/* --- ACTIVE QUEST TRACKER & COMBO / BUFFS --- */
+.quest-tracker {
+  position: absolute;
+  top: 56px;
+  right: 14px;
+  padding: 8px 10px;
+  width: 230px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.quest-tracker.hidden { display: none; }
+
+.quest-tracker-title {
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 10px;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+.combo-pill {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff3b0;
+  letter-spacing: 0.06em;
+}
+
+.combo-pill.hidden { display: none; }
+
+.buff-row {
+  position: absolute;
+  top: 120px;
+  left: 14px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  max-width: 280px;
+}
+
+.buff-chip {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  color: #fff3b0;
+  background: rgba(15, 20, 31, 0.92);
+  border: 1px solid var(--gold);
+}
+

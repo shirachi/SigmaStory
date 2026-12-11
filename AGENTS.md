@@ -90,7 +90,7 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `src/render/scene.ts` | Three.js 2.5D isometric renderer, `32×32` chunked terrain & prop culling, merged `courtyardArt`, black-outlined 3D props, animated windmills/crystals/butterflies, biome ambient particles |
 | `src/render/camera.ts` | 45° isometric camera (`CAMERA_YAW`), smooth follow, movement-skill anti-dizzy lock |
 | `src/assets/` | Procedural pixel-art sprite sheets (`playerSprites.ts`, `mobSprites.ts`, `tileTextures.ts`, `heroAnimation.ts`, `courtyardArt.ts`) |
-| `src/ui/hud.ts` & `src/style.css` | Bottom flat Hero HUD, Skills dock, Debuff icon dock + hover tooltips, `[I]` split Equipment/Bag UI with hover Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), Settings + Apply bar, Admin Console |
+| `src/ui/hud.ts` & `src/styles/` (listed, in cascade order, by `src/style.css`) | Bottom flat Hero HUD, Skills dock, Debuff icon dock + hover tooltips, `[I]` split Equipment/Bag UI with hover Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), Settings + Apply bar, Admin Console |
 | `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |

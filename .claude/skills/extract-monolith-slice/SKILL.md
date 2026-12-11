@@ -33,7 +33,7 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 - Keep the exact call order and timing: the same `update` cadence, the same DOM write points, the same draw order. A HUD panel that diffed its DOM writes still diffs them.
 - Tests import by path. If a test imports a moved symbol, re-export it from the old file or update the test's import, and nothing else in the test.
 - Layer rule: a module under `src/sim/` or `src/data/` never imports `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/` or `three`. Shared numbers go in a pure `src/sim/` module the way `tidalWave.ts` and `viewMetrics.ts` do.
-- CSS slices: move whole rule blocks into a new file and import it right after `style.css` so the cascade order is unchanged. Check for later rules in `style.css` or `parchment.css` that override the moved ones.
+- CSS slices: move whole rule blocks into a new file and keep its place in the cascade. `style.css` is now only an ordered list of the files in `src/styles/`; check for later rules there or in `parchment.css` that override the moved ones.
 
 **Do not**, in the same pass: fix a bug you noticed, rename anything outside the slice, reformat, change a constant, "improve" an algorithm, or extract a second feature. Write those down for the report.
 
@@ -60,6 +60,6 @@ A check that fails means the wiring is wrong. Never loosen a test, a pin or a ba
 
 `hud.ts`: Admin Console, DPS meter, NPC shop dialog, settings panel, world plates.
 `scene.ts`: snail mount visual, weather particles, drop meshes, floating damage, prop factories.
-`style.css`: one panel's rules at a time, following the matching `hud.ts` slice.
+`style.css`: done, split into `src/styles/` in cascade order.
 `player.ts`: per-skill release code into one module per class tier; stat aggregation.
 `map.ts`: one region builder at a time, following `hotDogKingdom.ts` / `frontierMap.ts`.

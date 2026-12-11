@@ -3,7 +3,7 @@
   "monoliths": {
     "src/render/scene.ts": 4012,
     "src/ui/hud.ts": 3726,
-    "src/style.css": 2811,
+    "src/style.css": 10,
     "src/sim/map.ts": 2812,
     "src/sim/player.ts": 2418
   },
