@@ -25,3 +25,6 @@ desktop.ini
 
 # Launcher browser profile (cache, cookies, session data)
 .sigmastory-profile/
+
+# Local Claude Code preview launcher (per-machine)
+.claude/launch.json
