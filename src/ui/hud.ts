@@ -29,6 +29,7 @@ import { MainMenu } from './mainMenu';
 import { MinimapController } from './minimap';
 import { Nameplates } from './nameplates';
 import { NpcDialog } from './npcDialog';
+import { PinArrow } from './pinArrow';
 import { SettingsPanel } from './settingsPanel';
 import { FieldGuide } from './fieldGuide';
 import { HUNTS } from '../sim/fieldJournal';
@@ -49,7 +50,6 @@ export class HudController {
   private readonly fieldGuide: FieldGuide;
   private readonly guideBackdrop: HTMLElement;
   private readonly huntStatus: HTMLElement;
-  private readonly pinStatus: HTMLElement;
   private lastZoneId = '';
   private zoneBannerTimer = 0;
   private getPlayerFn: (() => Readonly<PlayerState>) | null = null;
@@ -57,6 +57,7 @@ export class HudController {
   private fpsSmoothed = 60;
 
   private readonly feed: CombatFeed;
+  private readonly pin: PinArrow;
   private readonly admin: AdminConsole;
   private readonly npc: NpcDialog;
   private readonly inventory: InventoryPanel;
@@ -89,9 +90,6 @@ export class HudController {
   private readonly zoneBannerSub: HTMLElement;
   private readonly npcPrompt: HTMLElement;
   private readonly guardBubble: HTMLElement;
-  private readonly playerPinArrow: HTMLElement;
-  private readonly playerPinChevron: SVGElement;
-  private readonly playerPinDist: HTMLElement;
   private readonly debugPanel: HTMLElement;
   private readonly debugBody: HTMLElement;
   private readonly debuffDock: HTMLElement;
@@ -117,10 +115,6 @@ export class HudController {
   private lastQuestTrackerHtml = '';
   private debugRefreshAccum = 0;
   private readonly textCache = new Map<HTMLElement, string>();
-  private pinArrowActive = false;
-  private pinTextTimer = 0;
-  private pinArrowPos = '';
-  private pinArrowDeg = NaN;
 
   private setTxt(el: HTMLElement, val: string): void {
     if (this.textCache.get(el) !== val) {
@@ -554,6 +548,7 @@ export class HudController {
 
     this.plates = new Nameplates(container);
     this.feed = new CombatFeed(container);
+    this.pin = new PinArrow(container);
     this.portraitImg = container.querySelector('[data-role="hero-portrait"]') as HTMLImageElement;
     this.levelPill = container.querySelector('[data-role="level-pill"]')!;
     this.classNameEl = container.querySelector('[data-role="class-name"]')!;
@@ -577,9 +572,6 @@ export class HudController {
     this.boss = new BossBar(container);
     this.npcPrompt = container.querySelector('[data-role="npc-prompt"]')!;
     this.guardBubble = container.querySelector('[data-role="guard-bubble"]')!;
-    this.playerPinArrow = container.querySelector('[data-role="player-pin-arrow"]')!;
-    this.playerPinChevron = container.querySelector<SVGElement>('[data-role="player-pin-chevron"]')!;
-    this.playerPinDist = container.querySelector('[data-role="player-pin-dist"]')!;
     this.debugPanel = container.querySelector('[data-role="debug-panel"]')!;
     this.debugBody = container.querySelector('[data-role="debug-body"]')!;
     this.skillDock = new SkillDock(container, host);
@@ -611,7 +603,6 @@ export class HudController {
     this.minimap = new MinimapController(minimapCanvas, map);
     this.guideBackdrop = container.querySelector('[data-modal="journal"]')!;
     this.huntStatus = container.querySelector('[data-role="hunt-status"]')!;
-    this.pinStatus = container.querySelector('[data-role="pin-status"]')!;
     this.fieldGuide = new FieldGuide(
       container.querySelector('[data-role="field-guide"]')!,
       map,
@@ -881,15 +872,7 @@ export class HudController {
     this.minimap.render(player, mobs, drops, elapsedTime);
   }
 
-  /** Follows the interpolated hero position every rendered frame; DOM write only when the pixel changes. */
-  placePinArrow(at: { x: number; y: number; z: number }, project: (x: number, y: number, z: number) => { x: number; y: number }): void {
-    if (!this.pinArrowActive) return;
-    const head = project(at.x, at.y + 2.38, at.z);
-    const pos = `translate3d(${Math.round(head.x)}px, ${Math.round(head.y)}px, 0) translate(-50%, -100%)`;
-    if (pos === this.pinArrowPos) return;
-    this.pinArrowPos = pos;
-    this.playerPinArrow.style.transform = pos;
-  }
+  placePinArrow(...args: Parameters<PinArrow['placePinArrow']>): void { this.pin.placePinArrow(...args); }
 
   sampleFrameTime(dt:number):void {
     if(dt>.0001 && dt<.5)this.fpsSmoothed=this.fpsSmoothed*.9+.1/dt;
@@ -914,48 +897,7 @@ export class HudController {
     this.setTxt(this.minimapLevel, zone.levelRange ?? '');
     const clockIcon = time.raining ? '☂' : time.night ? '☾' : '☀';
     this.setTxt(this.minimapClock, clockIcon + ' ' + clockLabel(time.minute));
-    const waypoint = !player.journal.roomId && player.journal.waypoint
-      ? this.map.fastTravelPoints.find((pt) => pt.id === player.journal.waypoint) ?? null
-      : null;
-    const customPin = !player.journal.roomId && !waypoint ? player.journal.customPin ?? null : null;
-    const pinTarget = waypoint
-      ? { x: waypoint.x, z: waypoint.z, name: waypoint.name.split(' (')[0] }
-      : customPin
-        ? { x: customPin.x, z: customPin.z, name: `Pin (${Math.round(customPin.x)}, ${Math.round(customPin.z)})` }
-        : null;
-    const pinDist = pinTarget ? Math.round(Math.hypot(player.x - pinTarget.x, player.z - pinTarget.z)) : 0;
-    const pinLabel = pinTarget ? `➤ ${pinTarget.name} · ${pinDist} m` : '';
-    this.setTxt(this.pinStatus, pinLabel);
-
-    // Floating Direction Arrow ABOVE the player pointing straight toward the pinned map destination or custom pin!
-    if (pinTarget && this.activeModal === null && pinDist > 2) {
-      const dx = pinTarget.x - player.x;
-      const dz = pinTarget.z - player.z;
-      const sxDir = (dx - dz) * Math.SQRT1_2;
-      const syDir = (dx + dz) * Math.SQRT1_2;
-      const deg = (Math.atan2(syDir, sxDir) * 180) / Math.PI;
-      if (!this.pinArrowActive) {
-        this.pinArrowActive = true;
-        this.pinTextTimer = 1;
-        this.playerPinArrow.classList.remove('hidden');
-      }
-      const snappedDeg = Math.round(deg / 2) * 2;
-      if (snappedDeg !== this.pinArrowDeg) {
-        this.pinArrowDeg = snappedDeg;
-        this.playerPinChevron.style.transform = `rotate(${snappedDeg}deg)`;
-      }
-      // Distance text refreshes ~4x/s; setTxt skips unchanged values.
-      this.pinTextTimer += dt;
-      if (this.pinTextTimer >= 0.25) {
-        this.pinTextTimer = 0;
-        this.setTxt(this.playerPinDist, `Navigating... ${pinDist}m`);
-      }
-      this.placePinArrow(player, project);
-    } else if (this.pinArrowActive) {
-      this.pinArrowActive = false;
-      this.pinArrowPos = '';
-      this.playerPinArrow.classList.add('hidden');
-    }
+    this.pin.update(player, this.map, this.activeModal !== null, project, dt);
 
     this.feed.updateDps();
 
