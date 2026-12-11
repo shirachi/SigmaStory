@@ -1,14 +1,12 @@
 import { animateEarth } from './roomScenery';
 import { regionalBuildingGeometry } from './regionalBuildings';
 import { isTallLandmark, placeLandmarkGeometry } from './placeLandmarks';
-import { createTerrainAtlas } from './terrainAtlas';
 import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
-import { authoredX, authoredZ, WEST_PAD } from '../sim/worldLayout';
+import { authoredX, authoredZ } from '../sim/worldLayout';
 import { regionalScenery } from './regionScenery';
-import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
 import { buildGoldenBell, buildHotDogGuard } from './placeProps';
 import { pizzaPropGeometry } from './pizzaArt';
@@ -17,7 +15,7 @@ import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from 
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
 import { createMobSprites, createNpcTexture } from '../assets/mobSprites';
 import { createTileTextures, TileTextureSet } from '../assets/tileTextures';
-import { getTileAt, organicOvalRadiusScale, SKY_Z } from '../sim/map';
+import { SKY_Z } from '../sim/map';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
@@ -26,7 +24,6 @@ import {
   GameMap,
   MapProp,
   PlayerClass,
-  PondDef,
   SimEvent,
   WorldSnapshot,
   vectorToDirection8,
@@ -42,12 +39,11 @@ import { ParticlePool } from './particlePool';
 import { ProjectileVisuals } from './projectileVisuals';
 import { SkillVfx } from './skillVfx';
 import { SnailMount } from './snailMount';
+import { PondMeshes } from './pondMeshes';
+import { buildTerrain } from './terrain';
+import { PROP_CHUNK, WorldChunks } from './worldChunks';
 import { TrainingDummies } from './trainingDummies';
 import { CAMERA_YAW, VERTICAL_SPRITE_SCALE } from './billboard';
-
-const PROP_CHUNK = 16;
-const TERRAIN_CHUNK = 16;
-const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
 
 export class GameRenderer {
   private readonly outdoors = new THREE.Group();
@@ -82,27 +78,18 @@ export class GameRenderer {
   private readonly snailMount: SnailMount;
   private readonly playerMesh: THREE.Mesh;
   private readonly playerShadow: THREE.Mesh;
-
-  private readonly waterMeshes: Array<{ mesh: THREE.Mesh; tex: THREE.CanvasTexture; baseY: number; isLava: boolean; cx: number; cz: number }> = [];
   private readonly particles: ParticlePool;
   private readonly effects: CombatEffects;
   private readonly ambience: Ambience;
   private readonly drops: DropVisuals;
+  private readonly ponds: PondMeshes;
+  private readonly chunks: WorldChunks;
   private readonly gates: GateVisuals;
   private readonly shots: ProjectileVisuals;
   private readonly mobs: MobVisuals;
   private readonly dummies = new TrainingDummies();
-  private readonly propChunks = new Map<number, THREE.Group>();
-  private readonly terrainChunks = new Map<number, THREE.Group>();
-  private readonly terrainRoot = new THREE.Group();
-  private readonly activeTerrainChunks = new Set<THREE.Group>();
-  private readonly activePropChunks = new Set<THREE.Group>();
-  /** Landmarks too tall for the chunk window (the Mason's Tower): mounted while within TALL_RANGE. */
-  private readonly tallLandmarks: THREE.Group[] = [];
   /** Which residents of the shown room are standing (an encounter swaps them), as an id list. */
   private lastRoomNpcs = '';
-  private lastVisibilityX = -1;
-  private lastVisibilityZ = -1;
   private shadowAnchorX = Infinity;
   private shadowAnchorY = Infinity;
   private shadowAnchorZ = Infinity;
@@ -158,6 +145,8 @@ export class GameRenderer {
     this.particles = new ParticlePool(this.scene);
     this.effects = new CombatEffects(this.scene, this.particles);
     this.ambience = new Ambience(this.particles);
+    this.ponds = new PondMeshes(this.particles);
+    this.chunks = new WorldChunks(this.outdoors);
     this.drops = new DropVisuals(this.scene);
     this.gates = new GateVisuals(this.renderer);
     this.shots = new ProjectileVisuals(this.scene);
@@ -166,7 +155,7 @@ export class GameRenderer {
     this.classSprites = createClassSpriteSheets();
 
     this.scene.add(this.outdoors);
-    this.buildBatchedTerrain(map);
+    buildTerrain(map, this.tiles, this.chunks, this.ponds);
     this.buildProps(map);
     this.buildNpcs(map);
     this.ambience.buildButterflies(map, this.outdoors);
@@ -362,26 +351,12 @@ export class GameRenderer {
     this.playerShadow.scale.set(shadowScale, 1, shadowScale * 0.78);
     (this.playerShadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.14, 0.42 - airHeight * 0.12);
 
-    for (const wm of this.waterMeshes) {
-      const speed = wm.isLava ? 0.045 : 0.065;
-      wm.tex.offset.x = (this.elapsedTime * speed) % 1;
-      wm.tex.offset.y = Math.sin(this.elapsedTime * (wm.isLava ? 0.8 : 1.3) + wm.cx) * 0.08;
-      // Occasional tiny rising lava ember spark when player is near a lava pool
-      if (wm.isLava && Math.hypot(player.x - wm.cx, player.z - wm.cz) < 16 && Math.random() < dt * 2.4) {
-        this.particles.spawnBurst(
-          wm.cx + (Math.random() - 0.5) * 3.0,
-          wm.baseY + 0.08,
-          wm.cz + (Math.random() - 0.5) * 2.0,
-          1,
-          Math.random() > 0.4 ? 0xff9f1c : 0xffe066,
-        );
-      }
-    }
+    this.ponds.update(player, dt, this.elapsedTime);
 
     this.particles.update(dt);
     this.effects.update(dt);
     this.dummies.update(dt);
-    this.updatePropChunkVisibility(player.x, player.z);
+    this.chunks.update(player.x, player.z);
     this.mobs.update(snapshot.mobs, player.x, player.z, this.elapsedTime);
     this.drops.update(snapshot.drops, this.elapsedTime);
     this.shots.updateProjectiles(snapshot.projectiles);
@@ -544,417 +519,6 @@ export class GameRenderer {
     }
   }
 
-  private updatePropChunkVisibility(playerX: number, playerZ: number): void {
-    const qx=Math.floor(playerX/4)*4, qz=Math.floor(playerZ/4)*4;
-    if(qx===this.lastVisibilityX && qz===this.lastVisibilityZ)return;
-    this.lastVisibilityX=qx; this.lastVisibilityZ=qz;
-    const mountNearby=(chunks:Map<number,THREE.Group>,active:Set<THREE.Group>,parent:THREE.Group,size:number)=>{
-      const minX=Math.max(0,Math.floor((qx-22)/size)), maxX=Math.floor((qx+26)/size);
-      const minZ=Math.max(0,Math.floor((qz-22)/size)), maxZ=Math.floor((qz+26)/size);
-      const next=new Set<THREE.Group>();
-      for(let z=minZ;z<=maxZ;z++)for(let x=minX;x<=maxX;x++){
-        const group=chunks.get(z*256+x);
-        if(!group)continue;
-        next.add(group);
-        if(!active.has(group))parent.add(group);
-      }
-      for(const group of active)if(!next.has(group))group.removeFromParent();
-      active.clear();
-      for(const group of next)active.add(group);
-    };
-    mountNearby(this.propChunks,this.activePropChunks,this.outdoors,PROP_CHUNK);
-    mountNearby(this.terrainChunks,this.activeTerrainChunks,this.terrainRoot,TERRAIN_CHUNK);
-    // A tall tower's top projects far up-screen of its base, so it stays mounted well past the chunk window.
-    const TALL_RANGE=64;
-    for(const tall of this.tallLandmarks){
-      const near=Math.abs(tall.userData.x-qx)<=TALL_RANGE && Math.abs(tall.userData.z-qz)<=TALL_RANGE;
-      if(near&&!tall.parent)this.outdoors.add(tall);
-      else if(!near&&tall.parent)tall.removeFromParent();
-    }
-  }
-
-  private buildOrganicPond(pond: PondDef, parent: THREE.Group): void {
-    const segments = 40;
-    const bankY = pond.waterY;
-
-    const makeShape = (mult: number) => {
-      const shape = new THREE.Shape();
-      for (let i = 0; i <= segments; i++) {
-        const a = (i / segments) * Math.PI * 2;
-        const sc = organicOvalRadiusScale(a, pond.seed) * mult;
-        const px0 = Math.cos(a) * pond.rx * sc;
-        const pz0 = Math.sin(a) * pond.rz * sc;
-        if (i === 0) shape.moveTo(px0, -pz0);
-        else shape.lineTo(px0, -pz0);
-      }
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      return geo;
-    };
-
-    // 1. Crisp black pixel ink outline framing the basin
-    const ink = new THREE.Mesh(
-      makeShape(1.1),
-      new THREE.MeshBasicMaterial({ color: 0x12161f, polygonOffset: true, polygonOffsetFactor: -1 }),
-    );
-    ink.position.set(pond.cx, bankY + 0.01, pond.cz);
-    parent.add(ink);
-
-    // 2. Textured shoreline bank (sandy dirt, icy snow-crust, or charred volcanic basalt)
-    const rimTex = pond.lava
-      ? this.tiles.surfaces.obsidian[0]
-      : pond.icy
-        ? this.tiles.surfaces.snow[0]
-        : this.tiles.surfaces.dirt[0];
-    const bankTex = rimTex.clone();
-    bankTex.wrapS = THREE.RepeatWrapping;
-    bankTex.wrapT = THREE.RepeatWrapping;
-    bankTex.repeat.set(0.6, 0.6);
-    bankTex.needsUpdate = true;
-    const rim = new THREE.Mesh(
-      makeShape(1.06),
-      new THREE.MeshLambertMaterial({ map: bankTex }),
-    );
-    rim.position.set(pond.cx, bankY + 0.018, pond.cz);
-    rim.receiveShadow = true;
-    parent.add(rim);
-
-    // 3. Recessed dark inner basin wall shadow (gives clear sunken depth instead of flat sticker)
-    const basinWallColor = pond.lava ? 0x3b0e0a : pond.icy ? 0x265b80 : 0x164263;
-    const basinWall = new THREE.Mesh(
-      makeShape(0.97),
-      new THREE.MeshBasicMaterial({ color: basinWallColor }),
-    );
-    basinWall.position.set(pond.cx, bankY + 0.026, pond.cz);
-    parent.add(basinWall);
-
-    // 4. Bright shallow shoreline water / glowing molten lava edge
-    const shallowColor = pond.lava ? 0xff7b00 : pond.icy ? 0x8cd7fa : 0x4db5e6;
-    const shallow = new THREE.Mesh(
-      makeShape(0.935),
-      pond.lava
-        ? new THREE.MeshBasicMaterial({ color: shallowColor })
-        : new THREE.MeshLambertMaterial({ color: shallowColor }),
-    );
-    shallow.position.set(pond.cx, bankY + 0.034, pond.cz);
-    shallow.receiveShadow = !pond.lava;
-    parent.add(shallow);
-
-    // 5. Animated deep pixel water / flowing magma core
-    const baseTex = pond.lava ? this.tiles.lavaTex : pond.icy ? this.tiles.iceWater : this.tiles.surfaces.water[0];
-    const tex = baseTex.clone();
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(0.55, 0.55);
-    tex.needsUpdate = true;
-
-    const waterMat = pond.lava
-      ? new THREE.MeshBasicMaterial({ map: tex })
-      : new THREE.MeshLambertMaterial({ map: tex });
-    const waterMesh = new THREE.Mesh(makeShape(0.83), waterMat);
-    const surfaceY = bankY + 0.044;
-    waterMesh.position.set(pond.cx, surfaceY, pond.cz);
-    waterMesh.frustumCulled = false;
-    waterMesh.receiveShadow = !pond.lava;
-    parent.add(waterMesh);
-    this.waterMeshes.push({ mesh: waterMesh, tex, baseY: surfaceY, isLava: Boolean(pond.lava), cx: pond.cx, cz: pond.cz });
-  }
-
-  /**
-   * High-FPS Chunk-Culled Split-Pass Terrain Builder:
-   * - Splits terrain into 36×36 visibility-culled chunks (only local 3×3 chunks render!)
-   * - Splits elevated blocks into 1-material top planes + 1-material 4-wall open skirts
-   *   (3× fewer draw calls than 6-material boxes, zero hidden bottom faces, zero terrain self-shadow overhead!)
-   */
-  private buildBatchedTerrain(map: GameMap): void {
-    const terrainGroup = this.terrainRoot;
-    const getTerrainChunk = (cx: number, cz: number): THREE.Group => {
-      const key = cz * 256 + cx;
-      let grp = this.terrainChunks.get(key);
-      if (!grp) {
-        grp = new THREE.Group();
-        this.terrainChunks.set(key, grp);
-      }
-      return grp;
-    };
-
-    const surfaces=this.tiles.surfaces;
-    const cliffTextures=[this.tiles.cliffEarthWall,this.tiles.mountainRockWall,this.tiles.snowCliffWall,
-      this.tiles.obsidianWall,this.tiles.stoneWall,this.tiles.ruinWall,this.tiles.cloudWallSide,this.tiles.woodSide];
-    const atlas=createTerrainAtlas([...Object.values(surfaces).flat(),...cliffTextures]);
-    type TerrainInstance={x:number;y:number;z:number;tint:[number,number,number];rect:readonly number[]};
-    type WallInstance=TerrainInstance&{h:number;direction:number};
-    const flatBuckets=new Map<number,TerrainInstance[]>();
-    const sideBuckets=new Map<number,WallInstance[]>();
-    const chunkEdgeVerts=new Map<number,number[]>();
-    const keyFor=(x:number,z:number)=>Math.floor(z/TERRAIN_CHUNK)*256+Math.floor(x/TERRAIN_CHUNK);
-    const bucketFor=<T>(buckets:Map<number,T[]>,x:number,z:number):T[]=>{
-      const key=keyFor(x,z);
-      let list=buckets.get(key);
-      if(!list){list=[];buckets.set(key,list);}
-      return list;
-    };
-    const pushFlat=(texture:THREE.Texture,x:number,y:number,z:number,tint:[number,number,number])=>{
-      bucketFor(flatBuckets,x,z).push({x,y,z,tint,rect:atlas.regions.get(texture)!});
-    };
-    const faces=[[0,1],[1,0],[0,-1],[-1,0]] as const;
-    const pushSides=(tile:MapTile,texture:THREE.Texture,y:number,depth:number,tint:[number,number,number],smooth=false)=>{
-      const x=tile.tx+.5,z=tile.tz+.5,rect=atlas.regions.get(texture)!;
-      for(const [direction,[dx,dz]] of faces.entries()){
-        const neighbor=getTileAt(map,tile.tx+dx,tile.tz+dz);
-        if(smooth&&neighbor?.surface==='grass_hill')continue;
-        const bottom=neighbor&&neighbor.surface!=='sky_void'?Math.max(y-depth,neighbor.height):y-depth;
-        const h=y-bottom;
-        if(h<.022)continue;
-        bucketFor(sideBuckets,x,z).push({x:x+dx*.5,y:(y+bottom)/2,z:z+dz*.5,h,direction,tint,rect});
-      }
-    };
-    const pushBlock=(tile:MapTile,top:THREE.Texture,side:THREE.Texture,depth:number,sky=false)=>{
-      const tint=getLayerTint(tile.height,tile.tx,tile.tz,sky);
-      pushFlat(top,tile.tx+.5,tile.height,tile.tz+.5,tint);
-      pushSides(tile,side,tile.height,depth,tint);
-    };
-    const pushEdge = (tx: number, tz: number, x0: number, y: number, z0: number, x1: number, z1: number) => {
-      const cx = Math.floor((tx + 0.5) / TERRAIN_CHUNK);
-      const cz = Math.floor((tz + 0.5) / TERRAIN_CHUNK);
-      const key = cz * 256 + cx;
-      let arr = chunkEdgeVerts.get(key);
-      if (!arr) {
-        arr = [];
-        chunkEdgeVerts.set(key, arr);
-      }
-      arr.push(x0, y, z0, x1, y, z1);
-    };
-
-    const tileHash = (tx: number, tz: number): number => {
-      let h = (tx * 374761393 + tz * 668265263) ^ 0x5bf03635;
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      return (h ^ (h >>> 16)) >>> 0;
-    };
-
-    const getLayerTint = (topY: number, tx: number, tz: number, isSky: boolean): [number, number, number] => {
-      const jitter = (((tileHash(tx + 17, tz + 31) % 100) / 100) - 0.5) * 0.06;
-      if (isSky) {
-        if (topY >= 8.0) return [1.18 + jitter, 1.19 + jitter, 1.22 + jitter];
-        if (topY >= 7.75) return [1.06 + jitter, 1.07 + jitter, 1.1 + jitter];
-        if (topY >= 7.6) return [0.92 + jitter, 0.96 + jitter, 1.0 + jitter];
-        const stairBright = 0.86 + Math.min(0.32, (topY / 7.5) * 0.32);
-        return [stairBright + jitter, stairBright + jitter, stairBright + 0.04 + jitter];
-      }
-      if (topY <= 0.05) return [0.84 + jitter, 0.86 + jitter, 0.89 + jitter];
-      if (topY <= 0.35) return [0.95 + jitter, 0.95 + jitter, 0.94 + jitter];
-      if (topY <= 0.85) return [1.05 + jitter, 1.04 + jitter, 0.99 + jitter];
-      if (topY <= 1.55) return [1.15 + jitter, 1.14 + jitter, 1.08 + jitter];
-      if (topY <= 2.4) return [1.23 + jitter, 1.23 + jitter, 1.2 + jitter];
-      return [1.31 + jitter, 1.32 + jitter, 1.33 + jitter];
-    };
-
-    const hillBuckets = new Map<number,{pos:number[]; uv:number[]}>();
-
-    const getCornerY = (vx: number, vz: number, selfHeight: number): number => {
-      let sum = 0;
-      let count = 0;
-      let minH = selfHeight;
-      for (const [dx, dz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-        const t = getTileAt(map, vx + dx, vz + dz);
-        if (!t || t.surface==='sky_void') continue;
-        const h = t.surface === 'water' || t.surface === 'lava' ? Math.max(0, t.height) : t.height;
-        sum += h;
-        count++;
-        if (h < minH) minH = h;
-      }
-      if (count === 0 || minH >= selfHeight - 0.01) return selfHeight;
-      return sum / count;
-    };
-
-    for (const tile of map.tiles) {
-      if (tile.surface === 'sky_void') continue;
-      const cx = tile.tx + 0.5;
-      const cz = tile.tz + 0.5;
-      const variants = surfaces[tile.surface];
-      const vIdx = tileHash(tile.tx, tile.tz) % variants.length;
-      const topMat = variants[vIdx];
-
-      if (tile.surface === 'water' || tile.surface === 'lava') {
-        const underSurface = tile.surface === 'lava' ? 'volcanic_ash' : tile.tx < WEST_PAD ? 'bun_turf' : authoredX(tile.tx,authoredZ(tile.tz)) < 168 ? (authoredZ(tile.tz) < 206 ? 'snow' : 'mountain_rock') : 'grass';
-        pushFlat(surfaces[underSurface][0], cx, tile.height, cz, getLayerTint(tile.height, tile.tx, tile.tz, false));
-        continue;
-      }
-
-      if (tile.surface === 'wood_bridge') {
-        pushBlock(tile,topMat,this.tiles.woodSide,.16);
-        continue;
-      }
-
-      if (
-        tile.surface === 'cloud_step' ||
-        tile.surface === 'cloud_stone' ||
-        tile.surface === 'broken_plaza' ||
-        tile.surface === 'cloud_turf' ||
-        tile.surface === 'saltstone' ||
-        tile.surface === 'brine_vent' ||
-        tile.surface === 'dusk_slate' ||
-        tile.surface === 'star_inlay'
-      ) {
-        const slabH = tile.surface === 'cloud_step' ? 0.32 : 0.62;
-        pushBlock(tile,topMat,this.tiles.cloudWallSide,slabH,true);
-        const y = tile.height + 0.015;
-        const x0 = tile.tx;
-        const x1 = tile.tx + 1;
-        const z0 = tile.tz;
-        const z1 = tile.tz + 1;
-        const south = getTileAt(map, tile.tx, tile.tz + 1);
-        const east = getTileAt(map, tile.tx + 1, tile.tz);
-        const north = getTileAt(map, tile.tx, tile.tz - 1);
-        const west = getTileAt(map, tile.tx - 1, tile.tz);
-        if (!south || south.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z1, x1, z1);
-        if (!east || east.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x1, y, z0, x1, z1);
-        if (!north || north.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z0, x1, z0);
-        if (!west || west.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z0, x0, z1);
-        continue;
-      }
-
-      if (tile.height > 0.01 && tile.surface === 'grass_hill') {
-        const h00 = getCornerY(tile.tx, tile.tz, tile.height);
-        const h10 = getCornerY(tile.tx + 1, tile.tz, tile.height);
-        const h01 = getCornerY(tile.tx, tile.tz + 1, tile.height);
-        const h11 = getCornerY(tile.tx + 1, tile.tz + 1, tile.height);
-        const x0 = tile.tx;
-        const x1 = tile.tx + 1;
-        const z0 = tile.tz;
-        const z1 = tile.tz + 1;
-        const key=Math.floor(cz/TERRAIN_CHUNK)*256+Math.floor(cx/TERRAIN_CHUNK);
-        let hill=hillBuckets.get(key);
-        if(!hill){hill={pos:[],uv:[]};hillBuckets.set(key,hill);}
-        hill.pos.push(x0, h00, z0, x0, h01, z1, x1, h11, z1, x0, h00, z0, x1, h11, z1, x1, h10, z0);
-        const [u,v,w,h]=atlas.regions.get(surfaces.grass_hill[0])!;
-        hill.uv.push(u,v+h,u,v,u+w,v,u,v+h,u+w,v,u+w,v+h);
-
-        const minC = Math.min(h00, h10, h01, h11);
-        if (minC > 0.05) {
-          pushSides(tile,this.tiles.cliffEarthWall,minC,minC+.4,getLayerTint(minC,tile.tx,tile.tz,false),true);
-        }
-        continue;
-      }
-
-      // Coastal cliff skirt on perimeter tiles bordering sky_void!
-      const south = getTileAt(map, tile.tx, tile.tz + 1);
-      const east = getTileAt(map, tile.tx + 1, tile.tz);
-      const north = getTileAt(map, tile.tx, tile.tz - 1);
-      const west = getTileAt(map, tile.tx - 1, tile.tz);
-      const onCoastEdge =
-        (!south || south.surface === 'sky_void') ||
-        (!east || east.surface === 'sky_void') ||
-        (!north || north.surface === 'sky_void') ||
-        (!west || west.surface === 'sky_void');
-
-      if (tile.height > 0.01 || onCoastEdge) {
-        const blockH = (onCoastEdge ? tile.height + 1.2 : tile.height + 0.45);
-        const sideMat =
-          tile.surface === 'wood_deck'
-            ? this.tiles.woodSide
-            : tile.surface === 'snow' || tile.surface === 'snow_hill'
-              ? this.tiles.snowCliffWall
-              : tile.surface === 'mountain_rock'
-                ? this.tiles.mountainRockWall
-                : tile.surface === 'bun_turf' || tile.surface === 'kiln_clay'
-                  ? this.tiles.cliffEarthWall
-                  : tile.surface === 'obsidian' || tile.surface === 'volcanic_ash' || tile.surface === 'alien_turf' || tile.surface === 'alien_crater' || tile.surface === 'grill_plate'
-                  ? this.tiles.obsidianWall
-                  : tile.surface === 'stone_ruin'
-                    ? this.tiles.ruinWall
-                    : this.tiles.stoneWall;
-        pushBlock(tile,topMat,sideMat,blockH);
-
-        if (tile.height >= 0.12 || onCoastEdge) {
-          const y = tile.height + 0.015;
-          const x0 = tile.tx;
-          const x1 = tile.tx + 1;
-          const z0 = tile.tz;
-          const z1 = tile.tz + 1;
-          if (!south || south.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z1, x1, z1);
-          if (!east || east.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x1, y, z0, x1, z1);
-          if (!north || north.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z0, x1, z0);
-          if (!west || west.height < tile.height - 0.08) pushEdge(tile.tx, tile.tz, x0, y, z0, x0, z1);
-        }
-      } else {
-        pushFlat(topMat, cx, 0, cz, getLayerTint(0, tile.tx, tile.tz, false));
-      }
-    }
-
-    const flatGeo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-    const faceGeo=new THREE.PlaneGeometry(1,1);
-    const transform=new THREE.Object3D(), color=new THREE.Color();
-    const addBatch=<T extends TerrainInstance>(key:number,list:T[],plane:THREE.PlaneGeometry,pose:(item:T)=>void)=>{
-      const geo=plane.clone();
-      const rects=new Float32Array(list.length*4);
-      geo.setAttribute('atlasRect',new THREE.InstancedBufferAttribute(rects,4));
-      const mesh=new THREE.InstancedMesh(geo,atlas.instanced,list.length);
-      mesh.receiveShadow=true;
-      for(const [i,item] of list.entries()){
-        transform.position.set(item.x,item.y,item.z);
-        pose(item);
-        transform.updateMatrix();
-        mesh.setMatrixAt(i,transform.matrix);
-        mesh.setColorAt(i,color.setRGB(...item.tint));
-        rects.set(item.rect,i*4);
-      }
-      mesh.computeBoundingSphere();
-      const cz=Math.floor(key/256);
-      getTerrainChunk(key-cz*256,cz).add(mesh);
-    };
-    for(const [key,list] of flatBuckets) addBatch(key,list,flatGeo,()=>{
-      transform.scale.set(1,1,1);
-      transform.rotation.y=0;
-    });
-    for(const [key,list] of sideBuckets) addBatch(key,list,faceGeo,item=>{
-      transform.scale.set(1,item.h,1);
-      transform.rotation.y=item.direction*Math.PI/2;
-    });
-
-    // Chunked crisp black ink elevation edge lines (only visible within local 3×3 chunks!)
-    for (const [ck, verts] of chunkEdgeVerts.entries()) {
-      if (verts.length === 0) continue;
-      const cz = Math.floor(ck / 256);
-      const cx = ck - cz * 256;
-      const eGeo = new THREE.BufferGeometry();
-      eGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-      getTerrainChunk(cx, cz).add(new THREE.LineSegments(eGeo, EDGE_LINE_MAT));
-    }
-
-    for(const [key,hill] of hillBuckets){
-      const hillGeo=new THREE.BufferGeometry();
-      hillGeo.setAttribute('position',new THREE.Float32BufferAttribute(hill.pos,3));
-      hillGeo.setAttribute('uv',new THREE.Float32BufferAttribute(hill.uv,2));
-      hillGeo.computeVertexNormals();
-      const mesh=new THREE.Mesh(hillGeo,atlas.material);
-      mesh.receiveShadow=true;
-      const cz=Math.floor(key/256);
-      getTerrainChunk(key-cz*256,cz).add(mesh);
-    }
-
-    for (const pond of map.ponds) {
-      this.buildOrganicPond(pond, terrainGroup);
-    }
-
-    // Sculpted tapered rocky undersides beneath the expanded Floating Sky Archipelago (y = 7.65)!
-    const underRockMat = new THREE.MeshLambertMaterial({ color: '#53647a' });
-    for (const [ux, uz, ur, uh] of [
-      [116, 46, 16.0, 5.8],
-      [219, 45, 19.0, 6.2],
-      [316, 45, 16.0, 5.8],
-      [424, 46, 17.5, 6.0],
-    ]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(ur, uh, 8), underRockMat);
-      cone.position.set(ux, 7.05 - uh / 2, uz);
-      cone.rotation.x = Math.PI;
-      addBlackOutline(cone, 1.03, 1.03, 1.03);
-      terrainGroup.add(cone);
-    }
-
-    this.outdoors.add(terrainGroup);
-  }
-
   private buildNpcs(map: GameMap): void {
     const npcGroup = new THREE.Group();
     const shadowGeo = new THREE.CircleGeometry(0.36, 12);
@@ -989,10 +553,10 @@ export class GameRenderer {
       const cx = Math.floor(x / PROP_CHUNK);
       const cz = Math.floor(z / PROP_CHUNK);
       const key = cz * 256 + cx;
-      let grp = this.propChunks.get(key);
+      let grp = this.chunks.propChunks.get(key);
       if (!grp) {
         grp = new THREE.Group();
-        this.propChunks.set(key, grp);
+        this.chunks.propChunks.set(key, grp);
       }
       return grp;
     };
@@ -1166,7 +730,7 @@ export class GameRenderer {
         body.receiveShadow = true;
         tall.add(body);
         addBlackOutline(body, 1.06, 1.012, 1.06);
-        this.tallLandmarks.push(tall);
+        this.chunks.tallLandmarks.push(tall);
         continue;
       }
       const courtyardGeo = landmarkGeo ?? regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop) ?? pizzaPropGeometry(prop);
@@ -2830,15 +2394,15 @@ export class GameRenderer {
       const mesh = new THREE.Mesh(merged, COURTYARD_MATERIAL);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      const grp = this.propChunks.get(ck);
+      const grp = this.chunks.propChunks.get(ck);
       if (grp) grp.add(mesh);
     }
 
     for(const [key,geos] of courtyardOutlines){
       const outline=mergeGeometries(geos);
       for(const geo of geos)geo.dispose();
-      if(outline)this.propChunks.get(key)?.add(new THREE.Mesh(outline,OUTLINE_MAT));
+      if(outline)this.chunks.propChunks.get(key)?.add(new THREE.Mesh(outline,OUTLINE_MAT));
     }
-    this.updatePropChunkVisibility(map.spawn.x, map.spawn.z);
+    this.chunks.update(map.spawn.x, map.spawn.z);
   }
 }
