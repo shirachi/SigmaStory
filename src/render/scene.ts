@@ -5,7 +5,6 @@ import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
-import { authoredX, authoredZ } from '../sim/worldLayout';
 import { regionalScenery } from './regionScenery';
 import { batchStaticProps } from './staticBatches';
 import { buildGoldenBell, buildHotDogGuard } from './placeProps';
@@ -15,14 +14,12 @@ import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from 
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
 import { createMobSprites, createNpcTexture } from '../assets/mobSprites';
 import { createTileTextures, TileTextureSet } from '../assets/tileTextures';
-import { SKY_Z } from '../sim/map';
 import {
   CharacterAppearance,
   DEFAULT_APPEARANCE,
   CoreSlot,
   EquippedGear,
   GameMap,
-  MapProp,
   PlayerClass,
   SimEvent,
   WorldSnapshot,
@@ -44,6 +41,8 @@ import { buildTerrain } from './terrain';
 import { PROP_CHUNK, WorldChunks } from './worldChunks';
 import { TrainingDummies } from './trainingDummies';
 import { CAMERA_YAW, VERTICAL_SPRITE_SCALE } from './billboard';
+import { buildNatureProp } from './props/nature';
+import { createPropKit, PropWorld } from './props/propKit';
 
 export class GameRenderer {
   private readonly outdoors = new THREE.Group();
@@ -561,154 +560,19 @@ export class GameRenderer {
       return grp;
     };
 
-    // Shared materials (zero redundant GPU shader clones across hundreds of props!)
-    const crateMat = new THREE.MeshLambertMaterial({ map: this.tiles.crate });
-    const barrelMats = [
-      new THREE.MeshLambertMaterial({ map: this.tiles.barrelSide }),
-      new THREE.MeshLambertMaterial({ map: this.tiles.barrelTop }),
-      new THREE.MeshLambertMaterial({ map: this.tiles.barrelTop }),
-    ];
-    const barkMat = new THREE.MeshLambertMaterial({ map: this.tiles.barkTex });
-    const deadBarkMat = new THREE.MeshLambertMaterial({ map: this.tiles.deadBarkTex });
-    const oakLeafMat = new THREE.MeshLambertMaterial({ map: this.tiles.oakLeafTex });
-    const pineLeafMat = new THREE.MeshLambertMaterial({ map: this.tiles.pineLeafTex });
-    const snowPineLeafMat = new THREE.MeshLambertMaterial({ map: this.tiles.snowPineLeafTex });
-    const bushLeafMat = new THREE.MeshLambertMaterial({ map: this.tiles.bushLeafTex });
-    const pillarStoneMat = new THREE.MeshLambertMaterial({ map: this.tiles.pillarStoneTex });
-    const mossyRockMat = new THREE.MeshLambertMaterial({ map: this.tiles.mossyRockTex });
-    const snowRockMat = new THREE.MeshLambertMaterial({ map: this.tiles.mossyRockTex, color: '#d8e7f5' });
-    const volcanicRockMat = new THREE.MeshLambertMaterial({ map: this.tiles.mossyRockTex, color: '#4c3e4a' });
-    const skyRockMat = new THREE.MeshLambertMaterial({ map: this.tiles.pillarStoneTex, color: '#cdd9ea' });
-    const houseWallMat = new THREE.MeshLambertMaterial({ map: this.tiles.houseWallTex });
-    const houseRoofMat = new THREE.MeshLambertMaterial({ map: this.tiles.houseRoofTex });
-    const innRoofMat = new THREE.MeshLambertMaterial({ map: this.tiles.houseRoofTex, color: '#8f3b2e' });
-    const slateRoofMat = new THREE.MeshLambertMaterial({ map: this.tiles.ruinedRoofTex, color: '#3b5b8c' });
-    const hallRoofMat = new THREE.MeshLambertMaterial({ map: this.tiles.ruinedRoofTex, color: '#524075' });
-    const awningBlueMat = new THREE.MeshLambertMaterial({ color: '#3b82f6' });
-    const awningGoldMat = new THREE.MeshLambertMaterial({ color: '#eab308' });
-    const awningGreenMat = new THREE.MeshLambertMaterial({ color: '#2f9e44' });
-    const darkTimberMat = new THREE.MeshLambertMaterial({ color: '#593b27' });
-    const warmWindowMat = new THREE.MeshBasicMaterial({ color: '#ffe082' });
-    const forgeGlowMat = new THREE.MeshBasicMaterial({ color: '#ff6b1a' });
-    const goldTrimMat = new THREE.MeshLambertMaterial({ color: '#f5c451' });
-    const waterMat = new THREE.MeshBasicMaterial({ color: '#48cae4' });
-    const ruinedWallMat = new THREE.MeshLambertMaterial({ map: this.tiles.ruinedWallTex });
-    const ruinedRoofMat = new THREE.MeshLambertMaterial({ map: this.tiles.ruinedRoofTex });
-    const cloudMat = new THREE.MeshLambertMaterial({ color: '#eef6ff' });
-    const crystalMat = new THREE.MeshLambertMaterial({ color: '#7b2cbf', emissive: '#3c096c' });
-    const alienWallMat = new THREE.MeshLambertMaterial({ color: '#2b1d45' });
-    const alienWallTrimMat = new THREE.MeshLambertMaterial({ color: '#4c2c7a' });
-    const alienNeonPinkMat = new THREE.MeshBasicMaterial({ color: '#ff3df2' });
-    const alienNeonCyanMat = new THREE.MeshBasicMaterial({ color: '#3ef7ff' });
-    const alienGuardArmorMat = new THREE.MeshLambertMaterial({ color: '#3a235e' });
-    const brazierFireMat = new THREE.MeshBasicMaterial({ color: '#ff7b00' });
-    const awningRedMat = new THREE.MeshLambertMaterial({ color: '#d9483b' });
-    const parchmentMat = new THREE.MeshLambertMaterial({ color: '#f3e5c2' });
-    const shrineGlowMat = new THREE.MeshBasicMaterial({ color: '#66ffcc' });
-    const shroomCapMat = new THREE.MeshLambertMaterial({ color: '#b5179e', emissive: '#480ca8' });
-    const shroomRimMat = new THREE.MeshBasicMaterial({ color: '#56f0ff' });
-    const iceCrystalMat = new THREE.MeshLambertMaterial({ color: '#8ce9ff', emissive: '#1e6091' });
-    const coralMat = new THREE.MeshLambertMaterial({ color: '#ff758f', emissive: '#590d22' });
-    const toriiRedMat = new THREE.MeshLambertMaterial({ color: '#c92a2a' });
-    const hayMat = new THREE.MeshLambertMaterial({ color: '#e6b84c' });
-    const sailMat = new THREE.MeshLambertMaterial({ color: '#f5ebd6' });
-    const brassMat = new THREE.MeshLambertMaterial({ color: '#d4a348' });
-    const ironBandMat = new THREE.MeshLambertMaterial({ color: '#3d4554' });
-    // Training-ground armory: polished plate, bronze and a leather jerkin for the armor stands.
-    const plateMats = [
-      new THREE.MeshLambertMaterial({ color: '#aab4c3', emissive: '#262d38' }),
-      new THREE.MeshLambertMaterial({ color: '#b07a3b', emissive: '#2e1c0c' }),
-      new THREE.MeshLambertMaterial({ color: '#7a4a2a' }),
-    ];
-    const bladeMat = new THREE.MeshLambertMaterial({ color: '#dfe6ee' });
-    const visorMat = new THREE.MeshBasicMaterial({ color: '#11151d' });
-    const standPostGeo = new THREE.BoxGeometry(0.14, 1.9, 0.14);
-    const standBaseGeo = new THREE.BoxGeometry(0.8, 0.12, 0.8);
-    const standArmGeo = new THREE.BoxGeometry(1.0, 0.1, 0.1);
-    const breastplateGeo = new THREE.BoxGeometry(0.62, 0.72, 0.36);
-    const pauldronGeo = new THREE.BoxGeometry(0.3, 0.2, 0.42);
-    const tassetGeo = new THREE.BoxGeometry(0.56, 0.26, 0.32);
-    const helmGeo = new THREE.BoxGeometry(0.38, 0.4, 0.38);
-    const visorGeo = new THREE.BoxGeometry(0.3, 0.07, 0.04);
-    const plumeGeo = new THREE.BoxGeometry(0.08, 0.32, 0.3);
-    const rackPostGeo = new THREE.BoxGeometry(0.14, 1.5, 0.14);
-    const rackBarGeo = new THREE.BoxGeometry(1.9, 0.1, 0.12);
-    const rackBladeGeo = new THREE.BoxGeometry(0.1, 1.15, 0.03);
-    const rackGuardGeo = new THREE.BoxGeometry(0.32, 0.07, 0.07);
-    const rackHaftGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.55, 5);
-    const rackTipGeo = new THREE.ConeGeometry(0.08, 0.26, 4);
-    const flowerColors = [
-      new THREE.MeshBasicMaterial({ color: '#ff6b6b' }),
-      new THREE.MeshBasicMaterial({ color: '#ffd43b' }),
-      new THREE.MeshBasicMaterial({ color: '#74c0fc' }),
-      new THREE.MeshBasicMaterial({ color: '#f783ac' }),
-      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-    ];
-
-    // Shared geometries (massive draw/memory optimization for dense 3×3 zones!)
-    const shadowGeo = new THREE.CircleGeometry(0.45, 12);
-    shadowGeo.rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b121c, transparent: true, opacity: 0.28, depthWrite: false });
-    const oakTrunkGeo = new THREE.CylinderGeometry(0.2, 0.28, 1.35, 6);
-    const oakPuff0 = new THREE.DodecahedronGeometry(0.88, 1);
-    const oakPuff1 = new THREE.DodecahedronGeometry(0.6, 1);
-    const pineTrunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1.0, 6);
-    const pineCone0 = new THREE.ConeGeometry(1.06, 1.05, 6);
-    const pineCone1 = new THREE.ConeGeometry(0.82, 0.98, 6);
-    const pineCone2 = new THREE.ConeGeometry(0.54, 0.9, 6);
-    const deadTrunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 1.75, 6);
-    const deadBranchGeo = new THREE.CylinderGeometry(0.06, 0.11, 0.9, 5);
-    const bushGeo = new THREE.DodecahedronGeometry(0.42, 0);
-    const smallRockGeo = new THREE.DodecahedronGeometry(0.52, 0);
-    const largeBoulderMainGeo = new THREE.DodecahedronGeometry(1.22, 0);
-    const largeBoulderSideGeo = new THREE.DodecahedronGeometry(0.78, 0);
-    const spireMainGeo = new THREE.ConeGeometry(1.1, 3.1, 6);
-    const spireSideGeo = new THREE.ConeGeometry(0.68, 1.85, 5);
-    const crystalGeo = new THREE.ConeGeometry(0.48, 2.1, 5);
-    const pillarShaftGeo = new THREE.CylinderGeometry(0.28, 0.32, 1.75, 8);
-    const pillarCapGeo = new THREE.BoxGeometry(0.68, 0.22, 0.68);
-    const fencePostGeo = new THREE.BoxGeometry(0.18, 0.95, 0.18);
-    const fenceRailGeo = new THREE.BoxGeometry(1.85, 0.14, 0.12);
-    const flowerStemGeo = new THREE.BoxGeometry(0.14, 0.16, 0.14);
-    const flowerPetalsGeo = new THREE.BoxGeometry(0.22, 0.12, 0.22);
-    const logGeo = new THREE.CylinderGeometry(0.24, 0.26, 1.65, 7);
-    const cloudPuffGeo = new THREE.DodecahedronGeometry(0.75, 1);
-    const lanternGeo = new THREE.PlaneGeometry(1.0, 1.6 * VERTICAL_SPRITE_SCALE);
-    lanternGeo.translate(0, (1.6 * VERTICAL_SPRITE_SCALE) / 2, 0);
-    const lanternMat = new THREE.MeshBasicMaterial({ map: this.tiles.lantern, transparent: true, alphaTest: 0.5 });
-    const signGeo = new THREE.PlaneGeometry(1.08, 1.22 * VERTICAL_SPRITE_SCALE);
-    signGeo.translate(0, (1.22 * VERTICAL_SPRITE_SCALE) / 2, 0);
-    const signMat = new THREE.MeshBasicMaterial({ map: this.tiles.signpost, transparent: true, alphaTest: 0.5 });
-
-    const getBiomeRockMat = (prop: MapProp): THREE.MeshLambertMaterial => {
-      if (prop.z < SKY_Z) return skyRockMat;
-      const sourceZ = authoredZ(prop.z);
-      const sourceX = authoredX(prop.x,sourceZ);
-      if (sourceX < 168) return snowRockMat;
-      if (sourceX >= 288 && sourceZ < 206) return volcanicRockMat;
-      return mossyRockMat;
-    };
-
-    const addBillboardProp = (
-      parent: THREE.Group,
-      prop: MapProp,
-      geo: THREE.PlaneGeometry,
-      mat: THREE.MeshBasicMaterial,
-      sScale = 1,
-    ) => {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(prop.x, prop.baseY, prop.z);
-      mesh.rotation.y = CAMERA_YAW;
-      parent.add(mesh);
-
-      if (sScale > 0) {
-        const sh = new THREE.Mesh(shadowGeo, shadowMat);
-        sh.position.set(prop.x, prop.baseY + 0.02, prop.z + 0.05);
-        sh.scale.set(sScale, 1, sScale * 0.75);
-        parent.add(sh);
-      }
-      return mesh;
-    };
+    const world: PropWorld = { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates };
+    const kit = createPropKit(this.tiles);
+    const {
+      crateMat, barrelMats, barkMat, bushLeafMat, pillarStoneMat, mossyRockMat, skyRockMat, houseWallMat,
+      houseRoofMat, innRoofMat, slateRoofMat, hallRoofMat, awningBlueMat, awningGoldMat, awningGreenMat,
+      darkTimberMat, warmWindowMat, forgeGlowMat, goldTrimMat, waterMat, ruinedWallMat, ruinedRoofMat, alienWallMat,
+      alienWallTrimMat, alienNeonPinkMat, alienNeonCyanMat, alienGuardArmorMat, brazierFireMat, awningRedMat,
+      parchmentMat, shrineGlowMat, toriiRedMat, sailMat, brassMat, ironBandMat, plateMats, bladeMat, visorMat,
+      standPostGeo, standBaseGeo, standArmGeo, breastplateGeo, pauldronGeo, tassetGeo, helmGeo, visorGeo, plumeGeo,
+      rackPostGeo, rackBarGeo, rackBladeGeo, rackGuardGeo, rackHaftGeo, rackTipGeo, flowerColors, smallRockGeo,
+      pillarShaftGeo, pillarCapGeo, fencePostGeo, fenceRailGeo, lanternGeo, lanternMat, signGeo, signMat,
+      addBillboardProp,
+    } = kit;
 
     // Batch ALL static courtyardArt props per 32×32 chunk into 1 merged draw call (huge Cloudstep/Havenbrook FPS boost!)
     const courtyardChunkGeos = new Map<number, THREE.BufferGeometry[]>();
@@ -757,7 +621,8 @@ export class GameRenderer {
         continue;
       }
       const offset=propsGroup.children.length;
-      switch (prop.kind) {
+      const built = buildNatureProp(prop, propsGroup, kit, pi, world);
+      if (!built) switch (prop.kind) {
         case 'crate': {
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(prop.halfWidth * 2, prop.height, prop.halfDepth * 2), crateMat);
           mesh.position.set(prop.x, prop.baseY + prop.height / 2, prop.z);
@@ -774,79 +639,6 @@ export class GameRenderer {
           mesh.castShadow = true;
           addBlackOutline(mesh, 1.08, 1.06, 1.08);
           propsGroup.add(mesh);
-          break;
-        }
-        case 'tree': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? ((pi * 1.1) % 6.28);
-          const trunk = new THREE.Mesh(oakTrunkGeo, barkMat);
-          trunk.position.y = 0.68;
-          trunk.castShadow = true;
-          addBlackOutline(trunk, 1.12, 1.03, 1.12);
-          g.add(trunk);
-          const puffMain = new THREE.Mesh(oakPuff0, oakLeafMat);
-          puffMain.position.set(0, 1.95, 0);
-          puffMain.scale.set(1.06, 0.84, 1.06);
-          puffMain.castShadow = true;
-          addBlackOutline(puffMain, 1.07, 1.07, 1.07);
-          g.add(puffMain);
-          for (const [cx0, cy0, cz0] of [
-            [-0.5, 1.65, 0.25],
-            [0.5, 1.68, -0.2],
-          ]) {
-            const puff = new THREE.Mesh(oakPuff1, oakLeafMat);
-            puff.position.set(cx0, cy0, cz0);
-            puff.scale.set(1.04, 0.84, 1.04);
-            puff.castShadow = true;
-            addBlackOutline(puff, 1.07, 1.07, 1.07);
-            g.add(puff);
-          }
-          propsGroup.add(g);
-          break;
-        }
-        case 'tree_pine':
-        case 'tree_snow_pine': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          const lMat = prop.kind === 'tree_snow_pine' ? snowPineLeafMat : pineLeafMat;
-          const trunk = new THREE.Mesh(pineTrunkGeo, barkMat);
-          trunk.position.y = 0.5;
-          trunk.castShadow = true;
-          addBlackOutline(trunk, 1.14, 1.04, 1.14);
-          g.add(trunk);
-          const tiers: Array<[THREE.BufferGeometry, number, number]> = [
-            [pineCone0, 1.1, 0],
-            [pineCone1, 1.82, 0.4],
-            [pineCone2, 2.48, 0.8],
-          ];
-          for (const [geo, ty, rot] of tiers) {
-            const cone = new THREE.Mesh(geo, lMat);
-            cone.position.y = ty;
-            cone.rotation.y = rot;
-            cone.castShadow = true;
-            addBlackOutline(cone, 1.08, 1.06, 1.08);
-            g.add(cone);
-          }
-          propsGroup.add(g);
-          break;
-        }
-        case 'obsidian_crystal': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? (pi * 0.7);
-          const spire = new THREE.Mesh(crystalGeo, crystalMat);
-          spire.position.y = 1.02;
-          spire.castShadow = true;
-          addBlackOutline(spire, 1.1, 1.06, 1.1);
-          g.add(spire);
-          const sideShard = new THREE.Mesh(crystalGeo, crystalMat);
-          sideShard.position.set(0.38, 0.56, 0.18);
-          sideShard.scale.set(0.55, 0.58, 0.55);
-          sideShard.rotation.z = -0.35;
-          addBlackOutline(sideShard, 1.12, 1.08, 1.12);
-          g.add(sideShard);
-          propsGroup.add(g);
           break;
         }
         case 'house': {
@@ -1476,48 +1268,6 @@ export class GameRenderer {
           propsGroup.add(g);
           break;
         }
-        case 'tree_dead': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? (pi * 0.9);
-          const trunk = new THREE.Mesh(deadTrunkGeo, deadBarkMat);
-          trunk.position.y = 0.88;
-          trunk.rotation.z = 0.08;
-          trunk.castShadow = true;
-          addBlackOutline(trunk, 1.14, 1.04, 1.14);
-          g.add(trunk);
-          for (const [bx, by, bz, rz, rx] of [
-            [-0.38, 1.65, 0.1, 0.75, 0.15],
-            [0.42, 1.82, -0.12, -0.68, -0.2],
-            [0.08, 2.05, 0.28, -0.2, 0.6],
-          ]) {
-            const branch = new THREE.Mesh(deadBranchGeo, deadBarkMat);
-            branch.position.set(bx, by, bz);
-            branch.rotation.set(rx, 0, rz);
-            addBlackOutline(branch, 1.18, 1.05, 1.18);
-            g.add(branch);
-          }
-          propsGroup.add(g);
-          break;
-        }
-        case 'cloud_puff': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          for (const [cx0, cy0, cz0, s] of [
-            [0, 0.2, 0, 1.12],
-            [-0.75, 0.08, 0.18, 0.82],
-            [0.72, 0.1, -0.15, 0.85],
-            [0.15, 0.42, 0.2, 0.72],
-          ]) {
-            const puff = new THREE.Mesh(cloudPuffGeo, cloudMat);
-            puff.position.set(cx0, cy0, cz0);
-            puff.scale.set(1.2 * s, 0.72 * s, 1.1 * s);
-            addBlackOutline(puff, 1.06, 1.08, 1.06);
-            g.add(puff);
-          }
-          propsGroup.add(g);
-          break;
-        }
         case 'stall': {
           const g = new THREE.Group();
           g.position.set(prop.x, prop.baseY, prop.z);
@@ -1578,49 +1328,6 @@ export class GameRenderer {
           propsGroup.add(g);
           break;
         }
-        case 'bush': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          const puff = new THREE.Mesh(bushGeo, bushLeafMat);
-          puff.position.y = 0.34;
-          puff.scale.set(1.18, 0.85, 1.18);
-          puff.castShadow = true;
-          addBlackOutline(puff, 1.1, 1.1, 1.1);
-          g.add(puff);
-          propsGroup.add(g);
-          break;
-        }
-        case 'flower_bed': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          for (let f = 0; f < 4; f++) {
-            const ang = (f * Math.PI) / 2 + (pi % 5) * 0.4;
-            const r = 0.22 + (f % 2) * 0.14;
-            const fx = Math.cos(ang) * r;
-            const fz = Math.sin(ang) * r;
-            const stem = new THREE.Mesh(flowerStemGeo, bushLeafMat);
-            stem.position.set(fx, 0.08, fz);
-            g.add(stem);
-            const petal = new THREE.Mesh(flowerPetalsGeo, flowerColors[(pi + f) % flowerColors.length]);
-            petal.position.set(fx, 0.2, fz);
-            g.add(petal);
-          }
-          propsGroup.add(g);
-          break;
-        }
-        case 'log_bench': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? 0;
-          const log = new THREE.Mesh(logGeo, barkMat);
-          log.rotation.z = Math.PI / 2;
-          log.position.y = 0.26;
-          log.castShadow = true;
-          addBlackOutline(log, 1.1, 1.05, 1.1);
-          g.add(log);
-          propsGroup.add(g);
-          break;
-        }
         case 'fence_h':
         case 'fence_v': {
           const g = new THREE.Group();
@@ -1654,74 +1361,6 @@ export class GameRenderer {
           cap.position.y = 1.82;
           addBlackOutline(cap, 1.08, 1.14, 1.08);
           g.add(cap);
-          propsGroup.add(g);
-          break;
-        }
-        case 'rock': {
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? (pi * 1.3);
-          const rMat = getBiomeRockMat(prop);
-          const rock = new THREE.Mesh(smallRockGeo, rMat);
-          rock.position.y = 0.34;
-          rock.scale.set(1.22, 0.82, 1.06);
-          rock.castShadow = true;
-          addBlackOutline(rock, 1.1, 1.12, 1.1);
-          g.add(rock);
-          propsGroup.add(g);
-          break;
-        }
-        case 'boulder_large': {
-          // Massive multi-tiered pixelated boulder formation (2.5× larger than regular rocks!)
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? ((pi * 0.85) % 6.28);
-          const rMat = getBiomeRockMat(prop);
-          const main = new THREE.Mesh(largeBoulderMainGeo, rMat);
-          main.position.set(0, 0.84, 0);
-          main.scale.set(1.25, 0.92, 1.08);
-          main.castShadow = true;
-          main.receiveShadow = true;
-          addBlackOutline(main, 1.06, 1.07, 1.06);
-          g.add(main);
-          const sideA = new THREE.Mesh(largeBoulderSideGeo, rMat);
-          sideA.position.set(0.88, 0.52, 0.44);
-          sideA.scale.set(1.12, 0.86, 1.04);
-          sideA.castShadow = true;
-          addBlackOutline(sideA, 1.08, 1.08, 1.08);
-          g.add(sideA);
-          const sideB = new THREE.Mesh(smallRockGeo, rMat);
-          sideB.position.set(-0.92, 0.36, -0.35);
-          sideB.scale.set(1.2, 0.85, 1.15);
-          addBlackOutline(sideB, 1.1, 1.1, 1.1);
-          g.add(sideB);
-          propsGroup.add(g);
-          break;
-        }
-        case 'rock_spire': {
-          // Towering jagged biome-tinted rock megalith / mountain crag!
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? ((pi * 1.15) % 6.28);
-          const rMat = getBiomeRockMat(prop);
-          const main = new THREE.Mesh(spireMainGeo, rMat);
-          main.position.set(0, 1.5, 0);
-          main.scale.set(1.18, 1.05, 1.05);
-          main.castShadow = true;
-          main.receiveShadow = true;
-          addBlackOutline(main, 1.07, 1.04, 1.07);
-          g.add(main);
-          const flank = new THREE.Mesh(spireSideGeo, rMat);
-          flank.position.set(0.75, 0.86, 0.36);
-          flank.rotation.z = -0.22;
-          flank.castShadow = true;
-          addBlackOutline(flank, 1.08, 1.05, 1.08);
-          g.add(flank);
-          const baseSlab = new THREE.Mesh(largeBoulderSideGeo, rMat);
-          baseSlab.position.set(-0.62, 0.46, -0.24);
-          baseSlab.scale.set(1.05, 0.72, 1.0);
-          addBlackOutline(baseSlab, 1.08, 1.1, 1.08);
-          g.add(baseSlab);
           propsGroup.add(g);
           break;
         }
@@ -1945,31 +1584,6 @@ export class GameRenderer {
           propsGroup.add(g);
           break;
         }
-        case 'bounce_shroom': {
-          // Giant Glowing Purple Spring Mushroom Launch Pad!
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.58, 8), parchmentMat);
-          stem.position.y = 0.29;
-          addBlackOutline(stem, 1.1, 1.08, 1.1);
-          g.add(stem);
-          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.02, 0.32, 10), shroomCapMat);
-          cap.position.y = 0.68;
-          cap.castShadow = true;
-          addBlackOutline(cap, 1.06, 1.12, 1.06);
-          g.add(cap);
-          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.07, 6, 12), shroomRimMat);
-          rim.position.y = 0.72;
-          rim.rotation.x = Math.PI / 2;
-          g.add(rim);
-          for (const [sx, sz] of [[-0.4, 0.25], [0.42, -0.2], [0.05, 0.45], [-0.25, -0.38]]) {
-            const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 6), shroomRimMat);
-            spot.position.set(sx, 0.85, sz);
-            g.add(spot);
-          }
-          propsGroup.add(g);
-          break;
-        }
         case 'windmill': {
           // Iconic Rotating RPG Wooden Windmill Tower!
           const g = new THREE.Group();
@@ -2165,45 +1779,6 @@ export class GameRenderer {
           propsGroup.add(g);
           break;
         }
-        case 'ice_crystal': {
-          // Clustered Translucent Glacier Ice Crystal Spires!
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? (pi * 0.9);
-          const main = new THREE.Mesh(new THREE.ConeGeometry(0.54, 2.35, 6), iceCrystalMat);
-          main.position.y = 1.16;
-          main.castShadow = true;
-          addBlackOutline(main, 1.08, 1.04, 1.08);
-          g.add(main);
-          for (const [cx0, cy0, cz0, rz, sc] of [[-0.42, 0.68, 0.2, 0.32, 0.62], [0.4, 0.78, -0.18, -0.28, 0.7]]) {
-            const shard = new THREE.Mesh(new THREE.ConeGeometry(0.45 * sc, 1.85 * sc, 5), iceCrystalMat);
-            shard.position.set(cx0, cy0, cz0);
-            shard.rotation.z = rz;
-            addBlackOutline(shard, 1.09, 1.05, 1.09);
-            g.add(shard);
-          }
-          propsGroup.add(g);
-          break;
-        }
-        case 'magma_vent': {
-          // Smoking Basalt Volcanic Magma Vent with glowing molten core!
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.05, 0.85, 7), volcanicRockMat);
-          cone.position.y = 0.42;
-          cone.castShadow = true;
-          addBlackOutline(cone, 1.06, 1.08, 1.06);
-          g.add(cone);
-          const caldera = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 7), forgeGlowMat);
-          caldera.position.y = 0.84;
-          g.add(caldera);
-          const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), warmWindowMat);
-          spark.position.y = 1.18;
-          g.add(spark);
-          this.ambience.floatingCrystals.push({ mesh: spark, baseY: 1.18, phase: pi * 0.5 });
-          propsGroup.add(g);
-          break;
-        }
         case 'star_telescope': {
           // Dusk Orrery Brass Celestial Telescope on Carved Stone Tripod!
           const g = new THREE.Group();
@@ -2228,25 +1803,6 @@ export class GameRenderer {
           ring.position.set(0, 1.55, 0);
           ring.rotation.y = Math.PI / 4;
           g.add(ring);
-          propsGroup.add(g);
-          break;
-        }
-        case 'coral_arch': {
-          // Brineglass Coastal Reef Coral Archway!
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? 0;
-          const arch = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.32, 7, 12, Math.PI), coralMat);
-          arch.position.y = 0.15;
-          arch.castShadow = true;
-          addBlackOutline(arch, 1.05, 1.05, 1.08);
-          g.add(arch);
-          for (const sx of [-1.45, 1.45]) {
-            const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), iceCrystalMat);
-            base.position.set(sx, 0.3, 0);
-            addBlackOutline(base, 1.08, 1.08, 1.08);
-            g.add(base);
-          }
           propsGroup.add(g);
           break;
         }
@@ -2320,24 +1876,6 @@ export class GameRenderer {
           const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), warmWindowMat);
           lamp.position.set(1.15, 1.2, 1.45);
           g.add(lamp);
-          propsGroup.add(g);
-          break;
-        }
-        case 'hay_bale': {
-          // Strapped Golden Farm Hay Bale (Climbable!)
-          const g = new THREE.Group();
-          g.position.set(prop.x, prop.baseY, prop.z);
-          g.rotation.y = prop.rotationY ?? (pi * 0.5);
-          const bale = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.78, 0.88), hayMat);
-          bale.position.y = 0.39;
-          bale.castShadow = true;
-          addBlackOutline(bale, 1.06, 1.08, 1.06);
-          g.add(bale);
-          for (const bx of [-0.32, 0.32]) {
-            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.92), darkTimberMat);
-            strap.position.set(bx, 0.39, 0);
-            g.add(strap);
-          }
           propsGroup.add(g);
           break;
         }
