@@ -1,4 +1,3 @@
-// What each Mage skill does when it goes off.
 import { ICE_SPIRIT_BOLT_SHARE, ICE_SPIRIT_LIFETIME } from '../data/items';
 import { isPositionBlocked, sampleSupportHeight } from './map';
 import { damageMob } from './mobs';
@@ -52,7 +51,6 @@ export function releaseMageSkill(cast: SkillCast): void {
       break;
     }
     case 'blink': {
-      // Mage Cursor Blink: teleports toward cursor and emanates a freezing frost aura wave at arrival (1s freeze/slow)!
       player.lastAttackStyle = 'magic';
       const fromX = player.x;
       const fromZ = player.z;
@@ -70,7 +68,6 @@ export function releaseMageSkill(cast: SkillCast): void {
       events.push({ type: 'dash_blink', fromX, fromZ, toX: player.x, toZ: player.z, y: player.y + 0.5, color: 0x74d7ff });
       events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.35, z: player.z, radius: freezeRadius, color: 0x64dfdf });
       events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.5, z: player.z, radius: freezeRadius * 0.65, color: 0xe0fbff });
-      // Freeze & slow all surrounding mobs for 1.0 second + deal frost wave damage!
       for (const mob of mobs) {
         if (!mob.alive) continue;
         const dist = Math.hypot(mob.x - player.x, mob.z - player.z);
@@ -124,7 +121,6 @@ export function releaseMageSkill(cast: SkillCast): void {
       break;
     }
     case 'arcane_beam': {
-      // The cast only plays the pose and sound: stepAetherBeam deals the damage, the moment the beam touches a foe.
       player.lastAttackStyle = 'magic';
       events.push({ type: 'sfx', sound: 'magic' });
       break;
@@ -132,14 +128,13 @@ export function releaseMageSkill(cast: SkillCast): void {
     case 'tidal_wave': {
       player.lastAttackStyle = 'magic';
       events.push({ type: 'sfx', sound: 'magic' });
-      // The wave VFX is drawn from the same origin, angle and shape (src/sim/tidalWave.ts).
       events.push({ type: 'tidal_wave', x: player.x, y: player.y + 0.3, z: player.z, angle, reach: skill.reach });
       applyTidalHit(player, map, mobs, drops, angle, min, max, events, hitLines);
       break;
     }
     case 'summon_spirit': {
       player.lastAttackStyle = 'magic';
-      summons.length = 0; // one spirit at a time: recasting replaces it
+      summons.length = 0;
       summons.push({
         id: `spirit_${summonCounter++}`,
         kind: 'ice_spirit',
@@ -151,8 +146,6 @@ export function releaseMageSkill(cast: SkillCast): void {
         attackTimer: 0.35,
         aimAngle: angle,
         sinceThrow: 99,
-        // Each bolt carries half the slot's cast damage (one Glacial Rift cast): ~10 bolts per 20 s cooldown is
-        // twice the tier-2 slot's sustained output (5 Glacial Rift casts in 20 s).
         min: Math.max(1, Math.round(min * ICE_SPIRIT_BOLT_SHARE)),
         max: Math.max(1, Math.round(max * ICE_SPIRIT_BOLT_SHARE)),
         reach: skill.reach,
@@ -163,7 +156,6 @@ export function releaseMageSkill(cast: SkillCast): void {
       break;
     }
     case 'fire_pulse': {
-      // Centred on the hero's position at cast time (captured in beginSkill), for both the flames and the hit.
       player.lastAttackStyle = 'flaming';
       const r = skill.reach;
       const cx = strike.tx ?? player.x;

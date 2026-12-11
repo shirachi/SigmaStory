@@ -1,4 +1,3 @@
-// The four skill slots at the bottom of the screen and their cooldowns.
 import { skillIconHtml } from '../assets/skillIcons';
 import { getActiveClassSkills } from '../data/items';
 import { formatKeyCode } from '../input/keybinds';
@@ -17,7 +16,6 @@ export class SkillDock {
     this.skillDock = container.querySelector('[data-role="skill-dock"]')!;
   }
 
-  /** Rebuilds the slots on the next update even if nothing about the hero changed. */
   invalidate(): void {
     this.lastSkillSig = '';
   }

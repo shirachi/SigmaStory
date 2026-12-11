@@ -1,4 +1,3 @@
-// Getting hurt, dying and coming back.
 import { resetUnhurtHunt } from './fieldJournal';
 import { inBrineglassTown } from './frontierMap';
 import { resolveEntityPosition } from './map';
@@ -7,6 +6,7 @@ import { getMaxJumpsForLevel, recalcPlayerDerivedStats } from './playerStats';
 import { GameMap, PlayerState, SimEvent } from './types';
 
 const RESPAWN_DELAY_MS = 5_000;
+const BORDER_LASER_HP_FRACTION = 0.25;
 
 export function respawnSecondsRemaining(player: Readonly<PlayerState>, now = performance.now()): number {
   return player.dead ? Math.max(0, Math.ceil((player.respawnAvailableAt - now) / 1000)) : 0;
@@ -106,7 +106,6 @@ export function applyLaserKnockback(
   events: SimEvent[],
 ): void {
   if (player.dead) return;
-  // Direction opposite to the laser beam (from guard toward player -> pushes player away!)
   const dx = player.x - guardX;
   const dz = player.z - guardZ;
   const len = Math.hypot(dx, dz) || 1;
@@ -125,13 +124,11 @@ export function applyLaserKnockback(
   });
   events.push({ type: 'aoe_burst', x: player.x, y: player.y + 0.7, z: player.z, radius: 1.8, color: 0xff3df2 });
 
-  // 25% of player's Max HP damage + Plasma Shock debuff!
-  const dmg = Math.max(1, Math.round(player.maxHp * 0.25));
+  const dmg = Math.max(1, Math.round(player.maxHp * BORDER_LASER_HP_FRACTION));
   player.shockTimer = Math.max(player.shockTimer, 4.0);
   applyHazardDamage(player, dmg, 'Blasted by Xenon Border Laser Guard', events);
   if (player.dead) return;
 
-  // Knock player back ~5 player sizes (~3.4 world units) smoothly in the opposite direction!
   const pushDist = 3.4;
   const steps = 10;
   for (let i = 0; i < steps; i++) {
@@ -163,7 +160,6 @@ export function damagePlayer(
 
   const rawDef = player.bonusDef + (player.buffTimer > 0 ? 3 : 0) + (player.defBuffTimer > 0 ? 5 : 0);
   const totalDef = player.shockTimer > 0 ? Math.floor(rawDef * 0.8) : rawDef;
-  // Smooth MapleStory-style armor mitigation curve
   const footing = player.activeGearSet === 'breakwater' && player.grounded ? 0.82 : 1;
   const mitigated = Math.max(1, Math.round(rawDamage * footing * (100 / (100 + totalDef * 7))));
   player.hp = Math.max(0, player.hp - mitigated);

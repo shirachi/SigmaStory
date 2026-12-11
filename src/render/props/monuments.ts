@@ -1,4 +1,3 @@
-// Shrines, chests, windmills, statues and the training ground's armory.
 import { MapProp } from '../../sim/types';
 import { addBlackOutline } from '../outline';
 import { buildGoldenBell } from '../placeProps';
@@ -21,7 +20,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'healing_shrine': {
-      // Glowing Sanctuary Healing Shrine (Interactive [E] Full HP/MP + Debuff Cleanse + Aura!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.05, 0.42, 8), pillarStoneMat);
@@ -47,7 +45,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'treasure_chest': {
-      // Interactive RPG Golden-Banded Treasure Chest (lid animates open when looted!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -64,7 +61,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.08), goldTrimMat);
       clasp.position.set(0, 0.44, 0.39);
       g.add(clasp);
-      // Hinged lid pivot at rear top edge
       const lidPivot = new THREE.Group();
       lidPivot.position.set(0, 0.52, -0.37);
       const lid = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.26, 0.76), crateMat);
@@ -84,7 +80,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'windmill': {
-      // Iconic Rotating RPG Wooden Windmill Tower!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -102,7 +97,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.18), darkTimberMat);
       door.position.set(0, 0.65, 1.54);
       g.add(door);
-      // 4-Blade Rotating Sail Hub!
       const hub = new THREE.Group();
       hub.position.set(0, 4.35, 1.32);
       const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.55, 6), darkTimberMat);
@@ -126,7 +120,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'banner_pole': {
-      // Tall Royal Town Pennant Banner Pole!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -153,7 +146,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'armor_stand': {
-      // Training-ground armor stand: timber cross on a plinth wearing a full suit.
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -207,7 +199,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'weapon_rack': {
-      // Practice weapon rack: two swords, a spear and a staff leaning on a timber frame.
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -252,7 +243,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'statue': {
-      // Carved Hero / Guardian Memorial Statue on stepped stone plinth!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -279,7 +269,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'star_telescope': {
-      // Dusk Orrery Brass Celestial Telescope on Carved Stone Tripod!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0.6;
@@ -306,7 +295,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'torii_gate': {
-      // Iconic Vermilion Lacquered Silk Road Shrine Torii Gate!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -336,7 +324,6 @@ export function buildMonumentProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'crystal_lamp': {
-      // Ornate Arcane Crystal Lamppost for Dusk Orrery Bridges & Plazas!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 2.35, 6), ironBandMat);

@@ -1,13 +1,6 @@
 import type { GameMap, MapProp, PropKind, ZoneInfo } from './types';
 import { clearFootprint, placeNpc, placeProp, type Rect } from './placeTools';
 
-// Saltwatch Outpost (Brineglass Reach, Lv.40–50): a watchtower and a small camp on the salt terraces
-// west of Brineglass town, in F3 world coordinates. It is a safe haven like the town: inBrineglassTown
-// (frontierMap.ts) covers SALTWATCH too, so monsters neither spawn, walk nor aggro inside, and nothing
-// here can hurt the hero.
-
-// Kept south of the tide-crab terrace (their spawns sit just north of z 56) and east of x 366, so
-// the Brineglass approach at x≈360 stays open ground (tests/nightfall.mjs).
 export const SALTWATCH: Rect = { minX: 366, maxX: 381.4, minZ: 62, maxZ: 70.6 };
 export const WATCH_CAPTAIN_ID = 'npc_saltwatch_captain';
 export const WATCH_SCOUT_ID = 'npc_saltwatch_scout_wren';

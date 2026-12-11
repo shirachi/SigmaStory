@@ -93,7 +93,6 @@ export class InputManager {
     this.skillQueued = null;
     this.skillFromMouse = false;
 
-    // Auto-cast while holding any skill key or left/right mouse button!
     if (skillSlotPressed === null) {
       if (this.mouseButtonsDown.has(2)) {
         skillSlotPressed = 1;
@@ -266,7 +265,6 @@ export class InputManager {
   };
 
   private syncMouseButtons(buttonsMask: number): void {
-    // Hardware bitmask sync prevents right-click or left-click auto-cast from EVER getting stuck!
     if ((buttonsMask & 1) === 0) this.mouseButtonsDown.delete(0);
     if ((buttonsMask & 2) === 0) this.mouseButtonsDown.delete(2);
   }

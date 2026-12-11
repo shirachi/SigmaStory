@@ -1,4 +1,3 @@
-// Water, the Silk Road's landscape, the Xenon continent and the coastline cut around it all.
 import { isInsidePond, organicOvalRadiusScale } from './mapCollision';
 import { shapeLandscape } from './silkRoad';
 import { TilePainter } from './tilePainter';
@@ -6,12 +5,8 @@ import { PondDef } from './types';
 import { ALIEN_Z, MAP_DEPTH, MAP_WIDTH, SKY_Z, TMX, TMZ, XENON_GATE_X } from './worldBands';
 import { XENON_CRATERS } from './xenonTerrain';
 
-/** Digs the ponds and lava pools. */
 export function paintPonds(painter: TilePainter): PondDef[] {
   const { tiles, setRect } = painter;
-  // =========================================================================
-  // SCULPTED ORGANIC OVAL PONDS & VOLCANIC LAVA POOLS
-  // =========================================================================
   const ponds: PondDef[] = [
     { id: 'spawn_spring', cx: 124.2 + TMX, cz: 180.5 + TMZ, rx: 3.5, rz: 2.4, waterY: 0, seed: 3.1 },
     { id: 'meadow_pond', cx: 112.0 + TMX, cz: 192.5 + TMZ, rx: 7.5, rz: 4.8, waterY: 0, seed: 1.4 },
@@ -56,28 +51,18 @@ export function paintPonds(painter: TilePainter): PondDef[] {
     }
   }
 
-  // Stepping stones inside Meadow Pond & Slime Pond
   setRect(108 + TMX, 191 + TMZ, 109 + TMX, 192 + TMZ, 'stone_ledge', 0.16, true);
   setRect(112 + TMX, 192 + TMZ, 113 + TMX, 193 + TMZ, 'stone_ledge', 0.24, true);
   setRect(292, 267, 293, 268, 'stone_ledge', 0.18, true);
   return ponds;
 }
 
-/** Everything south of the highlands, then the natural coastline. */
 export function paintRiftAndCoast(painter: TilePainter): void {
   const { tiles, setTile, setRect } = painter;
-  // =========================================================================
-  // SOUTHERN SILK ROAD + NATURAL BIOME BLENDING
-  // =========================================================================
   shapeLandscape(tiles);
 
-  // =========================================================================
-  // REGION 5: XENON EXPANSE (Lv.70–85+ ORGANIC ALIEN RIFT, z: 380..475!)
-  // =========================================================================
   setRect(0, ALIEN_Z, MAP_WIDTH - 1, MAP_DEPTH - 1, 'sky_void', -10, false);
-  // Solid sealed border apron along z = 378..383 (no empty gap between Silk Road & Xenon Expanse!)
   setRect(14, ALIEN_Z - 2, MAP_WIDTH - 15, ALIEN_Z + 3, 'obsidian', 0.12, true);
-  // Organic crescent alien rift continent (non-blocky on World Map!)
   for (let tz = ALIEN_Z + 2; tz <= MAP_DEPTH - 4; tz++) {
     for (let tx = 20; tx <= MAP_WIDTH - 20; tx++) {
       const dx = (tx - 256) / 218;
@@ -89,9 +74,7 @@ export function paintRiftAndCoast(painter: TilePainter): void {
       }
     }
   }
-  // Grand Xenon Rift Gate paved passage (x: 249..259, z: 375..392)
   setRect(XENON_GATE_X - 5, ALIEN_Z - 5, XENON_GATE_X + 5, ALIEN_Z + 12, 'alien_crater', 0.12, true);
-  // Bioluminescent crater rings & stepped alien mesas
   for (const [cx0, cz0, r] of XENON_CRATERS) {
     for (let dz = -r; dz <= r; dz++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -106,11 +89,6 @@ export function paintRiftAndCoast(painter: TilePainter): void {
   setRect(96, ALIEN_Z + 16, 122, ALIEN_Z + 26, 'alien_crater', 0.48, true);
   setRect(388, ALIEN_Z + 16, 418, ALIEN_Z + 28, 'alien_crater', 0.48, true);
 
-  // =========================================================================
-  // ORGANIC NON-BLOCKY WORLD COASTLINE SCULPTOR (Mainland Band 2-4!)
-  // Carves natural bays, coves, and rounded peninsulas so the World Map looks
-  // like a rich handcrafted archipelago instead of a square grid!
-  // =========================================================================
   for (let tz = SKY_Z; tz < ALIEN_Z; tz++) {
     const westEdge = Math.round(12 + Math.sin(tz * 0.055) * 7 + Math.cos(tz * 0.13) * 4 + (tz < 130 ? (130 - tz) * 0.6 : 0));
     const eastEdge = Math.round(MAP_WIDTH - 13 + Math.sin(tz * 0.05 + 1.4) * 7 + Math.cos(tz * 0.12) * 4 - (tz < 130 ? (130 - tz) * 0.6 : 0));
@@ -120,9 +98,9 @@ export function paintRiftAndCoast(painter: TilePainter): void {
       }
     }
   }
-  // Gently scalloped northern cliff rim along Band 2 (keeping Sky Staircase base untouched!)
   for (let tx = 0; tx < MAP_WIDTH; tx++) {
-    if (tx >= 246 && tx <= 276) continue; // Keep Sky Staircase base intact!
+    const underSkyStaircase = tx >= 246 && tx <= 276;
+    if (underSkyStaircase) continue;
     const northCut = SKY_Z + Math.round(5 + Math.sin(tx * 0.045) * 4 + Math.cos(tx * 0.11) * 2.5);
     for (let tz = SKY_Z; tz < northCut; tz++) {
       setTile(tx, tz, 'sky_void', -10, false);

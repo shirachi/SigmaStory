@@ -1,4 +1,3 @@
-// The bag: gear, consumables, potions, buying and selling.
 import { getActiveClassSkills, ITEM_BY_ID } from '../data/items';
 import { equipTargetSlot, wornSlotOf } from './gearSlots';
 import { recalcPlayerDerivedStats } from './playerStats';
@@ -40,14 +39,12 @@ export function equipInventoryItem(player: PlayerState, itemId: string, events: 
   const worn = wornSlotOf(player.equipped, itemId);
   if (worn) return unequipSlot(player, worn, events);
   if (!player.inventory.some((e) => e.itemId === itemId)) return false;
-  // Rings fill the first free ring holder; with all five full, the player takes one off on the paperdoll first.
   const target = equipTargetSlot(player.equipped, item);
   if (!target) {
     events.push({ type: 'toast', text: `All ${RING_SLOTS.length} ring slots are full. Click a worn ring on the paperdoll to take it off first.`, tone: 'warn' });
     return false;
   }
 
-  // Keep equipped item in inventory list so the Equipment tab shows the `*` equipped badge cleanly!
   player.equipped[target] = itemId;
   if (item.slot === 'weapon') {
     player.weaponStars = Math.min(player.weaponStars, MAX_WEAPON_STARS);
@@ -92,7 +89,6 @@ export function useConsumableItem(
     return true;
   }
 
-  // Town Return Scroll
   if (st.teleportTown) {
     if (!removeItemFromInventory(player, itemId, 1)) return false;
     player.travelAttack = player.pendingStrike = player.bufferedSkill = player.skyVolley = null;
@@ -108,7 +104,6 @@ export function useConsumableItem(
     return true;
   }
 
-  // MapleStory-style Weapon Enhancement Scroll!
   if (st.scrollChance !== undefined) {
     if (!player.equipped.weapon) {
       events.push({ type: 'toast', text: 'Equip a weapon first before scrolling!', tone: 'warn' });
@@ -130,7 +125,6 @@ export function useConsumableItem(
     return true;
   }
 
-  // Buff Pills & 2x EXP Coupon
   if (st.buffDuration) {
     if (!removeItemFromInventory(player, itemId, 1)) return false;
     if (st.buffAtk) player.atkBuffTimer = Math.max(player.atkBuffTimer, st.buffDuration);
@@ -144,7 +138,6 @@ export function useConsumableItem(
     return true;
   }
 
-  // HP/MP Healing Potions & Snacks
   const hp = potionHealing(st, player.maxHp, 'hp');
   const mp = potionHealing(st, player.maxMp, 'mp');
   const needHp = hp > 0 && player.hp < player.maxHp;

@@ -1,4 +1,3 @@
-// Crates, stalls, fences, signs and other street furniture.
 import { MapProp } from '../../sim/types';
 import { VERTICAL_SPRITE_SCALE } from '../billboard';
 import { addBlackOutline } from '../outline';
@@ -156,7 +155,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       addBillboardProp(propsGroup, prop, signGeo, signMat, 0.65);
       break;
     case 'food_stand': {
-      // Bustling RPG Street-Food Stand with striped red/gold awning, steaming grill & food bowls!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -165,7 +163,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       counter.castShadow = true;
       addBlackOutline(counter, 1.05, 1.08, 1.06);
       g.add(counter);
-      // Glowing charcoal grill & skewers on top of counter
       const grill = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 0.55), ironBandMat);
       grill.position.set(-0.45, 0.9, 0);
       g.add(grill);
@@ -202,7 +199,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       break;
     }
     case 'flower_cart': {
-      // Charming Wooden Town Flower Cart overflowing with pixel blossoms!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -230,7 +226,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       break;
     }
     case 'bulletin_board': {
-      // Interactive Town Guild Notice Board with roof canopy & pinned quest parchments!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -259,7 +254,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       break;
     }
     case 'campfire': {
-      // Cozy Stone-Ringed Campfire (thaws frostbite & restores HP nearby!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       for (let s = 0; s < 7; s++) {
@@ -285,7 +279,6 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       break;
     }
     case 'fishing_pier': {
-      // Weathered Timber Fishing Dock with Mooring Posts & Lantern!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;

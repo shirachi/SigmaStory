@@ -23,7 +23,6 @@ function mix(a: Color, b: Color, t: number): Color {
   return '#' + channels.join('');
 }
 
-// Integer spans give both diagonals and small skin details a crisp edge at game resolution.
 export class PixelFrame {
   private readonly data: Uint32Array;
   x = 0;
@@ -80,7 +79,6 @@ const colors = {
   Archer:  {cloth: '#396957', light: '#8eb378', dark: '#284644', body: '#8d6347', shine: '#c49b67', shadow: '#55454a'},
 };
 
-/** The visual recipe of each equipped item; a missing slot draws the class default (hair, rags, class weapon). */
 export type GearLooks = Partial<Record<CoreSlot, ItemLook | null>>;
 
 const HARD_ARMOR = new Set<string>(['plate', 'mail', 'cuirass', 'shell', 'brigandine', 'suit']);
@@ -89,7 +87,6 @@ const TALL_BOOTS = new Set<string>(['boots', 'striders', 'treads', 'sabatons', '
 const METAL_BOOTS = new Set<string>(['sabatons', 'greaves']);
 const COVERING_HELMS = new Set<string>(['cap', 'hat', 'wizardhat', 'hood', 'coif', 'helm', 'visor', 'divingbell']);
 const HOODS = new Set<string>(['hood', 'coif', 'divingbell']);
-/** Forward and backward weapon extent along the aim line, in pixels from the grip. */
 const WEAPON_REACH: Record<string, readonly [number, number]> = {
   dagger: [14, 3], shortsword: [17, 4], sword: [22, 4], broadsword: [22, 4], greatsword: [24, 6], claymore: [24, 6],
   blade: [22, 4], cleaver: [18, 4], pendulum: [22, 4], axe: [26, 6], hammer: [21, 6], club: [20, 5], anchor: [21, 7],
@@ -105,7 +102,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
   const hair = app.hairColor, hairDark = mix(hair, ink, .56), hairLight = mix(hair, '#e4c496', .34);
   const build = app.build === 'broad' ? 2 : app.build === 'slim' ? -1 : 0;
 
-  // Armor: rags (or nothing) keep the burlap starter look; real armor recolours torso, sleeves and cape.
   const armor = gear.armor ?? null;
   const rags = !armor || armor.archetype === 'rags';
   const ap = armor ? gearPalette(armor) : null;
@@ -134,7 +130,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
   const capeEnd = drape ? 19 : skirt && cls === 'Mage' ? 17 : rags ? 10 : armor?.archetype === 'robe' ? 16 : hard ? 13 : 15;
   const pauldron = cls === 'Warrior' || armor?.archetype === 'plate' || armor?.archetype === 'shell' || armor?.archetype === 'cuirass';
 
-  // Boots: height, bulk and colour from knee to toe.
   const boots = gear.boots ?? null;
   const bp = boots ? gearPalette(boots) : null;
   const bootRamp = bp ? (METAL_BOOTS.has(boots!.archetype) ? bp.metal : bp.cloth) : null;
@@ -414,7 +409,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
     const angle = pose.angle * Math.PI / 180;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const aim: Point = [dx * side, dy + dx * depth * .65];
-    // Weapons foreshorten when they point at the frame edge, so long pikes and greatswords never clip.
     let reach = 1, rear = 1;
     const room = (length: number): number => {
       let k = 1;
@@ -479,7 +473,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
       }
     }
 
-    // Default class weapons (empty weapon slot).
     function classWeapon(): void {
       fit(cls === 'Mage' ? 21 : cls === 'Archer' ? 10 : 24, cls === 'Mage' ? 12 : 6);
       if (cls === 'Warrior') {
@@ -675,7 +668,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
           break;
         }
         default: {
-          // Bows: limb material from tier, size from archetype.
           const limb = tier >= 3 ? wp.metal[1] : wp.cloth[1];
           const scale = kind === 'shortbow' ? .82 : kind === 'longbow' ? 1.15 : kind === 'greatbow' ? 1.12 : 1;
           drawBow(scale, kind === 'greatbow' ? 2 : 1, kind === 'recurve', limb, tier >= 4 ? gold : wp.grip[2],
@@ -755,7 +747,6 @@ export function makeHeroArtist(cls: PlayerClass, app: CharacterAppearance, gear:
       else if (armorTier >= 2 && hard) g.box(chest[0]+w+1,chest[1],1,1,glint);
     }
     head(g, Math.round(chest[0]+(row===1 || row===2 ? 1 : 0)), Math.round(chest[1]-10), row, pose.blink, pose.cloth);
-    // The drawing fingers sit on the bowstring; the other hand wraps the riser.
     const bowArm = weaponLook ? ['shortbow', 'bow', 'longbow', 'greatbow', 'recurve'].includes(weaponLook.archetype) : cls === 'Archer';
     if (bowArm && pose.draw && !back) g.box(free[0],free[1]-1,2,2,skinLight);
   };

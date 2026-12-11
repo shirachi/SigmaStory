@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without type declarations
-import { MAX_LINES, constitutionBlock, countLines, importSpecifiers, layerViolation } from '../../scripts/check-architecture.mjs';
+import { MAX_LINES, constitutionBlock, countLines, importSpecifiers, instruct, layerFix, layerViolation } from '../../scripts/check-architecture.mjs';
 
 // The architecture check (`npm run check:arch`) is itself a guardrail, so its rules are pinned here.
 describe('architecture check rules', () => {
@@ -51,5 +51,24 @@ describe('architecture check rules', () => {
     const doc = 'intro\n<!-- constitution:start -->\r\nRule one\r\n<!-- constitution:end -->\noutro';
     expect(constitutionBlock(doc)).toBe('Rule one');
     expect(constitutionBlock('no markers here')).toBeNull();
+  });
+
+  it('prints the rule, the reason and the fix for every failure', () => {
+    expect(instruct('RULE broken', 'the reason', 'the fix').split('\n')).toEqual(['RULE broken', '      Why: the reason', '      Fix: the fix']);
+  });
+
+  it.each([
+    ['three', /src\/sim\/tidalWave\.ts/],
+    ['three/addons/math/x.js', /src\/sim\/tidalWave\.ts/],
+    ['../render/scene', /src\/sim\/tidalWave\.ts/],
+    ['../ui/hud', /SimEvent/],
+    ['../assets/itemIcons', /id string/],
+    ['../audio/audioEngine', /sfx/],
+    ['../input/inputManager', /InputState/],
+    ['../main', /GameWorld method/],
+    ['../displaySettings', /GameWorld method/],
+  ])('says what to do instead of importing %s into the simulation', (spec, advice) => {
+    expect(layerViolation('src/sim/world.ts', spec)).not.toBeNull();
+    expect(layerFix('src/sim/world.ts', spec)).toMatch(advice);
   });
 });

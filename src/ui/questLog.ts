@@ -1,4 +1,3 @@
-// The quest log dialog: ongoing, available and finished quests, grouped by region.
 import { QUESTS, QUESTS_BY_NPC } from '../data/quests';
 import { houseResidents } from '../sim/interiors';
 import { MAIN_LINE_LABEL } from '../sim/mainLine';

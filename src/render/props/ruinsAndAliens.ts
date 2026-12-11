@@ -1,4 +1,3 @@
-// Ruins, the Xenon structures and the two guarded gates.
 import { MapProp } from '../../sim/types';
 import { addBlackOutline } from '../outline';
 import { buildHotDogGuard } from '../placeProps';
@@ -12,7 +11,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
   } = kit;
   switch (prop.kind) {
     case 'ruined_castle': {
-      // Destroyed Medieval Castle Keep for Mob Hunting Areas: jagged battlements, broken turret & mossy rubble!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -44,7 +42,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'ruined_hut': {
-      // Destroyed Frontier Wooden Hut for Mob Hunting Areas: leaning timbers, collapsed roof & debris!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -67,7 +64,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_spire': {
-      // Bioluminescent Alien Crystal Obelisk for Lv.70+ Xenon Expanse!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? (pi * 0.8);
@@ -86,7 +82,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_pod': {
-      // Hovering UFO-like Alien Monolith / Stasis Pod for Lv.70+ Xenon Expanse!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const saucer = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.1, 0.55, 10), new THREE.MeshLambertMaterial({ color: '#453478' }));
@@ -106,7 +101,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_wall': {
-      // Towering Obsidian-Violet Xenon Containment Wall blocking off Xenon Expanse from the rest of the world!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const w = prop.halfWidth * 2;
@@ -118,7 +112,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       main.receiveShadow = true;
       addBlackOutline(main, 1.015, 1.02, 1.04);
       g.add(main);
-      // Armored upper parapet walkway & alien battlements
       const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.45, d + 0.34), alienWallTrimMat);
       parapet.position.y = h - 0.15;
       addBlackOutline(parapet, 1.02, 1.08, 1.05);
@@ -129,7 +122,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
         addBlackOutline(merlon, 1.08, 1.08, 1.12);
         g.add(merlon);
       }
-      // Glowing neon magenta & cyan containment conduits along both wall faces!
       for (const zSign of [-1, 1]) {
         const conduit = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.24, 0.1), alienNeonPinkMat);
         conduit.position.set(0, h * 0.56, zSign * (d / 2 + 0.04));
@@ -138,7 +130,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
         trim.position.set(0, h * 0.24, zSign * (d / 2 + 0.04));
         g.add(trim);
       }
-      // Armored buttress pillars at each segment edge
       const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.95, h + 0.25, d + 0.55), alienWallTrimMat);
       buttress.position.set(-w / 2, h / 2 + 0.1, 0);
       addBlackOutline(buttress, 1.06, 1.03, 1.05);
@@ -147,21 +138,17 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_guard': {
-      // Armored Alien Laser Sentinel perched proudly on top of the Xenon Border Wall (y = 4.8)!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY + 4.8, prop.z);
-      // Turret pedestal
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.78, 0.32, 8), alienWallTrimMat);
       base.position.y = 0.16;
       addBlackOutline(base, 1.08, 1.12, 1.08);
       g.add(base);
-      // Armored Alien Guard torso & shoulders
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.92, 0.56), alienGuardArmorMat);
       torso.position.y = 0.78;
       torso.castShadow = true;
       addBlackOutline(torso, 1.09, 1.08, 1.1);
       g.add(torso);
-      // Bulbous alien helmet & glowing cyan visor facing north toward approaching players
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), alienGuardArmorMat);
       head.position.y = 1.48;
       head.scale.set(1.05, 1.12, 1.0);
@@ -170,7 +157,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.22), alienNeonCyanMat);
       visor.position.set(0, 1.48, -0.34);
       g.add(visor);
-      // Antenna beacon + twin glowing plasma laser cannon barrels!
       const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.52, 5), alienNeonPinkMat);
       antenna.position.set(0, 2.02, 0);
       g.add(antenna);
@@ -191,7 +177,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_gate': {
-      // GRAND DETAILED XENON RIFT GATE — Twin colossal armored pylons, overhead plasma arch, glowing crest & buttresses!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       for (const sx of [-4.8, 4.8]) {
@@ -242,7 +227,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_gate_seal': {
-      // Unlockable glowing laser barrier spanning the Grand Xenon Rift Gate (vanishes when q_xenon_gate_3 is completed!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const curtain = new THREE.Mesh(
@@ -330,7 +314,6 @@ export function buildRuinOrAlienProp(prop: MapProp, propsGroup: THREE.Group, kit
       break;
     }
     case 'alien_beacon': {
-      // Xenon Expanse Pulsing Telemetry Pylon!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.65, 1.45, 6), alienWallTrimMat);

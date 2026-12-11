@@ -1,4 +1,3 @@
-// Havenbrook's houses, shops and public buildings.
 import { MapProp } from '../../sim/types';
 import { addBlackOutline } from '../outline';
 import { PropKit } from './propKit';
@@ -31,7 +30,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       chimney.position.set(0.95, 2.5, -0.55);
       addBlackOutline(chimney, 1.08, 1.06, 1.08);
       g.add(chimney);
-      // Glowing cottage windows & timber door
       const door = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.1), darkTimberMat);
       door.position.set(0, 0.54, 1.26);
       g.add(door);
@@ -44,7 +42,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_inn': {
-      // Grand two-story Timber Tavern & Inn with overhang, glowing windows, balcony & chimney!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -90,7 +87,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_smithy': {
-      // Stone & Timber Blacksmith Forge with glowing orange hearth, chimney stack & anvil porch!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -126,7 +122,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_tower': {
-      // Tall Stone Watchtower / Mage Guild Spire with pointed royal-blue roof & golden finial!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.6, 3.8, 8), pillarStoneMat);
@@ -156,7 +151,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_apothecary': {
-      // New Building Type #1: Emerald-shingle Apothecary Potion House with glowing green vial sign & herb boxes!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -191,7 +185,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_library': {
-      // New Building Type #2: Grand Two-Story Town Library & Clockhouse with teal-slate spire & stained glass!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -228,7 +221,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_hall': {
-      // Grand Havenbrook Guild Hall / Town Hall with twin columns, vaulted slate roof & gold crest!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -288,7 +280,6 @@ export function buildBuildingProp(prop: MapProp, propsGroup: THREE.Group, kit: P
       break;
     }
     case 'town_arch': {
-      // Grand Stone Welcome Archway (walk-through center!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;

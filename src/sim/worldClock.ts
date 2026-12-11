@@ -19,7 +19,6 @@ function smooth(from:number, to:number, value:number): number {
   return t*t*(3-2*t);
 }
 
-// One in-game minute per active real second. Rain stays on its regional schedule when you cross a boundary.
 export function worldTime(seconds:number, zone:string, indoors:boolean): WorldTime {
   const day = Math.floor(seconds / DAY_SECONDS);
   const minute = seconds % DAY_SECONDS;

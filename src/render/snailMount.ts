@@ -1,4 +1,3 @@
-// The Giant Snail: the model, and its walk-on, riding and dismissal animations.
 import { SNAIL_DISMOUNT_ANIM_TIME, SNAIL_MOUNT_ANIM_TIME } from '../sim/player';
 import { PlayerState } from '../sim/types';
 import { CameraController } from './camera';
@@ -11,7 +10,6 @@ export class SnailMount {
 
   constructor(
     private readonly scene: THREE.Scene,
-    /** The hero's billboard, lifted onto the saddle while riding. */
     private readonly playerBillboardPivot: THREE.Group,
     private readonly cameraController: CameraController,
   ) {
@@ -19,7 +17,6 @@ export class SnailMount {
   }
 
   private buildSnailMount(): void {
-    // Chunky 32-bit pixel-outlined 3D Giant Snail Mount!
     const bodyMat = new THREE.MeshLambertMaterial({ color: '#8ce9d8' });
     const bellyMat = new THREE.MeshLambertMaterial({ color: '#d8f9f0' });
     const shellMat = new THREE.MeshLambertMaterial({ color: '#e69f3a' });
@@ -28,7 +25,6 @@ export class SnailMount {
     const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const pupilMat = new THREE.MeshBasicMaterial({ color: '#141720' });
 
-    // Plump sliding snail foot/body
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 2.05), bodyMat);
     body.position.set(0, 0.24, 0);
     body.castShadow = true;
@@ -39,7 +35,6 @@ export class SnailMount {
     belly.position.set(0, 0.09, 0);
     this.snailMountGroup.add(belly);
 
-    // Big iconic spiral snail shell on back!
     const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.92, 10), shellMat);
     shell.rotation.z = Math.PI / 2;
     shell.position.set(0, 0.96, -0.22);
@@ -52,13 +47,11 @@ export class SnailMount {
     swirl.position.set(0, 0.96, -0.22);
     this.snailMountGroup.add(swirl);
 
-    // Cozy crimson saddle pad atop the shell
     const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, 0.76), saddleMat);
     saddle.position.set(0, 1.56, -0.15);
     addBlackOutline(saddle, 1.08, 1.15, 1.08);
     this.snailMountGroup.add(saddle);
 
-    // Cute front head & twin bobbing eyestalks!
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.56, 0.65), bodyMat);
     head.position.set(0, 0.52, 0.95);
     addBlackOutline(head, 1.08, 1.08, 1.08);
@@ -106,7 +99,6 @@ export class SnailMount {
     }
 
     this.snailMountGroup.visible = true;
-    // Screen-right world unit vector for our +45° isometric camera: (+cos45, -sin45)
     const rightX = Math.SQRT1_2;
     const rightZ = -Math.SQRT1_2;
     const duration = state === 'dismissing' ? SNAIL_DISMOUNT_ANIM_TIME : SNAIL_MOUNT_ANIM_TIME;
@@ -129,7 +121,6 @@ export class SnailMount {
       this.snailMountGroup.rotation.set(0, Math.atan2(Math.cos(player.facingAngle), Math.sin(player.facingAngle)), 0);
       this.playerBillboardPivot.position.y = 0.96 + bob;
     } else {
-      // Dismounting: player hops off while the Giant Snail zooms off toward the RIGHT side of the screen!
       const ease = t * t;
       const offset = edgeDistance * ease;
       this.snailMountGroup.position.set(

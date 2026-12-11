@@ -1,4 +1,3 @@
-// The brushes that paint terrain onto the map's tiles while the world is being built.
 import { MapTile, SurfaceType } from './types';
 import { MAP_DEPTH, MAP_WIDTH } from './worldBands';
 
@@ -29,10 +28,6 @@ export function createTilePainter(tiles: MapTile[]) {
     }
   };
 
-  /**
-   * Paints a cohesive, multi-surface ancient courtyard/shrine terrace styled like the
-   * praised SE Ancient Meadow Ruins (central mosaic + cobble/stone rings + wildflower accents!).
-   */
   const paintDecoratedCourtyard = (
     cx: number,
     cz: number,

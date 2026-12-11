@@ -1,4 +1,3 @@
-// Plain projectiles in flight and the ground rings that warn of an attack about to land.
 import { HazardTelegraph, ProjectileState } from '../sim/types';
 import { addBlackOutline } from './outline';
 import { SkillVfx } from './skillVfx';
@@ -39,7 +38,7 @@ export class ProjectileVisuals {
   updateProjectiles(projs: readonly Readonly<ProjectileState>[]): void {
     const activeIds = new Set<string>();
     for (const p of projs) {
-      if (SkillVfx.drawsProjectile(p.style)) continue; // the homing comet arrow and ice javelins have their own models
+      if (SkillVfx.drawsProjectile(p.style)) continue;
       activeIds.add(p.id);
       let mesh = this.projVisuals.get(p.id);
       if (!mesh) {

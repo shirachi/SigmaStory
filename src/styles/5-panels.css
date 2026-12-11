@@ -1,4 +1,3 @@
-/* --- EQUIPMENT +/- STAT COMPARISON DIFFS --- */
 .stat-diff-row {
   display: flex;
   flex-wrap: wrap;
@@ -28,7 +27,6 @@
   color: var(--hud-muted);
 }
 
-/* --- ADMIN FAST TRAVEL BAR --- */
 .admin-travel-bar {
   display: flex;
   align-items: center;
@@ -39,7 +37,6 @@
   padding: 7px 9px;
 }
 
-/* --- AUTO-FADING TOP-CENTER ZONE ARRIVAL BANNER --- */
 .zone-banner {
   position: absolute;
   top: 16px;
@@ -87,7 +84,6 @@
   color: var(--hud-muted);
 }
 
-/* --- UNIFIED SETTINGS MENU HUB & KEYBINDS EDITOR --- */
 .menu-hub-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -139,7 +135,6 @@
   top: 44px;
 }
 
-/* --- BUFF & HAZARD DEBUFF CHIPS (Clean Top-Left Strip) --- */
 .buff-row {
   top: 14px;
   left: 14px;
@@ -163,7 +158,6 @@
   color: #e7f5ff;
 }
 
-/* --- ARCH SIGMA SKILLS 1ST / 2ND / 3RD / 4TH JOB TABS --- */
 .char-top-bar {
   display: flex;
   align-items: center;
@@ -212,7 +206,6 @@
   color: #ff9e9e;
 }
 
-/* Locked skills (level gate or rank 0) grey out; the +1 buttons stay bright so the first point is easy to spend. */
 .skill-locked-row > :first-child {
   opacity: 0.62;
   filter: grayscale(0.85);
@@ -248,7 +241,6 @@
   text-align: center;
 }
 
-/* 32×32 pixel-art skill icons (src/assets/skillIcons.ts). */
 .skill-icon-img {
   display: inline-block;
   vertical-align: middle;
@@ -274,7 +266,6 @@
 .buff-chip-icon { margin-right: 3px; vertical-align: -3px; }
 .toast-skill-icon { margin-right: 5px; vertical-align: -3px; }
 
-/* --- MINECRAFT-STYLE DEATH SCREEN WITH PIRATE SKULL --- */
 .death-backdrop {
   background: radial-gradient(circle at center, rgba(72, 10, 18, 0.72) 0%, rgba(18, 4, 8, 0.88) 100%);
   backdrop-filter: blur(2px);
@@ -331,7 +322,6 @@
   font-size: 13px;
 }
 
-/* --- FULL-SCREEN FIELD JOURNAL & DIAGONAL ZOOMABLE WORLD MAP --- */
 .dialog-card.fullscreen-modal {
   width: 96vw;
   max-width: 96vw;

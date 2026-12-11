@@ -5,10 +5,6 @@ import { SALTWATCH } from './saltwatch';
 
 const brineglassTown = worldBounds({ minX: 111, maxX: 144, minZ: 32, maxZ: 59 });
 
-/**
- * Brineglass's safe havens: the town and the Saltwatch outpost (src/sim/saltwatch.ts, world coordinates).
- * Monsters never spawn, walk or aggro inside, and the hero takes no damage there.
- */
 export function inBrineglassTown(x: number, z: number, margin = 0): boolean {
   return [brineglassTown, SALTWATCH].some(r =>
     x >= r.minX - margin && x <= r.maxX + margin && z >= r.minZ - margin && z <= r.maxZ + margin);
@@ -84,7 +80,6 @@ export function buildFrontierTerrain(paint: Paint): void {
   const path = (x0: number, z0: number, x1: number, z1: number, surface: SurfaceType, height: number) => {
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) paint(x, z, surface, height);
   };
-  // Ornate Celestial Observatory Bridge: dusk_slate outer parapets + glowing star_inlay centerline!
   const orreryBridgeH = (x0: number, x1: number, zMid: number, height: number) => {
     for (let x = x0; x <= x1; x++) {
       for (let dz = -2; dz <= 2; dz++) {
@@ -112,7 +107,6 @@ export function buildFrontierTerrain(paint: Paint): void {
     }
   };
 
-  // --- BRINEGLASS REACH (Expanded Organic Salt Archipelago, x: 12..156, z: 12..94) ---
   shelf(116, 46, 30, 26, 'saltstone', 7.65, 1.2);
   shelf(72, 32, 24, 20, 'saltstone', 7.85, 2.4);
   shelf(74, 72, 24, 18, 'saltstone', 7.85, 3.7);
@@ -129,7 +123,6 @@ export function buildFrontierTerrain(paint: Paint): void {
     shelf(x, z, 2.6, 2.0, 'brine_vent', z === 36 || z === 56 ? 7.65 : 7.85, 0.3);
   }
 
-  // --- DUSK ORRERY (Expanded Celestial Star Galleries + Ornate Star-Inlay Bridges!) ---
   shelf(382, 44, 22, 20, 'dusk_slate', 7.65, 2.1);
   shelf(416, 32, 24, 20, 'dusk_slate', 7.85, 3.4);
   shelf(422, 74, 22, 16, 'dusk_slate', 7.85, 4.6);
@@ -137,12 +130,11 @@ export function buildFrontierTerrain(paint: Paint): void {
   shelf(380, 44, 11, 10, 'broken_plaza', 7.65, 0.8);
   shelf(416, 32, 8, 8, 'cobble_mosaic', 7.85, 1.5);
   shelf(422, 74, 7, 6, 'cobble_mosaic', 7.85, 2.3);
-  // Cohesive Celestial Star-Inlay Bridges (replacing bare cloud_step planks!)
   orreryBridgeH(343, 347, 45, 7.9);
   orreryBridgeH(348, 366, 45, 7.65);
   orreryBridgeH(398, 446, 45, 7.85);
   orreryBridgeV(417, 48, 66, 7.85);
-  orreryBridgeH(434, 457, 70, 7.85); // Upgraded bridge at x=438.98, z=70.92!
+  orreryBridgeH(434, 457, 70, 7.85);
   orreryBridgeV(455, 58, 70, 8.05);
   shelf(468, 48, 18, 18, 'dusk_slate', 8.25, 6.1);
   for (const [x, z] of [[384, 34], [412, 28], [424, 40], [420, 74]]) {
@@ -156,7 +148,6 @@ export function furnishFrontiers(place: PlaceProp): void {
   const post = (kind: PropKind, x: number, z: number, height: number, width = 0.35, standable = false) =>
     place(kind, x, z, { height, halfWidth: width, halfDepth: width, solid: true, standable });
 
-  // --- BRINEGLASS REACH LANDMARKS ---
   for (const [x, z] of [[140, 42], [140, 50], [92, 29], [92, 36], [52, 64], [52, 72]]) post('crystal_lamp', x, z, 2.0, 0.25);
   place('coral_arch', 148, 45.5, { halfWidth: 0.45, halfDepth: 2.2, height: 3.4, rotationY: Math.PI / 2, solid: false, standable: false });
   place('coral_arch', 74, 32, { halfWidth: 2.2, halfDepth: 0.45, height: 3.4, solid: false, standable: false });
@@ -179,7 +170,6 @@ export function furnishFrontiers(place: PlaceProp): void {
   }
   for (const [x, z] of [[34, 34], [18, 52], [34, 70], [72, 26], [74, 76]]) post('broken_pillar', x, z, 1.6, 0.38, true);
 
-  // --- DUSK ORRERY LANDMARKS & ORNATE BRIDGE BALUSTRADES! ---
   post('signpost', 370, 41, 1.3);
   place('healing_shrine', 375.0, 40.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, solid: true, standable: false });
   place('star_telescope', 392.0, 48.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.8, solid: true, standable: false });
@@ -190,7 +180,6 @@ export function furnishFrontiers(place: PlaceProp): void {
   place('treasure_chest', 414.0, 82.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, solid: true, standable: true, chestTitle: 'Starlight Vault', chestGold: 1650, chestItemId: 'sigma_trace' });
   place('bounce_shroom', 404.0, 52.0, { halfWidth: 0.75, halfDepth: 0.75, height: 0.65, solid: false, standable: false });
 
-  // Ornate flanking crystal lamps & star pillars along ALL Dusk Orrery bridges (especially x=434..457, z=70!)
   for (const [lx, lz] of [
     [352, 43.2], [352, 47.8], [362, 43.2], [362, 47.8],
     [406, 43.2], [406, 47.8], [426, 43.2], [426, 47.8], [442, 43.2], [442, 47.8],

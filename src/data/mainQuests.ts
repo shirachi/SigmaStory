@@ -1,22 +1,8 @@
 import type { MobKind, QuestDef } from '../sim/types';
 import { payFor } from './townQuests';
 
-/**
- * The Path of Sigma: the main quest line. It starts the moment a new hero spawns and follows
- * ZONE_PROGRESSION (src/sim/zoneProgression.ts) through every area of the world, five to seven quests
- * for each seven-level bracket (1–7, 8–14, …, 92–98, plus a five-quest epilogue at 99–100).
- * Each quest auto-accepts when the previous one is turned in (src/sim/mainLine.ts), so `giver` is the NPC
- * the hero reports to. Rewards pay twice the XP of a town quest with the same objective (`payFor`).
- * The label "Path of Sigma" is added by the UI and toasts; titles hold only the quest name.
- * Along the way the hero meets groups who believe their own god gives them power: Hollowvale's Choir,
- * the Ember Covenant (Ignis Rex's flame), the Stormbound (the Stratus Colossus), the Pearl Synod (the Pearl
- * Regent) and the court of the Everlasting Crown. Their power is demanded, costly or hollow; the traveller's
- * help is freely given. The contrast is shown through events, never preached.
- */
-
 type Reward = { itemId: string; qty: number };
 type Base = { giver: string; name: string; level: number; text: string; items?: Reward[] };
-/** `ref` is the monster whose pay a talk or visit step is measured against (that area's typical foe). */
 export type MainStep = Base & (
   | { talk: MobKind }
   | { visit: string; ref: MobKind }
@@ -24,7 +10,6 @@ export type MainStep = Base & (
   | { deliver: string; count: number; from: MobKind; zones: string[] }
 );
 
-/** Visit areas that are landmarks inside a larger waystone zone (for the quest log's location line). */
 const VISIT_ZONE: Record<string, string> = { 'frank-throne': 'hot-dog-kingdom' };
 
 const TRAVELLER = 'npc_path_traveller';
@@ -32,7 +17,6 @@ const TRAVELLER_STORM = 'npc_path_traveller_storm';
 const TRAVELLER_THRONE = 'npc_path_traveller_throne';
 
 export const MAIN_QUEST_STEPS: readonly MainStep[] = [
-  // ------------------------------------------------------------ Lv.1–7 · Waking
   { giver: TRAVELLER, name: 'Waking in the Tall Grass', level: 1, talk: 'slime',
     text: 'You open your eyes in the tall grass of the Training Meadow with no memory of who you are or how you got here. A traveller in a plain cloak sits on a stone nearby, as if he has been waiting for you to wake. Speak with him.',
     items: [{ itemId: 'apple_snack', qty: 3 }] },
@@ -52,7 +36,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_friendly_mushroom', name: 'Wings in the Woods', level: 7, kill: 'bat', count: 10, zones: ['whispering-woods'],
     text: 'Snaggle sends you east with a full belly and a favour to ask. Elder Cap of the Whispering Woods is tired of Shadow Bats nesting in his hat. Defeat 10 Shadow Bats in the Whispering Woods and let Elder Cap know.' },
 
-  // ------------------------------------------------------------ Lv.8–14 · No road leads there
   { giver: 'npc_friendly_wolf', name: 'The Wolf Who Watches the Ridge', level: 8, visit: 'glacier-ridge', ref: 'frost_wolf',
     text: 'Elder Cap says a talking wolf named Frostpaw watches every road over Glacier Ridge and forgets nothing. Climb to the heart of the ridge, then find Frostpaw and ask whether he saw you arrive.' },
   { giver: 'npc_snowline_finch', name: 'A Map With No Road', level: 9, deliver: 'wolf_fang', count: 5, from: 'frost_wolf', zones: ['glacier-ridge', 'frostpeak-mountains'],
@@ -70,7 +53,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_ember_sable', name: 'The Rim of the Caldera', level: 14, visit: 'ignis-caldera', ref: 'magma_golem',
     text: 'Cinderblock says the Ember Covenant keeps vigil on the caldera rim, certain that Ignis Rex’s flame makes its faithful unburnable. Walk to the heart of the Caldera of Ignis, where Ignis Rex prowls, then speak with Flamewarden Sable.' },
 
-  // ------------------------------------------------------------ Lv.15–21 · Calm in the storm
   { giver: 'npc_ember_sable', name: 'The Flame That Would Not Answer', level: 15, talk: 'magma_golem',
     text: 'Sable raises the Covenant’s offering of cores and calls on the flame to crown you. Ignis Rex only roars, and the sparks that land on her sleeves burn like anyone else’s. Help her beat out the embers, then hear what she has to say.' },
   { giver: 'npc_cloud_skeleton', name: 'The Wardens of Aethermoor', level: 16, kill: 'cloud_zombie', count: 12, zones: ['aethermoor-ruins'],
@@ -89,7 +71,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Vey has decided the Stormbound will mend the sky folk’s roofs instead of calling lightning down on them. Before you go, the traveller has something to give you. Speak with him once more.',
     items: [{ itemId: 'shepherd_cedar_token', qty: 1 }] },
 
-  // ------------------------------------------------------------ Lv.22–28 · The Silk Road
   { giver: 'hamlet-host-bamboo-court', name: 'East Along the Silk Road', level: 22, visit: 'kingfisher-grove', ref: 'bamboo_marten',
     text: 'The traveller pointed east along the Silk Road and was gone before you reached the bottom of the stairs. Follow the road to the heart of Kingfisher Bamboo Grove and greet Neighbour Tao Siltfen, steward of Bamboo Court.' },
   { giver: 'npc_bamboo_kiri', name: 'Teeth in the Bamboo', level: 23, kill: 'bamboo_marten', count: 12, zones: ['kingfisher-grove'],
@@ -105,7 +86,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_tea_yun', name: 'The Question in the Cup', level: 28, talk: 'tea_hare',
     text: 'Yun pours you a cup and asks the question every traveller on this road asks sooner or later: where does our strength come from? Some say training, some say the old ruins, and some speak of a Master no one can quite describe. Sit with Tea Master Yun and talk it over.' },
 
-  // ------------------------------------------------------------ Lv.29–35 · The kiln testimony
   { giver: 'npc_tea_yun', name: 'A Cup for a Pilgrim', level: 29, deliver: 'hot_cocoa', count: 3, from: 'tea_hare', zones: ['cloudstep-tea'],
     text: 'Yun knows a pilgrim at the Vermilion Kilns who never refuses a warm drink and knows more about that Master than anyone. Bring Yun 3 Frostpeak Hot Cocoa from the Tea Hares. Yun insists it is for the pilgrim.' },
   { giver: 'npc_pilgrim_ezra', name: 'The Red Clay Road', level: 30, visit: 'vermilion-kilns', ref: 'cinder_gecko',
@@ -121,7 +101,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Ezra has waited a long time to tell this to someone who would listen. Some pilgrims call the stranger the Master Sigma, though Ezra admits nobody agrees on what the name means. Sit with Ezra and hear the rest of his testimony.',
     items: [{ itemId: 'hp_pot_l', qty: 4 }] },
 
-  // ------------------------------------------------------------ Lv.36–42 · Bells and the salt sky
   { giver: 'npc_monk_lian', name: 'The Nine Bells', level: 36, visit: 'nine-bells', ref: 'bell_crane',
     text: 'Ezra sends you to Nine Bells Monastery, where Brother Lian has written down every pilgrim’s story for forty years. Walk to the monastery and speak with Brother Lian.' },
   { giver: 'npc_bell_tobiah', name: 'Cranes in the Bell Tower', level: 37, kill: 'bell_crane', count: 12, zones: ['nine-bells'],
@@ -136,7 +115,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_tidekeeper', name: 'Claws at the Breakwater', level: 42, kill: 'tide_crab', count: 10, zones: ['brineglass-reach'],
     text: 'Nerissa’s lamp guides the pearl divers home, but Tide Crabs keep cutting their lines. Tidekeeper Mara needs 10 Tide Crabs cleared from the breakwater.' },
 
-  // ------------------------------------------------------------ Lv.43–49 · A light kept for strangers
   { giver: 'hamlet-host-salt-quay', name: 'Plates for the Pans', level: 43, deliver: 'molt_plate', count: 4, from: 'tide_crab', zones: ['brineglass-reach'],
     text: 'Neighbour Miri Aldervale lines the salt pans with crab molt so the brine never leaks away. Bring her 4 Blue Molt Plates from the Tide Crabs.' },
   { giver: 'npc_tidekeeper', name: 'Spears in the Reef', level: 44, kill: 'reef_lancer', count: 10, zones: ['brineglass-reach'],
@@ -152,7 +130,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Nerissa’s lens is scratched from a hundred years of salt wind. Bring her 3 Brine Lenses from the Brine Seers so her light reaches further than ever.',
     items: [{ itemId: 'weapon_scroll_70', qty: 1 }] },
 
-  // ------------------------------------------------------------ Lv.50–56 · The great orrery
   { giver: 'npc_tidekeeper', name: 'The Crown Beneath the Water', level: 50, kill: 'pearl_regent', count: 1, zones: ['brineglass-reach'],
     text: 'The Synod gathers on the breakwater for its highest rite and calls the Pearl Regent up to bless the faithful. It rises, and it does not spare the priests. Defeat the Pearl Regent before it drags the Synod under, then report to Tidekeeper Mara.',
     items: [{ itemId: 'power_elixir', qty: 1 }] },
@@ -170,7 +147,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_drifter_star-houses', name: 'The Veteran’s Peace', level: 56, talk: 'brass_knight',
     text: 'Quiet Ned, an old soldier who sleeps under the eaves of Star Houses, has been watching you fight. He fought in a war no one remembers and says he found his peace on a road very like yours. Sit with Quiet Ned and listen.' },
 
-  // ------------------------------------------------------------ Lv.57–63 · The First Light
   { giver: 'npc_clockwarden', name: 'Moths Against the Stars', level: 57, kill: 'eclipse_moth', count: 10, zones: ['dusk-orrery'],
     text: 'Eclipse Moths smother the starlight the orrery’s lenses need. Defeat 10 Eclipse Moths for Clockwarden Ivo.' },
   { giver: 'npc_star_quartz', name: 'Shadow on the Shutters', level: 58, deliver: 'shadow_scale', count: 4, from: 'eclipse_moth', zones: ['dusk-orrery'],
@@ -185,7 +161,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_mentor', name: 'What the Elder Knows', level: 63, talk: 'eclipse_moth',
     text: 'Pemberton laid every story side by side: a plain cloak, kind eyes, a kindness that never asked anything back. Elder Marcus has heard enough to speak plainly. Ask him what lies beyond the great wall in the south.' },
 
-  // ------------------------------------------------------------ Lv.64–70 · Through the Rift Gate
   { giver: 'npc_pilgrim_ezra', name: 'A Key for the Rift', level: 64, talk: 'plasma_fiend',
     text: 'Marcus says the road goes on past the Alien Containment Wall, and that Pilgrim Ezra can forge a key for its gate. Return to Ezra at the Vermilion Kilns. He has been expecting you.',
     items: [{ itemId: 'q_xenon_gate_key', qty: 1 }] },
@@ -201,7 +176,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Quill-7 flies you across the crater to Zephira Colony, where strangers from another world have made a home. Walk to the heart of the colony and find High Envoy Lyrix.',
     items: [{ itemId: 'power_elixir', qty: 1 }] },
 
-  // ------------------------------------------------------------ Lv.71–77 · The Visitor in the old song
   { giver: 'npc_alien_scholar', name: 'The Visitor in the Old Song', level: 71, talk: 'plasma_fiend',
     text: 'High Envoy Lyrix sends you to Astro-Scholar Nemi, who keeps Zephira’s oldest songs. The very first is about a Visitor who came to a world that did not know Him, and stayed anyway. Ask Nemi to sing it for you.' },
   { giver: 'npc_zeph_navigator', name: 'Beacon Static', level: 72, kill: 'plasma_fiend', count: 12, zones: ['xenon-expanse'],
@@ -216,7 +190,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_crown_orrun', name: 'The Herd at the Castle Steps', level: 77, kill: 'space_reindeer', count: 14, zones: ['xenon-expanse'],
     text: 'Steward Orrun keeps the Crown Quarter swept, but Space Reindeer have started grazing in the great hall itself. Defeat 14 Space Reindeer for Steward Orrun.' },
 
-  // ------------------------------------------------------------ Lv.78–84 · Mercy refused
   { giver: 'npc_zeph_comms', name: 'Jesters on the Frequency', level: 78, kill: 'clown_astronaut', count: 10, zones: ['xenon-expanse'],
     text: 'Clown Astronauts are jamming Zephira’s signal hut with honks and confetti. Comms Officer Tisk asks you to defeat 10 of them.' },
   { giver: 'npc_alien_scholar', name: 'What the Visors Saw', level: 79, deliver: 'jester_visor', count: 5, from: 'clown_astronaut', zones: ['xenon-expanse'],
@@ -231,7 +204,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'hamlet-host-xenon-crown', name: 'The Castle in the Crater', level: 84, visit: 'xenon-castle', ref: 'clown_astronaut',
     text: 'Descend into the deep crater until you stand before Octopus Castle and see what the Overlord has become. Then return to Envoy Orix Windvale of the Crown Quarter and tell him what you saw.' },
 
-  // ------------------------------------------------------------ Lv.85–91 · The kingdom that would not end
   { giver: 'npc_alien_envoy', name: 'The Overlord’s Last Stand', level: 85, kill: 'xenon_octopus', count: 1, zones: ['xenon-castle'],
     text: 'The Xenon Octopus Overlord still refuses every kindness offered to him. Defeat him in his castle arena and bring the news to High Envoy Lyrix.',
     items: [{ itemId: 'power_elixir', qty: 2 }] },
@@ -249,7 +221,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Bunhilde says the king’s Elite Knights hold every road to Throne Hill. Sir Relishton, the causeway gatekeeper, asks you to defeat 14 of them.',
     items: [{ itemId: 'weapon_scroll_30', qty: 1 }] },
 
-  // ------------------------------------------------------------ Lv.92–98 · The Everlasting King
   { giver: 'hotdog_scout', name: 'Dragons on the Crags', level: 92, kill: 'hotdog_dragon', count: 10, zones: ['hot-dog-kingdom'],
     text: 'Hot Dog Dragons nest on the Ketchup Crags and swoop on anyone bound for the throne. Defeat 10 Hot Dog Dragons for Ranger Wienna.' },
   { giver: 'hotdog_chef', name: 'A Feast Before the Hill', level: 93, deliver: 'hotdog_relish_scale', count: 5, from: 'hotdog_dragon', zones: ['hot-dog-kingdom'],
@@ -266,7 +237,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'hotdog_princess', name: 'A Crown Set Down', level: 97, talk: 'hotdog_dragon',
     text: 'With the long reign over, Princess Bunhilde must decide what kind of queen to be. She asks for your counsel, and for the name of the stranger who stood beside you on the hill. Speak with her in Royal Frankfurt.' },
 
-  // ------------------------------------------------------------ Lv.99–100 · The Source (epilogue)
   { giver: 'hotdog_herald', name: 'A New Proclamation', level: 99, talk: 'hotdog_dragon',
     text: 'The crown that could not end has ended, and Herald Mustardine has nothing left to proclaim. At the last, he saw the traveller kneel beside the old king and gently close his eyes. Help the Herald find words for something truer.' },
   { giver: TRAVELLER_THRONE, name: 'The Long Way Round', level: 99, talk: 'hotdog_dragon',
@@ -282,7 +252,6 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     items: [{ itemId: 'alpha_omega_seal', qty: 1 }] },
 ];
 
-/** Reward a main-line step: twice a town quest's XP for the same objective, and the same gold. */
 export function mainStepPay(step: MainStep): { rewardXp: number; rewardGold: number } {
   const { giver, name, level, text } = step;
   const base = { giver, name, level, text };
@@ -320,7 +289,6 @@ function mainQuestId(index: number): string {
   return `q_main_${String(index + 1).padStart(2, '0')}`;
 }
 
-/** Seven-level brackets: 1–7, 8–14, …, 92–98, and the 99–100 epilogue. */
 export function mainBracketStart(level: number): number {
   return Math.floor((Math.max(1, level) - 1) / 7) * 7 + 1;
 }

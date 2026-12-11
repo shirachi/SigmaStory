@@ -1,4 +1,3 @@
-// Which named zone a spot on the map belongs to.
 import { frontierZoneAt } from './frontierMap';
 import { westPadZoneAt } from './hotDogKingdom';
 import { districtAt, roadEdge } from './silkRoad';
@@ -14,7 +13,6 @@ export function getZoneInfoAt(x: number, z: number): ZoneInfo {
   return legacyZoneAt(x - WEST_PAD, z);
 }
 
-/** Zone lookup in the original 854-wide space, used while the map is being built. */
 export function legacyZoneAt(x: number, z: number): ZoneInfo {
   const sourceZ = authoredZ(z);
   return authoredZoneAt(authoredX(x,sourceZ),sourceZ);

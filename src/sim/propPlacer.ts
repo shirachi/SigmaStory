@@ -1,13 +1,9 @@
-// Puts props on the map while it is being built: one at a time, scattered over a region, or a whole courtyard.
 import { MapProp, MapTile, PropKind } from './types';
 import { ALIEN_Z, MAP_DEPTH, MAP_WIDTH, SKY_Z, TMX, TMZ, XENON_GATE_X } from './worldBands';
 
 export type PropPlacer = ReturnType<typeof createPropPlacer>;
 
 export function createPropPlacer(tiles: readonly MapTile[]) {
-  // =========================================================================
-  // PROPS, ARCHITECTURE, COHESIVE RUINS & SCENIC 2× BIOMES
-  // =========================================================================
   const props: MapProp[] = [];
   let propCounter = 0;
 
@@ -183,7 +179,6 @@ export function createPropPlacer(tiles: readonly MapTile[]) {
     }
   };
 
-  /** Furnishes a decorated courtyard with cohesive centerpiece, pillars, lights & framing flora! */
   const furnishCourtyard = (
     cx: number,
     cz: number,

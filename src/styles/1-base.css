@@ -121,7 +121,6 @@ body {
     2px 2px 0 var(--hud-ink);
 }
 
-/* --- FLAT BOTTOM HERO STATUS BAR (Profile | Class & Level | HP + MP | Wide EXP Underneath) --- */
 .hud-bottom-hero {
   position: absolute;
   bottom: 10px;
@@ -308,7 +307,6 @@ body {
   margin-top: 2px;
 }
 
-/* --- TOP-RIGHT ZONE & QUICK ACTIONS --- */
 .hud-top-right-wrap:has([data-btn="journal"]) { flex-direction: row; align-items: center; }
 [hidden] { display: none !important; }
 .field-guide { width: min(700px, 94vw); }

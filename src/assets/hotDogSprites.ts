@@ -2,15 +2,8 @@ import * as THREE from 'three';
 import type { MobAnimFrames } from './mobSprites';
 import { canvasToPixelTexture, createPixelSurface, px } from './pixelArt';
 
-/**
- * Hot Dog Kingdom (Lv.85-95) monster sprites.
- * All art is generated procedurally. Sprites face right by default (renderer flips them).
- * Every frame is composed on a small in-memory grid (painter's algorithm, per-part outline,
- * 4-tone lighting from the upper-left) and then flushed to a canvas with px().
- */
-
 type Pt = [number, number];
-type Pal = [string, string, string, string]; // highlight, base, shade, dark
+type Pal = [string, string, string, string];
 
 const OUT = '#11151d';
 
@@ -37,8 +30,6 @@ function mix(a: string, b: string, t: number): string {
   return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
 }
 
-// ---------- shape generators (return integer cell lists) ----------
-
 function ellCells(cx: number, cy: number, rx: number, ry: number): Pt[] {
   const out: Pt[] = [];
   for (let y = Math.floor(cy - ry - 1); y <= Math.ceil(cy + ry + 1); y++) {
@@ -51,7 +42,6 @@ function ellCells(cx: number, cy: number, rx: number, ry: number): Pt[] {
   return out;
 }
 
-/** Ellipse whose long axis (rx) points along `ang` (radians, y-down). */
 function ellRot(cx: number, cy: number, rx: number, ry: number, ang: number): Pt[] {
   const out: Pt[] = [];
   const c = Math.cos(ang);
@@ -116,8 +106,6 @@ function at(cx: number, cy: number, ang: number, u: number, v: number): Pt {
   return [cx + u * c - v * s, cy + u * s + v * c];
 }
 
-// ---------- pixel grid ----------
-
 class Grid {
   readonly cells: (string | null)[];
   constructor(readonly w: number, readonly h: number) {
@@ -133,7 +121,6 @@ class Grid {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
     return this.cells[y * this.w + x];
   }
-  /** Outlined, 4-tone shaded part. */
   paint(cells: Pt[], pal: Pal, outline = true): void {
     const set = new Set<number>();
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
@@ -166,7 +153,6 @@ class Grid {
   flat(cells: Pt[], c: string): void {
     for (const [x, y] of cells) this.set(x, y, c);
   }
-  /** Paint only cells that are already occupied by a non-outline colour. */
   mark(cells: Pt[], c: string): void {
     for (const [x, y] of cells) {
       const cur = this.get(x, y);
@@ -197,16 +183,12 @@ function frames(list: Grid[]): MobAnimFrames {
   return { idle, move1, move2, windup, attack, hit };
 }
 
-// =====================================================================
-// Hot Dog Dog (40 x 32): dachshund with a grilled-sausage body in a bun saddle
-// =====================================================================
-
 interface DogPose {
   ox: number; oy: number; st: number;
   hdx: number; hdy: number;
   mouth: 0 | 1 | 2;
   tail: 0 | 1 | 2;
-  legs: Pt[]; // paw offsets: backFar, backNear, frontFar, frontNear
+  legs: Pt[];
   ear: 0 | 1;
   eye: 'open' | 'angry' | 'x';
 }
@@ -219,7 +201,6 @@ function drawDog(p: DogPose): Grid {
   const hipY = by + 5;
   const hips = [bx - brx + 4, bx - brx + 7, bx + brx - 6, bx + brx - 3];
 
-  // tail: mustard squiggle
   const tl: Pt[][] = [
     [[0, 0], [-2, -2], [0, -4], [-2, -6], [0, -8]],
     [[0, 0], [-3, -1], [-1, -2], [-4, -3], [-6, -3]],
@@ -244,41 +225,34 @@ function drawDog(p: DogPose): Grid {
   drawLeg(0, true);
   drawLeg(2, true);
 
-  // bun saddle then sausage on top
   g.paint(ellCells(bx, by + 2.5, brx + 1, 5), BUN);
   g.paint(ellCells(bx, by - 1.5, brx, 4.5), SAUS);
-  // bun lip on top of the saddle
   g.flat(lineCells(bx - brx + 3, by + 3, bx + brx - 3, by + 3, 1), BUN[2]);
-  // grill marks
   for (let k = 0; k < 5; k++) {
     const x = bx - brx + 4 + k * 4;
     for (let yy = by - 5; yy <= by + 1; yy++) g.mark([[x + Math.floor((yy - by + 5) / 2), yy]], GRILL);
   }
-  // sausage specular streak
   g.mark(lineCells(bx - brx + 3, by - 4, bx + brx - 6, by - 4, 1), SAUS[0]);
 
   drawLeg(1, false);
   drawLeg(3, false);
 
-  // head
   const hx = bx + brx + 2 + p.hdx;
   const hy = by - 4 + p.hdy;
   g.paint(ellCells(hx, hy, 5, 4.5), SAUS);
   const open = p.mouth;
-  g.paint(rectCells(hx + 2, hy - 2, 6, 3), SAUS); // upper snout
+  g.paint(rectCells(hx + 2, hy - 2, 6, 3), SAUS);
   if (open > 0) {
-    g.paint(rectCells(hx + 2, hy + 1 + open, 5, 2), legPal); // lower jaw
+    g.paint(rectCells(hx + 2, hy + 1 + open, 5, 2), legPal);
     g.flat(rectCells(hx + 3, hy + 1, 5, open), '#5a1218');
     g.flat(rectCells(hx + 4, hy + 1, 1, 1), '#ffffff');
     g.flat(rectCells(hx + 6, hy + 1, 1, 1), '#ffffff');
   } else {
     g.paint(rectCells(hx + 2, hy + 1, 5, 2), legPal);
   }
-  g.flat(rectCells(hx + 7, hy - 2, 2, 2), OUT); // nose
-  // floppy ear
+  g.flat(rectCells(hx + 7, hy - 2, 2, 2), OUT);
   if (p.ear === 0) g.paint(ellCells(hx - 2, hy + 2, 2.2, 4), legPal);
   else g.paint(ellRot(hx - 4, hy, 4, 2, -0.3), legPal);
-  // eye
   if (p.eye === 'x') {
     g.flat([[hx + 1, hy - 2], [hx + 3, hy - 2], [hx + 2, hy - 1], [hx + 1, hy], [hx + 3, hy]], '#fff0d0');
   } else {
@@ -317,10 +291,6 @@ function dogFrames(): MobAnimFrames {
   return frames([idle, move1, move2, windup, attack, hit]);
 }
 
-// =====================================================================
-// Hot Dog Elite Knight (40 x 48): armored hot dog with a very long skewer lance
-// =====================================================================
-
 interface KnightPose {
   oy: number; lean: number;
   legL: number; legR: number;
@@ -333,7 +303,6 @@ function drawKnight(p: KnightPose): Grid {
   const cx = 12 + p.lean;
   const oy = p.oy;
 
-  // plume (behind head)
   g.paint(
     polyCells([
       [cx + 1, 5 + oy], [cx - 3, 1 + oy], [cx - 8, 2 + oy], [cx - 11, 7 + oy],
@@ -341,7 +310,6 @@ function drawKnight(p: KnightPose): Grid {
     ]),
     KET,
   );
-  // legs: gold greaves + toasted-bun boots
   const leg = (x: number, lift: number): void => {
     g.paint(rectCells(x, 37 - lift, 4, 5), GOLD);
     g.paint(rectCells(x - 1, 42 - lift, 7, 3), BUN);
@@ -349,18 +317,16 @@ function drawKnight(p: KnightPose): Grid {
   leg(cx - 5, p.legL);
   leg(cx + 1, p.legR);
 
-  // bun body (back) and sausage belly peeking at the waist
   g.paint(ellCells(cx, 28 + oy, 8.5, 11), BUN);
-  g.flat(lineCells(cx - 1, 20 + oy, cx - 1, 37 + oy, 1), BUN[3]); // bun split
-  g.paint(ellCells(cx + 1, 27 + oy, 5.5, 8), GOLD); // breastplate
+  g.flat(lineCells(cx - 1, 20 + oy, cx - 1, 37 + oy, 1), BUN[3]);
+  g.paint(ellCells(cx + 1, 27 + oy, 5.5, 8), GOLD);
   g.flat(lineCells(cx + 1, 21 + oy, cx + 1, 33 + oy, 1), MUST[2]);
   g.flat(lineCells(cx - 3, 24 + oy, cx + 1, 27 + oy, 1), KET[1]);
   g.flat(lineCells(cx + 5, 24 + oy, cx + 1, 27 + oy, 1), KET[1]);
-  g.flat(rectCells(cx, 26 + oy, 2, 2), KET[0]); // jewel
-  g.paint(rectCells(cx - 6, 34 + oy, 13, 2), KET); // belt
+  g.flat(rectCells(cx, 26 + oy, 2, 2), KET[0]);
+  g.paint(rectCells(cx - 6, 34 + oy, 13, 2), KET);
   g.flat(rectCells(cx, 34 + oy, 3, 2), GOLD[0]);
 
-  // head: sausage face under a gold helmet
   g.paint(ellCells(cx + 1, 14 + oy, 5, 5.5), SAUS);
   const dome = ellCells(cx + 1, 10 + oy, 6.5, 6).filter(([, y]) => y <= 12 + oy);
   g.paint(dome, GOLD);
@@ -374,10 +340,9 @@ function drawKnight(p: KnightPose): Grid {
     g.flat(rectCells(cx + 3, 12 + oy, 3, 2), MUST[0]);
     g.flat(rectCells(cx - 1, 12 + oy, 2, 2), MUST[0]);
   }
-    g.flat(lineCells(cx + 1, 5 + oy, cx + 1, 10 + oy, 1), GOLD[0]); // crest ridge
-  g.paint(rectCells(cx - 2, 3 + oy, 6, 2), KET); // plume holder tuft
+    g.flat(lineCells(cx + 1, 5 + oy, cx + 1, 10 + oy, 1), GOLD[0]);
+  g.paint(rectCells(cx - 2, 3 + oy, 6, 2), KET);
 
-  // lance (behind arm)
   const [bxl, byl] = p.butt;
   const [txl, tyl] = p.tip;
   const [gx, gy] = p.grip;
@@ -394,21 +359,18 @@ function drawKnight(p: KnightPose): Grid {
     g.mark(lineCells(sx - 1, sy - 2, sx, sy + 1, 1), GRILL);
     g.mark(lineCells(sx + 2, sy - 2, sx + 3, sy + 1, 1), GRILL);
   }
-  // spear head
   const sh = [
     at(txl, tyl, ang, -4, -2.5), at(txl, tyl, ang, 0.5, 0), at(txl, tyl, ang, -4, 2.5),
   ] as Pt[];
   g.paint(polyCells(sh), GOLD);
 
-  // shield: bun-shaped with gold rim
   g.paint(ellCells(cx - 3, 29 + oy, 5.2, 8.5), GOLD);
   g.paint(ellCells(cx - 3, 29 + oy, 3.6, 7), BUN);
   g.flat(lineCells(cx - 3, 23 + oy, cx - 3, 35 + oy, 1), MUST[1]);
   g.flat(lineCells(cx - 5, 28 + oy, cx - 1, 28 + oy, 1), KET[1]);
 
-  // arm + gauntlet
   g.paint(lineCells(cx + 4, 22 + oy, gx, gy, 3), BUN);
-  g.paint(ellCells(cx + 3, 22 + oy, 3.3, 2.6), GOLD); // pauldron
+  g.paint(ellCells(cx + 3, 22 + oy, 3.3, 2.6), GOLD);
   g.paint(ellCells(gx, gy, 2.2, 2.2), GOLD);
   return g;
 }
@@ -438,10 +400,6 @@ function knightFrames(): MobAnimFrames {
 function cx0(): number {
   return 12 + 7;
 }
-
-// =====================================================================
-// Hot Dog Dragon (60 x 52)
-// =====================================================================
 
 interface DragonPose {
   spine: Pt[]; radii: number[];
@@ -506,7 +464,6 @@ function drawDragon(p: DragonPose): Grid {
   drawWing(g, wingTips.map(([x, y]) => [x + 3, y - 2] as Pt), [shoulder[0] + 3, shoulder[1] - 2], true);
 
   const sp = catmull(p.spine, p.radii, 6);
-  // spines (drawn before the body so the body outline cleans their base)
   for (let i = 3; i < sp.length - 8; i += 3) {
     const a = sp[i - 1];
     const b = sp[i + 1];
@@ -526,14 +483,12 @@ function drawDragon(p: DragonPose): Grid {
     );
   }
 
-  // body: union of circles
   const body = new Map<number, { x: number; y: number; i: number; cy: number; r: number }>();
   sp.forEach((s, i) => {
     for (const [x, y] of ellCells(s.x, s.y, s.r, s.r)) body.set(key(x, y), { x, y, i, cy: s.y, r: s.r });
   });
   const cells = [...body.values()].map((c) => [c.x, c.y] as Pt);
   g.paint(cells, SAUS);
-  // belly bun strip + grill marks
   const belly: Pt[] = [];
   const marks: Pt[] = [];
   for (const c of body.values()) {
@@ -544,17 +499,14 @@ function drawDragon(p: DragonPose): Grid {
   g.mark(belly, BUN[1]);
   g.mark(marks, GRILL);
 
-  // legs
   const legPal: Pal = [SAUS[1], SAUS[2], SAUS[3], SAUS[3]];
   g.paint(lineCells(21, 41, 20, 48, 3), legPal);
   g.paint(rectCells(18, 48, 5, 2), CREAM);
   g.paint(lineCells(33, 40, 35, 48, 3), SAUS);
   g.paint(rectCells(33, 48, 5, 2), CREAM);
 
-  // near wing over the body
   drawWing(g, wingTips, shoulder, false);
 
-  // head
   const [hx, hy] = p.head;
   const a = p.headAng;
   const jaw = p.mouth;
@@ -570,13 +522,11 @@ function drawDragon(p: DragonPose): Grid {
   }
   const nose = at(hx, hy, a, 9.3, -0.4);
   g.set(nose[0], nose[1], OUT);
-  // onion-ring horns
   for (const [u, v, rr] of [[-5.5, -4.6, 2.5], [-8.5, -2.6, 2.1]] as [number, number, number][]) {
     const c = at(hx, hy, a, u, v);
     g.paint(ellRot(c[0], c[1], rr + 0.6, rr, a - 0.9), GOLD);
     g.flat(ellRot(c[0], c[1], rr - 0.9, rr - 1.5, a - 0.9), SAUS[3]);
   }
-  // eye
   const e = at(hx, hy, a, 1.8, -1.4);
   if (p.eye === 'x') {
     g.flat([[e[0] - 1, e[1] - 1], [e[0] + 1, e[1] - 1], [e[0], e[1]], [e[0] - 1, e[1] + 1], [e[0] + 1, e[1] + 1]], '#fff0d0');
@@ -587,14 +537,12 @@ function drawDragon(p: DragonPose): Grid {
     g.set(e[0] - 1, e[1] - 1, '#ffffff');
   }
 
-  // flame: red outer, mustard mid, pale core
   if (p.flame) {
     const m = at(hx, hy, a, 9, 1.2);
     g.flat([...ellRot(...at(m[0], m[1], a, 5, 0), 6.5, 3.4, a), ...ellRot(...at(m[0], m[1], a + 0.3, 5, 0), 5, 1.8, a + 0.3), ...ellRot(...at(m[0], m[1], a - 0.3, 5, 0), 5, 1.8, a - 0.3)], KET[1]);
     g.flat(ellRot(...at(m[0], m[1], a, 4.5, 0), 5, 2.4, a), '#ff9a2a');
     g.flat(ellRot(...at(m[0], m[1], a, 3.5, 0), 3.6, 1.5, a), MUST[1]);
     g.flat(ellRot(...at(m[0], m[1], a, 2.5, 0), 2, 0.8, a), '#fffbe0');
-    // ketchup / mustard embers
     g.set(...at(m[0], m[1], a, 12, 1.8), KET[0]);
     g.set(...at(m[0], m[1], a, 11, -2.2), MUST[0]);
   }
@@ -633,10 +581,6 @@ function dragonFrames(): MobAnimFrames {
   return frames([idle, move1, move2, windup, attack, hit]);
 }
 
-// =====================================================================
-// King Frankfurt (64 x 64): regal boss
-// =====================================================================
-
 interface KingPose {
   ox: number; oy: number;
   footL: number; footR: number;
@@ -654,22 +598,18 @@ function drawKing(p: KingPose): Grid {
   const cx = 26 + p.ox;
   const oy = p.oy;
 
-  // ground shadow
   g.flat(ellCells(cx + 2, 62, 20, 1.5), '#0a0d14');
 
-  // toasted bun mantle behind the king
   g.paint(ellCells(cx, 38 + oy, 19.5, 21), BUN);
   g.flat(ellCells(cx, 40 + oy, 17, 18), BUN[1]);
   g.flat(lineCells(cx - 15, 28 + oy, cx - 17, 52 + oy, 1), BUN[3]);
   g.flat(lineCells(cx + 15, 28 + oy, cx + 17, 52 + oy, 1), BUN[3]);
 
-  // feet: gilded bun shoes
   g.paint(ellCells(cx - 7, 60 - p.footL, 5.5, 2.6), BUN);
   g.paint(ellCells(cx + 8, 60 - p.footR, 5.5, 2.6), BUN);
   g.flat(rectCells(cx - 11, 60 - p.footL, 2, 1), GOLD[1]);
   g.flat(rectCells(cx + 12, 60 - p.footR, 2, 1), GOLD[1]);
 
-  // royal robe
   g.paint(polyCells([[cx - 9, 26 + oy], [cx + 9, 26 + oy], [cx + 15, 58 + oy], [cx - 15, 58 + oy]]), KET);
   g.flat(lineCells(cx - 9, 27 + oy, cx - 15, 57 + oy, 2), GOLD[1]);
   g.flat(lineCells(cx + 9, 27 + oy, cx + 15, 57 + oy, 2), GOLD[1]);
@@ -681,30 +621,24 @@ function drawKing(p: KingPose): Grid {
     g.flat(rectCells(cx - 1, y + oy, 2, 2), y % 12 === 3 ? EMER : RUBY);
     g.set(cx - 1, y + oy, '#ffffff');
   }
-  // robe shading folds
   g.mark(lineCells(cx - 6, 34 + oy, cx - 9, 55 + oy, 1), KET[2]);
   g.mark(lineCells(cx + 5, 34 + oy, cx + 8, 55 + oy, 1), KET[2]);
   g.mark(lineCells(cx + 11, 30 + oy, cx + 13, 54 + oy, 1), KET[3]);
 
-  // left arm resting on the belt
   g.paint(ellCells(cx - 13, 35 + oy, 3.8, 7), KET);
   g.flat(rectCells(cx - 16, 40 + oy, 7, 2), GOLD[1]);
   g.paint(ellCells(cx - 11, 44 + oy, 3, 2.6), BUN);
 
-  // head / sausage torso top
   g.paint(ellCells(cx + 1, 17 + oy, 9.5, 9.5), SAUS);
-  // grill marks on the forehead/sides
   g.mark(lineCells(cx - 6, 13 + oy, cx - 4, 17 + oy, 1), GRILL);
   g.mark(lineCells(cx + 8, 13 + oy, cx + 7, 17 + oy, 1), GRILL);
   g.mark(lineCells(cx - 8, 19 + oy, cx - 6, 23 + oy, 1), GRILL);
   g.mark(lineCells(cx + 9, 19 + oy, cx + 8, 23 + oy, 1), GRILL);
 
-  // ermine collar
   g.paint(ellCells(cx, 27 + oy, 12.5, 3.6), CREAM);
   for (const dx of [-9, -5, -1, 3, 7, 10]) g.set(cx + dx, 27 + oy + (dx % 2 === 0 ? 0 : 1), OUT);
   g.flat(rectCells(cx - 1, 25 + oy, 2, 2), GOLD[1]);
 
-  // glowing eyes (haloed)
   const eyes: Pt[] = [[cx - 3, 15 + oy], [cx + 5, 15 + oy]];
   for (const [ex, ey] of eyes) {
     if (p.eye === 'x') {
@@ -717,14 +651,12 @@ function drawKing(p: KingPose): Grid {
   }
   g.flat(lineCells(cx - 7, 12 + oy, cx - 1, 14 + oy, 1), KET[3]);
   g.flat(lineCells(cx + 3, 14 + oy, cx + 9, 12 + oy, 1), KET[3]);
-  // mustard moustache
   g.paint(ellCells(cx - 3, 21 + oy, 4, 1.8), MUST);
   g.paint(ellCells(cx + 5, 21 + oy, 4, 1.8), MUST);
   g.paint(rectCells(cx - 8, 19 + oy, 2, 2), MUST);
   g.paint(rectCells(cx + 9, 19 + oy, 2, 2), MUST);
   g.flat(rectCells(cx, 24 + oy, 4, 1), '#5a1218');
 
-  // jeweled crown
   g.paint(
     polyCells([
       [cx - 8, 11 + oy], [cx - 8, 5 + oy], [cx - 4, 8 + oy], [cx + 1, 2 + oy],
@@ -741,18 +673,15 @@ function drawKing(p: KingPose): Grid {
   g.set(cx - 8, 5 + oy, '#ffffff');
   g.set(cx + 10, 5 + oy, '#ffffff');
 
-  // right arm up to the scepter
   const [gx, gy] = p.grip;
   g.paint(lineCells(cx + 11, 30 + oy, gx, gy, 5), KET);
-  g.paint(ellCells(cx + 11, 30 + oy, 4, 3.4), GOLD); // pauldron
+  g.paint(ellCells(cx + 11, 30 + oy, 4, 3.4), GOLD);
   g.flat(ellCells(cx + 11, 29 + oy, 1.4, 1), GOLD[0]);
 
-  // scepter pole
   const [bx, by] = p.butt;
   const [hx, hy] = p.head;
   g.paint(lineCells(bx, by, hx, hy, 2), GOLD);
   const ang = Math.atan2(hy - gy, hx - gx);
-  // mustard-bottle head
   const bc = at(hx, hy, ang, -4.5, 0);
   g.paint(ellRot(bc[0], bc[1], 6, 3.8, ang), MUST);
   g.flat(ellRot(...at(bc[0], bc[1], ang, -0.5, 0), 1.2, 3.8, ang), KET[1]);
@@ -764,11 +693,9 @@ function drawKing(p: KingPose): Grid {
   );
   g.set(...at(bc[0], bc[1], ang, -3, -2), '#ffffff');
 
-  // hand gripping the scepter
   g.paint(ellCells(gx, gy, 3, 3), BUN);
   g.flat(rectCells(gx - 3, gy - 4, 6, 2), GOLD[1]);
 
-  // mustard splash
   if (p.splash) {
     const sx = hx;
     const sy = Math.min(hy + 1, 60);

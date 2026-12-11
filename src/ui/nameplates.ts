@@ -1,4 +1,3 @@
-// The names and health bars floating over monsters, and the names and quest marks over townsfolk.
 import { getNpcQuestMarker } from '../sim/player';
 import { MobState, NpcDef, PlayerState } from '../sim/types';
 
@@ -72,7 +71,6 @@ export class Nameplates {
       plate.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, mob.hp / mob.maxHp))})`;
     }
 
-    // Town & World NPC Nameplates + Classic MapleStory (! / ?) Quest Markers (range-culled for FPS!)
     for (const npc of npcs) {
       const inRange = Math.abs(npc.x - player.x) <= 38 && Math.abs(npc.z - player.z) <= 38;
       if (!inRange) {

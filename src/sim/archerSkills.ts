@@ -1,4 +1,3 @@
-// What each Archer skill does when the string is let go.
 import {
   RICOCHET_BOUNCES,
   RICOCHET_LEG_TIME,
@@ -11,6 +10,10 @@ import { GRAVITY } from './playerMotion';
 import { isRangedBasicSkill } from './playerStats';
 import { nextProjectileId, onMobKilledByPlayer, pickCometTarget, rollDamage } from './skillHits';
 import { SkillCast } from './skillRelease';
+
+function launchSpeedForHeight(peakHeight: number): number {
+  return Math.sqrt(2 * GRAVITY * peakHeight);
+}
 
 export function releaseArcherSkill(cast: SkillCast): void {
   const {
@@ -52,7 +55,6 @@ export function releaseArcherSkill(cast: SkillCast): void {
       break;
     }
     case 'vault_shot': {
-      // Archer Cursor Backstep Volley: leaps BACKWARDS away from cursor while firing an arrow volley FORWARD!
       player.lastAttackStyle = 'arrow';
       events.push({ type: 'sfx', sound: 'dash' });
       events.push({ type: 'sfx', sound: 'arrow' });
@@ -143,10 +145,8 @@ export function releaseArcherSkill(cast: SkillCast): void {
       break;
     }
     case 'sky_volley': {
-      // Skyfall: leap, hover ~1 s, and rain the arrow ring on the ground target chosen at cast time.
       player.lastAttackStyle = 'arrow';
-      // Exempt from the short-hop cut (stepPlayer), so the peak is SKYFALL_JUMP_HEIGHT whether or not jump is held.
-      player.vy = Math.max(player.vy, Math.sqrt(2 * GRAVITY * SKYFALL_JUMP_HEIGHT));
+      player.vy = Math.max(player.vy, launchSpeedForHeight(SKYFALL_JUMP_HEIGHT));
       player.grounded = false;
       player.skyVolley = {
         elapsed: 0,
@@ -168,7 +168,6 @@ export function releaseArcherSkill(cast: SkillCast): void {
     case 'bounce_arrow': {
       player.lastAttackStyle = 'flaming';
       events.push({ type: 'sfx', sound: 'flaming_slash' });
-      // One roll for the whole flight: every enemy it strikes takes this hit once (2× a tier-2 barrage cast).
       const { dmg } = rollDamage(player, min, max);
       projectiles.push({
         id: nextProjectileId(),
@@ -183,7 +182,6 @@ export function releaseArcherSkill(cast: SkillCast): void {
         radius: 0.42,
         splashRadius: 0,
         life: 0,
-        // With no target in the aim cone it flies straight for its reach; a locked arrow gets a whole leg.
         maxLife: skill.reach / RICOCHET_SPEED,
         hitIds: new Set(),
         bounces: RICOCHET_BOUNCES,

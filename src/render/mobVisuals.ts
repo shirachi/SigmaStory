@@ -1,4 +1,3 @@
-// Monsters: each one's sprite, shadow, hit and boss tints, and the enraged boss's ground glow.
 import { getMobFrameTexture, MobSpriteSet } from '../assets/mobSprites';
 import { monsterSizes } from '../sim/mobSizes';
 import { MobKind, MobState } from '../sim/types';
@@ -9,7 +8,6 @@ interface MobVisual {
   mesh: THREE.Mesh;
   material: THREE.MeshBasicMaterial;
   shadow: THREE.Mesh;
-  /** Enraged-boss ground glow; shares one geometry + material across all bosses. */
   glow?: THREE.Mesh;
 }
 
@@ -26,8 +24,6 @@ export class MobVisuals {
 
   update(mobs: readonly Readonly<MobState>[], playerX: number, playerZ: number, elapsedTime: number): void {
     const RENDER_RANGE = 24;
-    // Switching between the outdoor and a room's monster list, or a room fight ending, leaves visuals
-    // whose mobs are no longer listed: hide them all; the loop below shows the listed ones again.
     if (mobs !== this.lastMobList || mobs.length < this.lastMobCount) {
       for (const vis of this.mobVisuals.values()) {
         vis.mesh.visible = vis.shadow.visible = false;
@@ -76,7 +72,6 @@ export class MobVisuals {
       const roaring = (mob.phaseTimer ?? 0) > 0;
       const enraged = mob.isBoss && Boolean(mob.enraged);
       if (mob.hitFlashTimer <= 0 && (mob.freezeTimer ?? 0) <= 0) {
-        // Phase roar flashes gold; enraged bosses burn a pulsing red-orange (no new materials).
         if (roaring) vis.material.color.setHex(0xffc46b);
         else if (enraged) vis.material.color.setRGB(1, 0.5 + 0.12 * pulse, 0.3 + 0.1 * pulse);
       }

@@ -1,4 +1,3 @@
-// Regions built in world coordinates, after the original map has been stretched to its full size.
 import { GameMap, MapProp, MapTile, PropKind } from './types';
 import { XENON_GATE_X, XENON_WALL_Z } from './worldBands';
 import { LEGACY_WORLD_WIDTH as WORLD_WIDTH, legacyWorldX as worldX, WORLD_DEPTH, worldZ } from './worldLayout';
@@ -10,7 +9,6 @@ interface WorldEditor {
   clearPropsInRadius(cx: number, cz: number, r: number): void;
 }
 
-/** `newPropId` carries on the numbering of the props already placed, so ids stay the same. */
 export function buildWorldRegions(world: GameMap, newPropId: () => number): void {
   const worldTile = (tx: number, tz: number): MapTile | undefined =>
     tx >= 0 && tz >= 0 && tx < WORLD_WIDTH && tz < WORLD_DEPTH ? world.tiles[tz * WORLD_WIDTH + tx] : undefined;
@@ -39,7 +37,6 @@ export function buildWorldRegions(world: GameMap, newPropId: () => number): void
   buildHollowvale(editor);
 }
 
-/** 4 GIANT 3× SPACE KNIGHT GATE NPCs (2 Outside, 2 Inside the Xenon Gate!) */
 function placeGateKnights({ world, worldTile }: WorldEditor): void {
   const gateWorldX = worldX(XENON_GATE_X, XENON_WALL_Z);
   const gateWorldZ = worldZ(XENON_WALL_Z);
@@ -111,7 +108,6 @@ function placeGateKnights({ world, worldTile }: WorldEditor): void {
   );
 }
 
-/** XENON CASTLE & XENON OCTOPUS BOSS ARENA at legacy (317, 542), world (493, 542) after padWest */
 function buildXenonCastle({ world, worldTile, placeWorldProp, clearPropsInRadius }: WorldEditor): void {
   const ax = 317, az = 542;
   clearPropsInRadius(ax, az, 26);
@@ -160,7 +156,6 @@ function buildXenonCastle({ world, worldTile, placeWorldProp, clearPropsInRadius
   });
 }
 
-/** FRIENDLY ALIEN CIVILIZATION ("ZEPHIRA STAR-COLONY") at legacy (572, 475), world (748, 475) after padWest */
 function buildZephiraColony({ world, worldTile, placeWorldProp, clearPropsInRadius }: WorldEditor): void {
   const cx = 572, cz = 475;
   clearPropsInRadius(cx, cz, 25);
@@ -274,11 +269,9 @@ function buildZephiraColony({ world, worldTile, placeWorldProp, clearPropsInRadi
   });
 }
 
-/** HOLLOWVALE HAMLET — 10-HOUSE CULT VILLAGE + ENTERABLE BASEMENT at (820, 247) */
 function buildHollowvale({ world, worldTile, placeWorldProp, clearPropsInRadius }: WorldEditor): void {
   const vx = 820, vz = 247;
   clearPropsInRadius(vx, vz, 27);
-  // Hollowvale is built over the old Bone Hollow hamlet, whose houses were just cleared.
   world.settlements = world.settlements.filter(s => s.id !== 'bone-hollow');
   world.npcs = world.npcs.filter(n => n.id !== 'hamlet-host-bone-hollow');
   const vilY = 0.0;

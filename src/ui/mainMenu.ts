@@ -1,4 +1,3 @@
-// The title menu: signing in, picking a class and designing the hero.
 import { AuthUser, PlayerSavePayload } from '../api/client';
 import { HAIR_COLORS, renderCharacterPreviewDataUrl, SKIN_SWATCHES } from '../assets/classSprites';
 import { starterEquipment } from '../sim/player';
@@ -6,7 +5,6 @@ import { BodyBuild, CharacterAppearance, DEFAULT_APPEARANCE, HairStyle, PlayerCl
 import { HudHost } from './hudHost';
 
 export interface MainMenuHooks {
-  /** The player is about to start or continue a game. */
   onEnterGame(): void;
   openAdmin(): void;
 }
@@ -54,7 +52,6 @@ export class MainMenu {
     return this.authUser?.role === 'admin';
   }
 
-  /** Back to the title's first step: the hero list when signed in, the sign-in form otherwise. */
   returnToStart(): void {
     this.menuStep = this.authUser ? 'ready' : 'auth';
     this.applyMenuStep();

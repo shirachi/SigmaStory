@@ -1,4 +1,3 @@
-/* --- 4-TAB INVENTORY + EQUIPPED ASTERISK (*) BADGE --- */
 .tab-bar {
   display: flex;
   gap: 6px;
@@ -82,7 +81,6 @@
   text-shadow: -1px -1px 0 #10141c, 1px -1px 0 #10141c, -1px 1px 0 #10141c, 1px 1px 0 #10141c;
 }
 
-/* --- AUTH BAR & ADMIN DATABASE CONSOLE --- */
 .auth-panel {
   background: var(--hud-surface);
   border: 2px solid var(--hud-border);
@@ -216,7 +214,6 @@
 .hidden { display: none !important; }
 .pixel-btn.hidden { display: none; }
 
-/* --- SINGLE TOP-RIGHT SETTINGS HUB BUTTON --- */
 .settings-hub-btn {
   position: relative;
   padding: 8px 14px;
@@ -231,7 +228,6 @@
   text-align: left;
 }
 
-/* --- FLASHING YELLOW (!) UPGRADE ALERT BADGE (composite-only transform + opacity) --- */
 @keyframes bang-flash {
   0%, 100% {
     opacity: 1;
@@ -261,7 +257,6 @@
   animation: bang-flash 0.85s ease-in-out infinite;
 }
 
-/* --- MULTI-STEP MAIN MENU & CHARACTER DESIGN STUDIO --- */
 .menu-step-box {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,3 @@
-// Short-lived combat flashes: slash arcs, shock rings, lightning chains and laser beams.
 import { canvasToPixelTexture, createPixelSurface, px } from '../assets/pixelArt';
 import { ParticlePool } from './particlePool';
 import * as THREE from 'three';
@@ -114,10 +113,6 @@ export class CombatEffects {
     this.slashEffects.push({ mesh, dirX, dirZ, baseX, baseZ, life: 0, maxLife: isFlaming ? 0.28 : 0.18, isFlaming });
   }
 
-  /**
-   * MapleStory-style Flash Jump / Double Jump boost VFX rendered BEHIND the character:
-   * an expanding vertical energy shockwave ring + backward jet particles!
-   */
   spawnDoubleJumpBoost(
     x: number,
     y: number,
@@ -126,7 +121,6 @@ export class CombatEffects {
     dirZ: number,
     color: number,
   ): void {
-    // Position the boost ring directly behind the character's kick-off point
     const behindX = x - dirX * 0.45;
     const behindZ = z - dirZ * 0.45;
     const geo = new THREE.RingGeometry(0.32, 0.58, 16);
@@ -139,7 +133,6 @@ export class CombatEffects {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(behindX, y + 0.25, behindZ);
-    // Orient ring perpendicular to movement direction so it looks like a crisp air-boost shockwave behind them!
     mesh.rotation.y = Math.atan2(dirX, dirZ);
     this.scene.add(mesh);
     this.ringEffects.push({
@@ -151,10 +144,8 @@ export class CombatEffects {
       driftZ: -dirZ * 1.4,
     });
 
-    // Secondary crisp ground/air wind halo beneath boots
     this.spawnRingVfx(behindX, y, behindZ, 1.1, 0xffffff);
 
-    // Streaking backward boost sparks behind the character
     if (this.particles.count <= 90) {
       for (let i = 0; i < 10; i++) {
         const spread = (Math.random() - 0.5) * 0.8;
@@ -200,7 +191,6 @@ export class CombatEffects {
     }
   }
 
-  /** Thick high-energy double-layered Xenon Guard Laser Beam! */
   spawnAlienLaserBeam(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number): void {
     const p1 = new THREE.Vector3(x1, y1, z1);
     const p2 = new THREE.Vector3(x2, y2, z2);
@@ -210,7 +200,6 @@ export class CombatEffects {
     const up = new THREE.Vector3(0, 1, 0);
     const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
 
-    // Outer neon-magenta beam halo + inner blinding white-cyan laser core
     for (const [radius, color, maxLife] of [
       [0.24, 0xff2ef5, 0.36],
       [0.1, 0xe8ffff, 0.28],
@@ -229,7 +218,6 @@ export class CombatEffects {
       this.laserBeams.push({ mesh: beam, life: 0, maxLife });
     }
 
-    // Crisp straight beam line overlay for pixel-sharp laser read
     const lineGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
     const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
     const line = new THREE.Line(lineGeo, lineMat);
@@ -304,7 +292,6 @@ export class CombatEffects {
         continue;
       }
       const remain = 1 - b.life / b.maxLife;
-      // Preserve full Y length from guard to player while narrowing thickness and fading cleanly!
       b.mesh.scale.set(0.35 + remain * 0.9, 1, 0.35 + remain * 0.9);
       (b.mesh.material as THREE.MeshBasicMaterial).opacity = remain * 0.96;
     }

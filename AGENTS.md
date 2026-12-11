@@ -1,6 +1,6 @@
 # AGENTS.md — SigmaStory Engineering & Design Guide
 
-> **Read this file before making any edits.** Also read [`LORE.md`](./LORE.md) before writing NPC dialogue, quests, or storyline items.
+> **Read this file before making any edits.** [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) lists every game system, the files that own it and how to reach it in the game. Also read [`LORE.md`](./LORE.md) before writing NPC dialogue, quests, or storyline items.
 
 ---
 
@@ -48,11 +48,15 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 - Shrink a monolith one slice at a time with the `extract-monolith-slice` skill: move code, change no behaviour, fix nothing else in the same commit.
 
 ### 3. Mandatory verification
-- No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
-- `npm run verify:fast` (architecture, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
+- No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, ESLint, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
+- `npm run verify:fast` (architecture, lint, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
 - A failing check is fixed at its cause. Never delete, skip or loosen a test, a baseline or a pinned value to get green; if a pinned value must change because behaviour changed on purpose, say so in the commit message.
 - Never hand-edit a hash in `tests/unit/pins/`. When map content or balance changed on purpose, regenerate the pins with `SIGMA_DUMP_PINS=<dir> npm run test:unit` and copy the dumped values in.
+- Code comments are banned by ESLint. Never write `//` or `/* */` comments; use descriptive function and variable names instead. This covers `src/`. The only exceptions are `@ts-expect-error`, `eslint-disable` and `@vite-ignore`, and never use `eslint-disable` to keep a comment.
 - New pure logic ships with a unit test in `tests/unit/`. A new zone, boss, quest chain or gear set follows the `add-content-pack` skill.
+- **Evidence bundle.** Never mark a task complete without attaching concrete proof to the report (how: the `verify-game` skill):
+  - After a change in `src/ui/`, `src/render/` or any CSS: a headless Playwright or Antigravity screenshot that you have looked at, confirming the rendered screen or panel has no layout overlap and no blank canvas.
+  - After a change in `src/sim/` or `src/data/`: the exact terminal test output showing the simulation numbers before and after (damage rolls, EXP curves, drop rates or save migration).
 
 ### 4. Project skills
 | Skill | File | Use it when |
@@ -60,8 +64,13 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 | `verify-game` | `.claude/skills/verify-game/SKILL.md` | Before calling any task done, and after every extraction |
 | `extract-monolith-slice` | `.claude/skills/extract-monolith-slice/SKILL.md` | Moving one self-contained feature out of a frozen monolith |
 | `add-content-pack` | `.claude/skills/add-content-pack/SKILL.md` | Adding a zone, boss, quest chain or gear set |
+| `interrogate-diff` | `.claude/skills/interrogate-diff/SKILL.md` | Reviewing a commit you did not write, before it is merged |
 
 Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the mirrors in `.agents/skills/sigma-*`; any other harness can open the files above directly.
+
+### 5. Upkeep
+- Whenever you add, move, or split a game system, you must update `docs/FEATURE_MAP.md` in the same commit.
+- Once a week, run `npm run lint:dead-code` (knip) and delete what it reports, in a commit of its own. Before deleting an export, search `tests/*.mjs` for its name: those suites load modules in a way knip cannot see. If one uses it, add the name to `tests/loadedByIntegrationSuites.ts` instead. Never add an ignore to `knip.json` to get green.
 <!-- constitution:end -->
 
 ---
@@ -89,6 +98,7 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `src/sim/playerStats.ts`, `newPlayer.ts`, `playerMotion.ts`, `playerMount.ts` | Level 1–100 progression, job tiers, skill ranks and derived stats; hero creation; movement constants; the snail mount |
 | `src/sim/playerInventory.ts`, `playerQuests.ts`, `playerHealth.ts` | Gear, consumables and shops; quest status, turn-ins and kill counts; damage, death and respawn |
 | `src/sim/skillCast.ts`, `skillRelease.ts`, `warriorSkills.ts`, `mageSkills.ts`, `archerSkills.ts`, `heldSkills.ts`, `skillHits.ts` | Arch Sigma skills: key press to wind-up (`skillCast`), what each class's skills do when they go off, Skyfall and the Aether Beam (`heldSkills`), and hit shapes, damage rolls and kill credit (`skillHits`) |
+| `src/sim/invariants.ts` | Dev and test only: `checkSimulationInvariants` runs at the end of every tick and throws on an impossible hero (bad numbers, out of bounds, stuck in a collider, duplicated gear). Compiled out of the built game |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
 | `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`, `revealed` base64 bitset of uncovered 4×4-tile map cells with `stampReveal`/`isRevealed`) |
 | `src/data/gearExpansion.ts` | Seven gap-filling class sets (Lv.21–81), 30 universal rings, pizza outpost rewards, and every expansion item's source (drops, Foundry shop, quest-only and boss-only lists) |
@@ -115,6 +125,7 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Then, as a made-up admin on an in-memory fake server, it trades at a shop and uses the Admin Console. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
 | `scripts/compare-slice.mjs` | `npm run verify:slice`: for extractions. Builds the code before and after, plays the same frozen, seeded tour through both and fails if any panel, mesh, pixel or the built stylesheet differs |
 | `scripts/lib/` | Shared by the two checks above: browser and build server (`headless.mjs`), fake game server (`fakeBackend.mjs`), shop and Admin Console checks (`shopAndAdmin.mjs`), frozen game clock and scene census (`frozenPage.mjs`), the tour (`sliceTour.mjs`) |
+| `knip.json` | `npm run lint:dead-code`: unused files and exports. `tests/loadedByIntegrationSuites.ts` lists the exports only the `.mjs` suites use |
 | `scripts/verify.mjs` | `npm run verify` / `npm run verify:fast`: runs every gate in order and prints a summary |
 
 ---

@@ -1,4 +1,3 @@
-// The [F3] debug panel: coordinates, hero stats, what is nearby and the frame rate, with a copy button.
 import { CameraMode } from '../render/camera';
 import { FrameCap } from '../render/framePacing';
 import { RING_SLOTS } from '../sim/gearSlots';

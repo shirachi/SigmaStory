@@ -1,4 +1,3 @@
-// Casting: the key that was pressed, the wind-up, and the moment the skill goes off.
 import { CLASS_SKILLS_TIER2, getActiveClassSkills, WING_CHARGE_TIME } from '../data/items';
 import { stepAetherBeam, stepSkyVolley } from './heldSkills';
 import { isMountCombatLocked } from './playerMount';
@@ -19,24 +18,18 @@ import {
   WorldDrop,
 } from './types';
 
-/** Skills that land as three quick pulses instead of one strike. */
+const TRIPLE_CLEAVE_AIM_OFFSETS = [0, -.12, .12];
+
 function isPulseSkill(skill: SkillDef): boolean {
   return skill.id === 'w2_solar_cleave' || skill.id === 'w3_inferno_cleave' || skill.kind === 'rapid_thrust' || skill.kind === 'arrow_burst';
 }
 
-/** Seconds between pulses of a pulse skill. */
 function pulseInterval(skill: SkillDef): number {
   return skill.kind === 'rapid_thrust' ? 0.08 : skill.kind === 'arrow_burst' ? 0.06 : 0.115;
 }
 
-/** Twin Wing Scissor: seconds of follow-through pose after the swords shear shut. */
 export const WING_FOLLOW_THROUGH = 0.24;
 
-/**
- * Twin Wing Scissor: while the swords charge, the attack line tracks the live cursor (or, with no cursor, the hero's
- * facing). lastAttackAngle drives the hero sprite, the orbiting swords and the strike itself, so the shear and its hit
- * cone both go where the cursor is on the release tick.
- */
 function steerWingCharge(player: PlayerState, strike: NonNullable<PlayerState['pendingStrike']>, input: InputState): void {
   if (player.className !== 'Warrior') return;
   const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
@@ -74,7 +67,6 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
   player.attackAnimDuration = player.attackAnimTimer;
   player.lastAttackAngle = angle;
   const contact = player.className === 'Archer' ? 0.56 : 0.32;
-  // Inferno Pulse goes off on the next tick, centred on where the hero stood when it was cast.
   const delay = wing
     ? WING_CHARGE_TIME
     : skill.kind === 'fire_pulse'
@@ -88,7 +80,6 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
     player.pendingStrike.tz = player.z;
   }
   if (skill.kind === 'sky_volley') {
-    // Ground target: the cursor if there is one (clamped to reach), else a point straight ahead at full reach.
     let tx = player.x + Math.cos(angle) * skill.reach;
     let tz = player.z + Math.sin(angle) * skill.reach;
     if (aim) {
@@ -104,7 +95,6 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
   }
 }
 
-/** One pulse of a pulse skill (triple cleaves, Tempest Thrust, Storm Burst Shot). */
 function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   projectiles: ProjectileState[], min: number, max: number, events: SimEvent[]): void {
   events.push({type:'cast_art',id:skill.id,x:player.x,y:player.y+.56+pulse*.08,z:player.z,angle:player.lastAttackAngle+(pulse-1)*.12,reach:skill.reach});
@@ -139,8 +129,7 @@ function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: 
     });
     return;
   }
-  // Triple cleave: Solar (tier 2) or Inferno (tier 3: 15% more reach and arc, plus an ember storm).
-  const angle = player.lastAttackAngle + [0, -.12, .12][pulse];
+  const angle = player.lastAttackAngle + TRIPLE_CLEAVE_AIM_OFFSETS[pulse];
   const enhanced = skill.tier === 3;
   player.lastAttackStyle = 'flaming';
   events.push({ type: 'sfx', sound: 'flaming_slash' });
@@ -158,7 +147,6 @@ function pushSkillWarn(events: SimEvent[], text: string): void {
   events.push({ type: 'toast', text, tone: 'warn' });
 }
 
-/** Cooldowns, wind-ups and held skills, then whatever skill the player has asked for. */
 export function stepSkills(
   player: PlayerState,
   input: InputState,
@@ -200,7 +188,6 @@ export function stepSkills(
 
   stepAetherBeam(player, input, map, mobs, drops, dt, events);
   if (!isMountCombatLocked(player) && input.skillSlotPressed !== null) {
-    // ALL skills aim directly toward the screen cursor whenever cursor coordinates are available!
     player.bufferedSkill = { slot: input.skillSlotPressed, aim: input.aimWorld ?? null };
   }
   if (player.bufferedSkill && !player.pendingStrike) {
@@ -208,7 +195,6 @@ export function stepSkills(
     player.bufferedSkill = null;
     const skills = getActiveClassSkills(player.className, player.jobTier);
     let skill: SkillDef | undefined = skills[slot];
-    // Aether Beam with the beam dark (out of MP): fire the tier-2 Astral Lance instead, so a dry Mage can still fight.
     if (skill?.kind === 'arcane_beam' && player.beamTimer <= 0) skill = CLASS_SKILLS_TIER2[player.className][0];
     if (skill) {
       if (!isSkillUnlocked(player, slot)) {

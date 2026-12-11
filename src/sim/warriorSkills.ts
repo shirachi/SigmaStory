@@ -1,4 +1,3 @@
-// What each Warrior skill does when its swing connects.
 import { IRON_BASTION_DURATION, WING_SCISSOR_HALF_ARC_DEG } from '../data/items';
 import { recalcPlayerDerivedStats } from './playerStats';
 import { applyCircleHit, applyConeHit } from './skillHits';
@@ -26,7 +25,6 @@ export function releaseWarriorSkill(cast: SkillCast): void {
       applyConeHit(player, map, mobs, drops, angle, skill.reach, ((evolved ? 78 : 68) * Math.PI) / 180, min, max, true, events, hitLines);
       break;
     case 'dash_melee': {
-      // Modified Warrior Leap-Slash: high-arc jump toward cursor, unleashing a massive circular slash upon landing!
       player.lastAttackStyle = 'flaming';
       player.travelAttack = null;
       const leapVy = evolved ? 10.6 : 9.4;
@@ -61,7 +59,6 @@ export function releaseWarriorSkill(cast: SkillCast): void {
       applyConeHit(player, map, mobs, drops, angle, skill.reach, Math.PI, min, max, true, events, hitLines);
       break;
     case 'guard_buff': {
-      // Iron Bastion: full heal, +50% DEF / +50% max HP (recalcPlayerDerivedStats), and a stance shockwave.
       player.lastAttackStyle = 'flaming';
       player.guardBuffTimer = IRON_BASTION_DURATION;
       recalcPlayerDerivedStats(player);
@@ -74,11 +71,9 @@ export function releaseWarriorSkill(cast: SkillCast): void {
       break;
     }
     case 'wing_scissor': {
-      // The two wing swords (drawn while charging) shear forward like scissors.
       player.lastAttackStyle = 'flaming';
       events.push({ type: 'sfx', sound: 'flaming_slash' });
       events.push({ type: 'sfx', sound: 'boss_roar' });
-      // The VFX sweeps the swords across exactly this cone (WING_SCISSOR_REACH, WING_SCISSOR_HALF_ARC_DEG).
       events.push({ type: 'scissor_slash', x: player.x, y: player.y + 0.7, z: player.z, angle, reach: skill.reach });
       applyConeHit(player, map, mobs, drops, angle, skill.reach, (WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180, min, max, true, events, hitLines);
       break;

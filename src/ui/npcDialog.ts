@@ -1,4 +1,3 @@
-// Talking to people and reading signs: dialogue, the quests an NPC gives, and their shop.
 import { itemIconHtml } from '../assets/itemIcons';
 import { ITEM_BY_ID } from '../data/items';
 import { QUESTS_BY_NPC } from '../data/quests';
@@ -16,7 +15,6 @@ export class NpcDialog {
   private activeNpc: NpcDef | null = null;
   private readonly npcTitle: HTMLElement;
   private readonly npcBody: HTMLElement;
-  /** The HUD keeps this current: some dialogue depends on the weather. */
   currentWorldTime:WorldTime|undefined;
 
   constructor(container: HTMLElement, private readonly host: Pick<HudHost, 'callbacks' | 'map' | 'setModal'>) {
@@ -62,7 +60,6 @@ export class NpcDialog {
 
     let greetingText = npc.greeting;
     let bodyLines = npc.lines;
-    // Dogs almost always say "Bark! Bark!" — with a rare ~10% chance of sudden human dialogue!
     if (npc.role === 'dog') {
       const rareHumanLines = [
         '...Look, nobody is going to believe you anyway. Keep following the light of the Master Sigma. *ahem* — BARK! BARK!',
@@ -95,7 +92,6 @@ export class NpcDialog {
       </div>
     `;
 
-    // NPC Quests (Accept / Turn In right from the NPC!)
     const npcQuests = QUESTS_BY_NPC[npc.id] ?? [];
     const questBlocks = npcQuests
       .map((q) => {

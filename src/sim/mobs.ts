@@ -42,6 +42,15 @@ const HOTDOG_DASH_SPEED = 13.5;
 const HOTDOG_DASH_TIME = 1.05;
 const HOTDOG_ZIG_STEP = 0.15;
 const HOTDOG_ZIG_ANGLE = 0.78;
+const WORLD_RESPAWN_TIME_SCALE = 2;
+const SLIME_RUSH_SPEED_SCALE = 4.0;
+const LANDING_SLAM_ARMED = 999;
+const FLANK_MIN_ANGLE = 0.95;
+const FLANK_ANGLE_SPREAD = 0.7;
+const MOB_JUMP_MIN_SPEED = 5.6;
+const MOB_JUMP_SPEED_SPREAD = 2.7;
+const CATACLYSM_INTERVAL_SECONDS = 50.0;
+const CATACLYSM_WARNING_SECONDS = 4.0;
 
 let dropCounter = 0;
 let hazardCounter = 0;
@@ -76,7 +85,6 @@ interface MobConfig {
   dashColor: number;
 }
 
-// All 31 monsters: 5× HP, 2× damage, explicit level tags, 1 ranged skill, 1 special attack, unpredictable dashes & jumps!
 const bellCraneXp = { Small: 426, Medium: 530, Large: 640, 'Extra Large': 750 } satisfies Record<MonsterSize, number>;
 
 const MOB_CONFIGS: Record<MobKind, MobConfig> = {
@@ -110,28 +118,19 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   brass_knight: { name: 'Brass Knight', level: 55, maxHp: 9250, minDmg: 310, maxDmg: 430, xpReward: 780, goldMin: 120, goldMax: 165, speed: 2.4, radius: 0.5, height: 1.6, respawnSeconds: 30, dashColor: 0xffc86d, ranged: { style: 'dial_bolt', speed: 8.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.65, dmgScale: 0.9, color: 0xffc86d } },
   eclipse_moth: { name: 'Eclipse Moth', level: 58, maxHp: 7850, minDmg: 310, maxDmg: 450, xpReward: 880, goldMin: 135, goldMax: 180, speed: 3.45, radius: 0.48, height: 1.2, respawnSeconds: 28, dashColor: 0xc59aff, ranged: { style: 'storm_orb', speed: 8.8, count: 2, spread: 0.3, radius: 0.32, maxLife: 1.75, dmgScale: 0.9, color: 0xc59aff } },
   last_astronomer: { name: 'Last Astronomer', level: 60, isBoss: true, maxHp: 0, minDmg: 450, maxDmg: 620, xpReward: 5300, goldMin: 900, goldMax: 1200, speed: 2.8, radius: 0.85, height: 2.55, respawnSeconds: 52, dashColor: 0xc59aff, ranged: { style: 'dial_bolt', speed: 9.4, count: 3, spread: 0.32, radius: 0.38, maxLife: 1.9, dmgScale: 0.9, color: 0xc59aff } },
-  // --- LV.70+ ALIEN EXPANSE MONSTERS (Plasma Monster, Space Reindeer, Clown Astronaut!) ---
   plasma_fiend: { name: 'Plasma Monster', level: 72, maxHp: 36000, minDmg: 460, maxDmg: 620, xpReward: 10400, goldMin: 260, goldMax: 380, speed: 3.3, radius: 0.46, height: 1.35, respawnSeconds: 9.5, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 9.4, count: 2, spread: 0.26, radius: 0.34, maxLife: 1.8, dmgScale: 0.95, color: 0xff3df2 } },
   space_reindeer: { name: 'Space Reindeer', level: 76, maxHp: 44000, minDmg: 520, maxDmg: 690, xpReward: 17600, goldMin: 310, goldMax: 440, speed: 3.9, radius: 0.5, height: 1.5, respawnSeconds: 10.5, dashColor: 0x3ef7ff, ranged: { style: 'star_antler', speed: 10.2, count: 2, spread: 0.2, radius: 0.32, maxLife: 1.75, dmgScale: 0.95, color: 0x3ef7ff } },
   clown_astronaut: { name: 'Clown Astronaut', level: 80, maxHp: 52000, minDmg: 590, maxDmg: 780, xpReward: 24600, goldMin: 370, goldMax: 520, speed: 3.1, radius: 0.48, height: 1.55, respawnSeconds: 11.5, dashColor: 0xffe066, ranged: { style: 'confetti_blast', speed: 8.8, count: 3, spread: 0.3, radius: 0.34, maxLife: 1.85, dmgScale: 0.9, color: 0xffe066 } },
-  // --- JUMPING GROUND-SLAM MONSTER (Whispering Woods & Obsidian Cinderlands!) ---
   crag_hopper: { name: 'Crag Hopper', level: 10, maxHp: 620, minDmg: 16, maxDmg: 26, xpReward: 74, goldMin: 28, goldMax: 48, speed: 2.35, radius: 0.54, height: 1.28, respawnSeconds: 5.5, dashColor: 0xff922b, ranged: { style: 'magma_bolt', speed: 7.0, count: 1, spread: 0, radius: 0.32, maxLife: 1.4, dmgScale: 0.9, color: 0xff922b } },
-  // --- HOLLOWVALE CURSED CULT GOBLIN (Lv.8 Whispering Woods Cult Questline) ---
   hollow_goblin: { name: 'Hollow Cult Goblin', level: 8, maxHp: 340, minDmg: 12, maxDmg: 20, xpReward: 56, goldMin: 20, goldMax: 36, speed: 2.9, radius: 0.36, height: 1.12, respawnSeconds: 5.0, dashColor: 0x9d4edd, ranged: { style: 'shadow_fang', speed: 8.6, count: 2, spread: 0.22, radius: 0.26, maxLife: 1.5, dmgScale: 0.9, color: 0x9d4edd } },
-  // --- XENON CASTLE ARENA BOSS: XENON OCTOPUS OVERLORD (Lv.85 Flying Boss!) ---
-  // Region 6: Hot Dog Kingdom (Lv.85–95, far west past the snow). King Frankfurt's HP is 7× the dragon's (BOSS_REGION_MOBS).
   hotdog_dog: { name: 'Hot Dog Dog', level: 86, maxHp: 60000, minDmg: 640, maxDmg: 820, xpReward: 30000, goldMin: 400, goldMax: 560, speed: 4.6, radius: 0.44, height: 1.0, respawnSeconds: 9.0, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 9.0, count: 1, spread: 0, radius: 0.3, maxLife: 1.4, dmgScale: 0.9, color: 0xffd23f } },
   hotdog_knight: { name: 'Hot Dog Elite Knight', level: 90, maxHp: 72000, minDmg: 700, maxDmg: 900, xpReward: 36000, goldMin: 450, goldMax: 620, speed: 3.2, radius: 0.5, height: 1.7, respawnSeconds: 10.5, dashColor: 0xe63946, ranged: { style: 'bone_javelin', speed: 12.5, count: 1, spread: 0, radius: 0.34, maxLife: 1.6, dmgScale: 1.0, color: 0xe63946 } },
   hotdog_dragon: { name: 'Hot Dog Dragon', level: 94, maxHp: 85000, minDmg: 760, maxDmg: 980, xpReward: 42000, goldMin: 520, goldMax: 700, speed: 3.6, radius: 0.62, height: 1.9, respawnSeconds: 12.0, dashColor: 0xff6b1a, ranged: { style: 'boss_fire', speed: 10.2, count: 3, spread: 0.22, radius: 0.38, maxLife: 1.8, dmgScale: 0.9, color: 0xff6b1a } },
   frank_king: { name: 'KING FRANKFURT THE EVERLASTING', level: 95, isBoss: true, maxHp: 0, minDmg: 820, maxDmg: 1100, xpReward: 60000, goldMin: 4000, goldMax: 6000, speed: 3.4, radius: 1.2, height: 3.0, respawnSeconds: 60, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 10.0, count: 5, spread: 0.3, radius: 0.42, maxLife: 2.0, dmgScale: 0.9, color: 0xffd23f } },
-  // --- FROSTPEAK ICE SHRINE ROOM MINI-BOSS (src/sim/iceShrine.ts): fought once per hero, never respawns. ---
   rimebound_yaroslav: { name: 'Rimebound Yaroslav', level: 9, isBoss: true, maxHp: 0, minDmg: 13, maxDmg: 21, xpReward: 520, goldMin: 140, goldMax: 210, speed: 2.25, radius: 0.72, height: 2.15, respawnSeconds: Infinity, dashColor: 0x9be7ff, ranged: { style: 'frost_shard', speed: 7.6, count: 3, spread: 0.26, radius: 0.3, maxLife: 1.55, dmgScale: 0.8, color: 0x9be7ff } },
   xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 0, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
 };
 
-// Boss HP is derived, never authored: 7× the toughest regular monster of the boss's region
-// (BOSS_REGION_MOBS in bossPhases.ts). Bosses with `maxHp: 0` above must have a region row;
-// a boss without a row keeps whatever maxHp it authored.
 for (const kind of Object.keys(MOB_CONFIGS) as MobKind[]) {
   const cfg = MOB_CONFIGS[kind];
   const region = BOSS_REGION_MOBS[kind];
@@ -144,7 +143,6 @@ for (const kind of Object.keys(MOB_CONFIGS) as MobKind[]) {
   if (toughest > 0) cfg.maxHp = BOSS_HP_MULTIPLIER * toughest;
 }
 
-/** Base (Medium-size) max HP from the monster table, after boss HP derivation. */
 export function mobBaseMaxHp(kind: MobKind): number {
   return MOB_CONFIGS[kind].maxHp;
 }
@@ -221,19 +219,17 @@ function createMob(
     animTime: Math.random() * 4,
     hitFlashTimer: 0,
     freezeTimer: 0,
-    cosmicBeamTimer: kind === 'xenon_octopus' ? 50.0 : undefined,
+    cosmicBeamTimer: kind === 'xenon_octopus' ? CATACLYSM_INTERVAL_SECONDS : undefined,
     cosmicWarned: false,
     flightPhase: Math.random() * Math.PI * 2,
     roamBounds,
   };
 }
 
-/** A monster that lives inside an interior room (room coordinates). Rooms step their own short mob list. */
 export function createRoomMob(id: string, kind: MobKind, x: number, z: number, room: GameMap, bounds: RoamBounds): MobState {
   return createMob(id, kind, x, z, room, bounds, 'Medium');
 }
 
-// Boss phases summon adds through createMob without importing this module.
 setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
   const add = createMob(id, kind, x, z, map, bounds, 'Medium');
   if (statsFrom) {
@@ -245,7 +241,6 @@ setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
 });
 
 export function resetAllMobsOnPlayerDeath(mobs: MobState[]): void {
-  // Bosses first: resetting phases also despawns their summoned adds.
   for (const mob of mobs) if (mob.isBoss) resetBossPhases(mob);
   for (const mob of mobs) {
     if (!mob.alive) continue;
@@ -259,7 +254,7 @@ export function resetAllMobsOnPlayerDeath(mobs: MobState[]): void {
     mob.stateTimer = 0.8;
     mob.specialCount = 0;
     if (mob.kind === 'xenon_octopus') {
-      mob.cosmicBeamTimer = 50.0;
+      mob.cosmicBeamTimer = CATACLYSM_INTERVAL_SECONDS;
       mob.cosmicWarned = false;
     }
   }
@@ -271,21 +266,16 @@ export function createInitialMobs(map: GameMap): MobState[] {
   let mobIdCounter = 0;
   const kindCounts = new Map<MobKind,number>();
 
-  // Deterministic LCG so 5× mob packs spread evenly across all 3×3 zones on valid walkable ground!
   let seed = 918273;
   const nextRand = (): number => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  // The Pizza Outpost came later: rejecting spawns inside it here would draw extra random numbers and shift every
-  // later pack, so its camp is cleared by the final filter instead.
   const spawnTowns = { settlements: map.settlements.filter(s => s.id !== PIZZA_OUTPOST_ID) };
-  // Footing is sampled against the pre-landmark world so new places never shift later regions' spawns.
   const survey = spawnSurvey(map);
   const spawnPack = (bounds: RoamBounds, specs: ReadonlyArray<{ kind: MobKind; count: number }>, multiplier = 6, raw = false) => {
     for (const { kind, count: baseCount } of specs) {
-      // 2× spawn points across the entire world (paired with 50% slower respawn rate)!
       const count = baseCount * multiplier;
       const cfg = MOB_CONFIGS[kind];
       let placed = 0;
@@ -302,7 +292,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
         const supportY = sampleSupportHeight(survey, x, zPos, radius, 10.5);
         if (supportY < -1) continue;
         if (isPositionBlocked(survey, x, zPos, supportY, radius + 0.12, AUTO_STEP_HEIGHT)) continue;
-        // Keep a comfortable spacing between spawn points so mobs form lively packs, not stacked dots
         let tooClose = false;
         for (let i = mobs.length - 1; i >= 0 && i >= mobs.length - 65; i--) {
           const other = mobs[i];
@@ -319,15 +308,12 @@ export function createInitialMobs(map: GameMap): MobState[] {
     }
   };
 
-  // BALANCED MOB SPAWN DENSITY ACROSS ALL ZONES (Halved across every area!)
-  // Zone 02: East Wilds
   spawnPack(z.eastWilds, [
     { kind: 'slime', count: 7 },
     { kind: 'goblin', count: 5 },
     { kind: 'mushroom', count: 4 },
   ]);
 
-  // Zone 04: Whispering Woods (includes jumping ground-slam Crag Hoppers!)
   spawnPack(z.whisperingWoods, [
     { kind: 'mushroom', count: 5 },
     { kind: 'bat', count: 8 },
@@ -335,14 +321,12 @@ export function createInitialMobs(map: GameMap): MobState[] {
     { kind: 'crag_hopper', count: 4 },
   ]);
 
-  // Zone 03: Frostpeak Mountains
   spawnPack(z.westSnow, [
     { kind: 'snow_slime', count: 7 },
     { kind: 'snow_goblin', count: 7 },
     { kind: 'frost_wolf', count: 5 },
   ]);
 
-  // Zone 05: Glacier Ridge
   spawnPack(z.glacierRidge, [
     { kind: 'frost_wolf', count: 7 },
     { kind: 'bat', count: 3 },
@@ -350,16 +334,13 @@ export function createInitialMobs(map: GameMap): MobState[] {
     { kind: 'snow_slime', count: 3 },
   ]);
 
-  // Zone 06: Obsidian Cinderlands (Magma Golems + jumping ground-slam Crag Hoppers!)
   spawnPack(z.cinderlands, [
     { kind: 'magma_golem', count: 10 },
     { kind: 'crag_hopper', count: 4 },
   ]);
 
-  // Caldera of Ignis — VOLCANIC AREA BOSS!
   mobs.push(createMob('boss_ignis', 'ignis_rex', worldX(452,SKY_Z + 48.0), worldZ(SKY_Z + 48.0), map, z.bossCaldera));
 
-  // Zone 07: Aethermoor Ruins (Halved for crisp combat spacing!)
   const firstAethermoorMob = mobs.length;
   spawnPack(z.skyRuins, [
     { kind: 'cloud_zombie', count: 14 },
@@ -367,18 +348,12 @@ export function createInitialMobs(map: GameMap): MobState[] {
   ]);
   const aethermoorSpawns = mobs.slice(firstAethermoorMob);
 
-  // Storm Sanctuary — GIANT CLOUD MONSTER BOSS!
   mobs.push(createMob('boss_cloud_colossus', 'cloud_colossus', worldX(316,45.0), worldZ(45.0), map, z.skyBossArena));
 
-  // Brineglass Reach runs at half the usual pack density: its lancers crowd the narrow isles.
-  // Spawn the full packs (so the shared RNG, ids and sizes of every later region stay put), then
-  // thin them to every other spawn point.
   const firstBrineglassMob = mobs.length;
   spawnPack({ minX: 90, maxX: 132, minZ: 24, maxZ: 68 }, [{ kind: 'tide_crab', count: 5 }]);
   spawnPack({ minX: 54, maxX: 92, minZ: 16, maxZ: 44 }, [{ kind: 'reef_lancer', count: 4 }]);
   spawnPack({ minX: 54, maxX: 94, minZ: 56, maxZ: 84 }, [{ kind: 'brine_seer', count: 3 }]);
-  // Keep every other spawn of each kind, trading slot 4 for slot 5 so the 20-spawn size rotation
-  // still yields every size, its one Extra Large included.
   const brineglassSeen = new Map<MobKind, number>();
   const brineglassKept = mobs.splice(firstBrineglassMob).filter((mob) => {
     const i = brineglassSeen.get(mob.kind) ?? 0;
@@ -392,7 +367,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
   spawnPack({ minX: 368, maxX: 398, minZ: 28, maxZ: 60 }, [{ kind: 'dial_wisp', count: 4 }]);
   spawnPack({ minX: 398, maxX: 436, minZ: 16, maxZ: 48 }, [{ kind: 'brass_knight', count: 4 }]);
   spawnPack({ minX: 404, maxX: 440, minZ: 60, maxZ: 86 }, [{ kind: 'eclipse_moth', count: 4 }]);
-  // Keep three quarters of the permanent spawn sites without changing later packs' seeded draws.
   const orrery = mobs.splice(orreryStart);
   mobs.push(...orrery.filter((_, i) => i % 4 !== 3));
   mobs.push(createMob('boss_last_astronomer', 'last_astronomer', worldX(468,48.0), worldZ(48.0), map, worldBounds({ minX: 446, maxX: 488, minZ: 28, maxZ: 68 })));
@@ -403,7 +377,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
   mobs.push(createMob('boss_kilnmaster', 'kilnmaster', worldX(358,354), worldZ(354), map, worldBounds({ minX: 344, maxX: 372, minZ: 342, maxZ: 366 })));
   mobs.push(createMob('boss_bell_keeper', 'bell_keeper', worldX(454,352), worldZ(352), map, worldBounds({ minX: 440, maxX: 468, minZ: 340, maxZ: 364 })));
 
-  // Region 5: Xenon Expanse (Lv.70–85+ Alien Rift — Expanded organic peninsula!)
   const alienBounds: RoamBounds = { minX: 72, maxX: 440, minZ: 392, maxZ: 462 };
   spawnPack(alienBounds, [
     { kind: 'plasma_fiend', count: 9 },
@@ -411,7 +384,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
     { kind: 'clown_astronaut', count: 8 },
   ]);
 
-  // Hollowvale Hamlet Outskirts — Cursed Hollow Cult Goblins (for the 8-part Hollowvale Cult questline!)
   const hollowBounds: RoamBounds = { minX: 768 + WEST_PAD, maxX: 808 + WEST_PAD, minZ: 218, maxZ: 274 };
   for (let i = 0; i < 10; i++) {
     const hx = 774 + WEST_PAD + (i % 5) * 7.2;
@@ -421,10 +393,8 @@ export function createInitialMobs(map: GameMap): MobState[] {
     }
   }
 
-  // Xenon Castle Arena Boss — XENON OCTOPUS OVERLORD at (493, 542)!
   const octoArena: RoamBounds = { minX: 294 + WEST_PAD, maxX: 340 + WEST_PAD, minZ: 522, maxZ: 558 };
   mobs.push(createMob('boss_xenon_octopus', 'xenon_octopus', 317.0 + WEST_PAD, 542.0, map, octoArena, 'Medium'));
-  // Region 6: Hot Dog Kingdom (raw world coordinates in the western strip).
   for (const pack of HOT_DOG_PACKS) spawnPack(pack.bounds, [{ kind: pack.kind, count: pack.count }], 6, true);
   mobs.push(createMob('boss_frank_king', 'frank_king', HOT_DOG_THRONE.x, HOT_DOG_THRONE.z, map, HOT_DOG_THRONE.arena, 'Medium'));
   const supportCounts = {kilnmaster:2,bell_keeper:3,last_astronomer:4} as const;
@@ -445,7 +415,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
       }
     }
   }
-  // Keep the seeded placements in other regions stable. Thin only the completed Woods packs.
   const woodsPacks = new Map<MobKind, MobState[]>();
   for (const mob of mobs) {
     if (mob.isBoss || mob.ownerId || getZoneInfoAt(mob.spawnX, mob.spawnZ).id !== 'whispering-woods') continue;
@@ -460,7 +429,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
     if (cultistSizes.has(mob.size)) remove.add(mob);
     else cultistSizes.add(mob.size);
   }
-  // The final Hollowvale quest needs five cultists. Keep a common variant alongside the four sizes.
   const extraCultist = cultists.find((mob) => remove.has(mob) && (mob.size === 'Small' || mob.size === 'Medium'));
   if (extraCultist) remove.delete(extraCultist);
   const cultistBudget = cultistSizes.size + Number(Boolean(extraCultist));
@@ -487,7 +455,6 @@ export function createInitialMobs(map: GameMap): MobState[] {
     for (const mob of pack) if (!retained.has(mob)) remove.add(mob);
   }
 
-  // Two additional hunting pockets flank the western Xenon trail near the reported position.
   const xenonReinforcements = [
     { kind: 'plasma_fiend', count: 2 }, { kind: 'space_reindeer', count: 2 }, { kind: 'clown_astronaut', count: 2 },
   ] as const;
@@ -518,14 +485,12 @@ function spawnLootForMob(mob: MobState, drops: WorldDrop[]): void {
     });
   };
 
-  // EXP Orbs (2-3 orbs for regular mobs, 6 orbs for the Boss!)
   const orbCount = mob.isBoss ? 6 : 2;
   const perOrb = Math.max(1, Math.round(mob.xpReward / orbCount));
   for (let i = 0; i < orbCount; i++) {
     spawnBurst('xp_orb', perOrb);
   }
 
-  // Gold Coins
   const totalGold = mob.goldMin + Math.floor(Math.random() * (mob.goldMax - mob.goldMin + 1));
   const coinStacks = mob.isBoss ? 5 : 2;
   const perCoin = Math.max(1, Math.round(totalGold / coinStacks));
@@ -533,7 +498,6 @@ function spawnLootForMob(mob: MobState, drops: WorldDrop[]): void {
     spawnBurst('gold', perCoin);
   }
 
-  // Mob-Exclusive Items & Gear Drops
   const table = MOB_LOOT_TABLES[mob.kind] ?? [];
   for (const rule of table) {
     if (Math.random() <= rule.chance) {
@@ -551,12 +515,10 @@ export function damageMob(
   isCrit: boolean,
   drops: WorldDrop[],
   events: SimEvent[],
-  /** False for damage that should not stagger or knock the mob back (poison ticks, pushes handled by the caller). */
   flinch = true,
 ): boolean {
   if (!mob.alive) return false;
   if (mob.isBoss) {
-    // Invulnerable during the phase roar; heavily reduced while a shell phase holds.
     damage = bossIncomingDamage(mob, damage);
     if (damage <= 0) return false;
   }
@@ -564,7 +526,6 @@ export function damageMob(
   mob.hp = Math.max(0, mob.hp - damage);
   mob.hitFlashTimer = 0.16;
 
-  // Bosses and monsters mid-special/dash have poise; hits can also provoke unpredictable evasive dashes/hops!
   if (flinch && !mob.isBoss && !mob.ownerId && mob.state !== 'special' && mob.state !== 'dash') {
     mob.state = 'hurt';
     mob.stateTimer = 0.2;
@@ -585,8 +546,7 @@ export function damageMob(
   const killed = mob.hp <= 0;
   if (killed) {
     mob.alive = false;
-    // 50% slower respawn rate across the entire world (2× respawn time)!
-    mob.respawnTimer = MOB_CONFIGS[mob.kind].respawnSeconds * 2 * (mob.isBoss ? 1 : monsterSizes[mob.size].wait/3);
+    mob.respawnTimer = MOB_CONFIGS[mob.kind].respawnSeconds * WORLD_RESPAWN_TIME_SCALE * (mob.isBoss ? 1 : monsterSizes[mob.size].wait/3);
     if (!mob.ownerId && !mob.summonerId) spawnLootForMob(mob, drops);
     if (mob.isBoss) {
       onBossDefeated(mob);
@@ -615,24 +575,19 @@ export function damageMob(
   return killed;
 }
 
-/** Archer venom: refreshes (never stacks) 5 s of poison and the 50% slow (not on bosses). Bosses mid-roar are immune. */
 export function applyVenom(mob: MobState): boolean {
   if (!mob.alive || (mob.isBoss && (mob.phaseTimer ?? 0) > 0)) return false;
   mob.poisonTimer = VENOM_DURATION;
   mob.poisonTick = mob.poisonTick ?? 0;
-  // Bosses are not slowed: venom could otherwise keep them at half speed and half attack rate indefinitely.
   if (!mob.isBoss) mob.slowTimer = Math.max(mob.slowTimer ?? 0, VENOM_DURATION);
   return true;
 }
 
-/** One venom tick: 3% max HP, or 0.5% for bosses so a cast can never take more than 2.5% of a boss. */
 export function venomTickDamage(mob: Readonly<MobState>): number {
-  // Bosses round down so five ticks can never exceed the 2.5% cap.
   if (mob.isBoss) return Math.max(1, Math.floor(mob.maxHp * VENOM_BOSS_HP_PER_SEC));
   return Math.max(1, Math.round(mob.maxHp * VENOM_HP_PER_SEC));
 }
 
-/** Clears venom, slow and pending knockback (respawn, death resets). */
 function clearAfflictions(mob: MobState): void {
   mob.poisonTimer = 0;
   mob.poisonTick = 0;
@@ -640,7 +595,6 @@ function clearAfflictions(mob: MobState): void {
   mob.shoveLeft = 0;
 }
 
-/** The same footing rules as regular mob movement: roam bounds, towns, settlements and solid terrain. */
 export function canMobMoveTo(mob: Readonly<MobState>, map: GameMap, x: number, z: number): boolean {
   return (
     x >= mob.roamBounds.minX &&
@@ -653,7 +607,6 @@ export function canMobMoveTo(mob: Readonly<MobState>, map: GameMap, x: number, z
   );
 }
 
-/** Starts a terrain-safe push of `distance` metres away along (dirX, dirZ). Bosses and fixed mobs hold their ground. */
 export function shoveMob(mob: MobState, dirX: number, dirZ: number, distance: number): void {
   if (!mob.alive || mob.isBoss || mob.ownerId) return;
   const len = Math.hypot(dirX, dirZ);
@@ -661,7 +614,6 @@ export function shoveMob(mob: MobState, dirX: number, dirZ: number, distance: nu
   mob.shoveX = dirX / len;
   mob.shoveZ = dirZ / len;
   mob.shoveLeft = distance;
-  // Same poise rule as damageMob: a mob mid-special or mid-dash is displaced but keeps its action.
   if (mob.state !== 'special' && mob.state !== 'dash') {
     mob.state = 'hurt';
     mob.stateTimer = 0.28;
@@ -694,8 +646,6 @@ function spawnMobProjectile(
     fromPlayer: false,
     style,
     x: mob.x + dx * (mob.radius + 0.25),
-    // Hovering casters (Hot Dog Dragons, the Xenon Octopus) fire at chest height of a grounded
-    // hero, not from their airborne body, or every shot would sail over the player's hitbox.
     y: Math.min(mob.y + Math.min(1.2, mob.height * 0.65), mob.groundY + 1.25),
     z: mob.z + dz * (mob.radius + 0.25),
     vx: dx * speed,
@@ -745,7 +695,6 @@ function fireMobRangedSkill(
 ): void {
   const cfg = MOB_CONFIGS[mob.kind];
   const r = cfg.ranged;
-  // Unpredictable aim: randomly mix direct aim with predictive velocity lead or feint angle jitter!
   const lead = Math.random() < 0.5 ? 0.28 + Math.random() * 0.22 : 0;
   const aimX = player.x + player.vx * lead;
   const aimZ = player.z + player.vz * lead;
@@ -785,14 +734,13 @@ function executeClassicMobSpecial(
 
   switch (mob.kind) {
     case 'crag_hopper': {
-      // Big Hop Ground-Slam: launches high toward the player and slams down with a massive shockwave wave on impact!
       const hopDist = Math.min(7.2, Math.max(2.6, Math.hypot(toX, toZ)));
       const flightTime = 0.92;
       mob.vx = mob.attackDirX * (hopDist / flightTime);
       mob.vz = mob.attackDirZ * (hopDist / flightTime);
       mob.vy = 11.2;
       mob.grounded = false;
-      mob.specialCount = 999; // armed for shockwave ground slam on landing!
+      mob.specialCount = LANDING_SLAM_ARMED;
       events.push({ type: 'sfx', sound: 'jump' });
       events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 0.15, z: mob.z, radius: 1.4, color: 0xffd166 });
       break;
@@ -800,8 +748,7 @@ function executeClassicMobSpecial(
     case 'slime':
     case 'snow_slime':
     case 'cloud_slime': {
-      // Straight-Line Slime Rush: no projectiles! Dashes straight toward the player at 4× normal speed!
-      const rushSpeed = cfg.speed * 4.0;
+      const rushSpeed = cfg.speed * SLIME_RUSH_SPEED_SCALE;
       mob.vx = mob.attackDirX * rushSpeed;
       mob.vz = mob.attackDirZ * rushSpeed;
       mob.attackDidHit = false;
@@ -818,7 +765,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'goblin': {
-      // Wild Ambush Flurry: 3-way shiv spread + sideways feint dash!
       for (const off of [-0.34, 0, 0.34]) {
         spawnMobProjectile(mob, projectiles, baseAngle + off, 'bone_javelin', 9.2, rollMobDamage(mob, 0.95), 0.25, 1.4);
       }
@@ -830,14 +776,12 @@ function executeClassicMobSpecial(
     }
     case 'tea_hare':
     case 'mushroom': {
-      // Twin Spore Ring Nova (one on player, one pulsing around self!)
       spawnMobHazard(hazards, mob, player.x, player.z, 1.75, 0.95, dmg, 0xc77dff);
       spawnMobHazard(hazards, mob, mob.x, mob.z, 2.2, 0.85, dmg, 0x9d4edd, 0.6);
       events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 0.4, z: mob.z, radius: 1.8, color: 0xc77dff });
       break;
     }
     case 'bat': {
-      // Divebomb Shriek: rapid cross-dash + sonic shock ring!
       mob.vx = mob.attackDirX * 9.8;
       mob.vz = mob.attackDirZ * 9.8;
       mob.vy = 4.2;
@@ -849,7 +793,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'snow_goblin': {
-      // Blizzard Snare: twin frost rings bracketing the player!
       const leadX = player.x + player.vx * 0.35;
       const leadZ = player.z + player.vz * 0.35;
       spawnMobHazard(hazards, mob, player.x, player.z, 1.55, 0.85, dmg, 0x90e0ef);
@@ -858,7 +801,6 @@ function executeClassicMobSpecial(
     }
     case 'bamboo_marten':
     case 'frost_wolf': {
-      // Alpha Frost Pounce: high leaping lunge + freezing landing ring!
       mob.vx = mob.attackDirX * 10.5;
       mob.vz = mob.attackDirZ * 10.5;
       mob.vy = 7.6;
@@ -868,7 +810,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'skeleton': {
-      // Bone Barrage & Crimson Cleave!
       for (const off of [-0.36, 0, 0.36]) {
         spawnMobProjectile(mob, projectiles, baseAngle + off, 'bone_javelin', 9.8, rollMobDamage(mob, 0.95), 0.28, 1.55);
       }
@@ -877,7 +818,6 @@ function executeClassicMobSpecial(
     }
     case 'cinder_gecko':
     case 'magma_golem': {
-      // Magma Quake: molten eruption + 4-way magma burst!
       mob.vy = 6.2;
       mob.grounded = false;
       spawnMobHazard(hazards, mob, player.x, player.z, 2.2, 1.0, dmg, 0xff5400);
@@ -889,14 +829,12 @@ function executeClassicMobSpecial(
     }
     case 'reed_heron':
     case 'cloud_zombie': {
-      // Haunted Gale Rift: twin storm rifts along player trajectory + gale bolts!
       spawnMobHazard(hazards, mob, player.x, player.z, 1.75, 0.85, dmg, 0x74c0fc);
       spawnMobHazard(hazards, mob, player.x + player.vx * 0.45, player.z + player.vz * 0.45, 1.75, 1.12, dmg, 0x4dabf7);
       spawnMobProjectile(mob, projectiles, baseAngle, 'cloud_bolt', 8.8, rollMobDamage(mob, 1.0), 0.32, 1.7);
       break;
     }
     case 'bell_crane': {
-      // Skyburst Ring: high sky bounce + 5-way electric orb burst!
       mob.vy = 8.6;
       mob.grounded = false;
       for (let k = 0; k < 5; k++) {
@@ -906,7 +844,6 @@ function executeClassicMobSpecial(
     }
     case 'ignis_rex':
     case 'cloud_colossus': {
-      // Boss Special: alternating Meteor Rings + 5-way Fan + Shockwave Pounce!
       const isCloudBoss = mob.kind === 'cloud_colossus';
       const color = isCloudBoss ? 0xa594ff : 0xff4500;
       const ringCount = mob.hp <= mob.maxHp * 0.5 ? 3 : 2;
@@ -922,7 +859,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'plasma_fiend': {
-      // Plasma Arc Nova: crackling neon ring + 5-way unstable plasma burst!
       spawnMobHazard(hazards, mob, player.x, player.z, 2.15, 0.88, dmg, 0xff3df2);
       spawnMobHazard(hazards, mob, mob.x, mob.z, 2.4, 0.82, dmg, 0x3ef7ff, 0.7);
       for (let k = 0; k < 5; k++) {
@@ -931,7 +867,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'space_reindeer': {
-      // Meteor Antler Stampede: blazing hyper-leap + twin cosmic impact rings + starlight antlers!
       mob.vx = mob.attackDirX * 11.4;
       mob.vz = mob.attackDirZ * 11.4;
       mob.vy = 8.4;
@@ -944,7 +879,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'clown_astronaut': {
-      // Cosmic Circus Ring Trap: 3 erratic trick rings + 6-way rainbow confetti plasma burst!
       for (let k = 0; k < 3; k++) {
         const a = baseAngle + k * 2.1 + turn * 0.5;
         spawnMobHazard(hazards, mob, player.x + Math.cos(a) * 1.9, player.z + Math.sin(a) * 1.9, 1.75, 0.86 + k * 0.14, dmg, k % 2 === 0 ? 0xff4d6d : 0xffe066);
@@ -957,7 +891,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'hollow_goblin': {
-      // Cursed Cult Hex: shadow dart spread + dark violet circle!
       for (const off of [-0.32, 0, 0.32]) {
         spawnMobProjectile(mob, projectiles, baseAngle + off, 'shadow_fang', 9.0, rollMobDamage(mob, 0.92), 0.26, 1.5);
       }
@@ -965,17 +898,14 @@ function executeClassicMobSpecial(
       break;
     }
     case 'xenon_octopus': {
-      // XENON OCTOPUS OVERLORD — Wide rotating arsenal of cosmic attacks!
       const mode = turn % 4;
       if (mode === 0) {
-        // 8-Way Spinning Tentacle Plasma Nova + Inner/Outer Void Rings
         for (let k = 0; k < 8; k++) {
           spawnMobProjectile(mob, projectiles, baseAngle + (k * Math.PI * 2) / 8 + turn * 0.28, 'plasma_orb', 9.8, rollMobDamage(mob, 0.92), 0.4, 2.2);
         }
         spawnMobHazard(hazards, mob, player.x, player.z, 2.8, 0.92, dmg, 0xff3df2);
         spawnMobHazard(hazards, mob, player.x, player.z, 5.2, 1.25, dmg, 0x3ef7ff, 2.7);
       } else if (mode === 1) {
-        // High-Speed Aerial Swoop Dash + Trailing Plasma Bombs
         const swoopAngle = baseAngle + mob.evadeDir * 0.38;
         mob.vx = Math.cos(swoopAngle) * 14.5;
         mob.vz = Math.sin(swoopAngle) * 14.5;
@@ -986,13 +916,11 @@ function executeClassicMobSpecial(
         }
         events.push({ type: 'aoe_burst', x: mob.x, y: mob.y + 0.6, z: mob.z, radius: 3.4, color: 0xff3df2 });
       } else if (mode === 2) {
-        // Sweeping 5-Shot Starlight Barrage + Predictive Snare Ring
         for (const off of [-0.44, -0.22, 0, 0.22, 0.44]) {
           spawnMobProjectile(mob, projectiles, baseAngle + off, 'star_antler', 11.4, rollMobDamage(mob, 0.95), 0.36, 2.0);
         }
         spawnMobHazard(hazards, mob, player.x + player.vx * 0.4, player.z + player.vz * 0.4, 2.7, 0.85, dmg, 0xa594ff);
       } else {
-        // Teleport Blink Across Arena + Twin Starburst Waves!
         const blinkA = Math.random() * Math.PI * 2;
         const nx = clamp(player.x + Math.cos(blinkA) * 8.5, mob.roamBounds.minX + 2, mob.roamBounds.maxX - 2);
         const nz = clamp(player.z + Math.sin(blinkA) * 8.5, mob.roamBounds.minZ + 2, mob.roamBounds.maxZ - 2);
@@ -1006,13 +934,11 @@ function executeClassicMobSpecial(
       break;
     }
     case 'hotdog_dog': {
-      // Relish Frenzy: a mustard puddle under the player, then an instant zig-zag rush.
       spawnMobHazard(hazards, mob, player.x, player.z, 1.6, 0.8, dmg, 0xffd23f);
       triggerUnpredictableDash(mob, toX, toZ, Math.hypot(toX, toZ), events);
       break;
     }
     case 'hotdog_knight': {
-      // Lance Charge: a telegraphed line along the lance, a lunge, then a thrown lance.
       for (let k = 0; k < 6; k++) {
         const d = 1.3 + k * 1.3;
         spawnMobHazard(hazards, mob, mob.x + mob.attackDirX * d, mob.z + mob.attackDirZ * d, 0.85, 0.55 + k * 0.05, dmg, 0xe63946);
@@ -1025,7 +951,6 @@ function executeClassicMobSpecial(
       break;
     }
     case 'hotdog_dragon': {
-      // Condiment Inferno: a fan of mustard and ketchup fire plus burning pools along the breath.
       const count = 3 + Math.floor(Math.random() * 3);
       for (let k = 0; k < count; k++) {
         spawnMobProjectile(mob, projectiles, baseAngle + (k - (count - 1) / 2) * 0.13, 'boss_fire', 10.5, rollMobDamage(mob, 0.9), 0.38, 1.6);
@@ -1039,18 +964,15 @@ function executeClassicMobSpecial(
     case 'frank_king': {
       const mode = turn % 3;
       if (mode === 0) {
-        // Mustard Rain around the player.
         for (let k = 0; k < 6; k++) {
           spawnMobHazard(hazards, mob, player.x + (Math.random() - 0.5) * 7, player.z + (Math.random() - 0.5) * 7, 2.2, 0.75 + k * 0.12, dmg, 0xffd23f);
         }
       } else if (mode === 1) {
-        // Ketchup Tide: a ring of sauce bolts and a splash under the King.
         for (let k = 0; k < 14; k++) {
           spawnMobProjectile(mob, projectiles, (k * Math.PI * 2) / 14, 'magma_bolt', 9.4, rollMobDamage(mob, 0.85), 0.4, 2.0);
         }
         spawnMobHazard(hazards, mob, mob.x, mob.z, 3.4, 0.9, dmg, 0xe63946);
       } else {
-        // Royal Lance Decree: three telegraphed lance lines fanning toward the player.
         for (const off of [-0.5, 0, 0.5]) {
           for (let k = 1; k <= 6; k++) {
             spawnMobHazard(hazards, mob, mob.x + Math.cos(baseAngle + off) * k * 1.6, mob.z + Math.sin(baseAngle + off) * k * 1.6, 1.0, 0.6 + k * 0.06, dmg, 0xffe066);
@@ -1061,7 +983,6 @@ function executeClassicMobSpecial(
       break;
     }
     default: {
-      // Silk Road & fallback specials: themed telegraph ring + 3-way burst!
       spawnMobHazard(hazards, mob, player.x, player.z, 1.9, 0.9, dmg, cfg.dashColor);
       for (const off of [-0.32, 0, 0.32]) {
         spawnMobProjectile(mob, projectiles, baseAngle + off, cfg.ranged.style, cfg.ranged.speed * 1.05, rollMobDamage(mob, 0.95), cfg.ranged.radius, cfg.ranged.maxLife);
@@ -1082,7 +1003,6 @@ function triggerUnpredictableDash(
   const cfg = MOB_CONFIGS[mob.kind];
   const baseAngle = Math.atan2(toPlayerZ, toPlayerX);
 
-  // Hot Dog Dogs rush the player in a fast zig-zag, cutting across the line of approach every 0.15s.
   if (mob.kind === 'hotdog_dog') {
     if (mob.dashCooldown > 0) return;
     mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
@@ -1100,7 +1020,6 @@ function triggerUnpredictableDash(
     return;
   }
 
-  // Slimes never shoot projectiles: they dash in a crisp straight line directly toward the player at 4× speed!
   if (isSlimeKind(mob.kind)) {
     const dashSpeed = cfg.speed * 4.0;
     mob.attackDirX = Math.cos(baseAngle);
@@ -1126,21 +1045,17 @@ function triggerUnpredictableDash(
 
   if (Math.random() < 0.45) mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
 
-  // Hard-to-predict dash roll: flanking zig-zag, bait backstep, or diagonal ambush rush!
   const roll = Math.random();
   let dashAngle: number;
   let speedMult: number;
   if (distToPlayer < 2.4 && roll < 0.42) {
-    // Sudden bait backstep away from melee, often setting up a ranged shot!
     dashAngle = baseAngle + Math.PI + (Math.random() - 0.5) * 0.7;
     speedMult = 2.85;
     mob.rangedCooldown = Math.min(mob.rangedCooldown, 0.45);
   } else if (roll < 0.76) {
-    // Sharp flanking zig-zag sidestep (±55°–95° off axis!)
-    dashAngle = baseAngle + mob.evadeDir * (0.95 + Math.random() * 0.7);
+    dashAngle = baseAngle + mob.evadeDir * (FLANK_MIN_ANGLE + Math.random() * FLANK_ANGLE_SPREAD);
     speedMult = 3.05;
   } else {
-    // Sudden diagonal ambush rush past player's flank!
     dashAngle = baseAngle + mob.evadeDir * (0.28 + Math.random() * 0.32);
     speedMult = 3.25;
   }
@@ -1153,7 +1068,6 @@ function triggerUnpredictableDash(
   mob.stateTimer = 0.22 + Math.random() * 0.14;
   mob.dashCooldown = mob.isBoss ? 2.4 + Math.random() * 1.8 : 1.9 + Math.random() * 2.3;
 
-  // Occasionally pair the dash with a sudden low hop to break aim tracking!
   if (mob.grounded && Math.random() < 0.35) {
     mob.vy = 4.6 + Math.random() * 2.2;
     mob.grounded = false;
@@ -1180,7 +1094,6 @@ function triggerUnpredictableJump(
   const baseAngle = Math.atan2(toPlayerZ, toPlayerX);
   if (Math.random() < 0.5) mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
 
-  // Mix between lateral cross-over leap, evasive back-hop, and sudden high pounce!
   const roll = Math.random();
   let jumpAngle: number;
   if (roll < 0.48) {
@@ -1194,7 +1107,7 @@ function triggerUnpredictableJump(
   const horizSpeed = cfg.speed * (1.25 + Math.random() * 0.75);
   mob.vx = Math.cos(jumpAngle) * horizSpeed;
   mob.vz = Math.sin(jumpAngle) * horizSpeed;
-  mob.vy = 5.6 + Math.random() * 2.7; // Varied arc height so landings are hard to predict!
+  mob.vy = MOB_JUMP_MIN_SPEED + Math.random() * MOB_JUMP_SPEED_SPREAD;
   mob.grounded = false;
   mob.facingLeft = mob.vx < -0.05;
   mob.jumpCooldown = mob.isBoss ? 2.6 + Math.random() * 2.0 : 1.7 + Math.random() * 2.2;
@@ -1233,7 +1146,6 @@ export function stepMobs(
       mob.hitFlashTimer=Math.max(0,mob.hitFlashTimer-dt);
       continue;
     }
-    // Summoned boss adds never respawn on their own; the boss re-summons them.
     if (mob.summonerId && !mob.alive) continue;
     const cfg = MOB_CONFIGS[mob.kind];
     if (!mob.alive) {
@@ -1270,7 +1182,6 @@ export function stepMobs(
       continue;
     }
 
-    // Fast distance-based simulation sleep for far-away mobs across the 360×210 world!
     const toPlayerX = player.x - mob.x;
     const toPlayerZ = player.z - mob.z;
     if (Math.abs(toPlayerX) > 42 || Math.abs(toPlayerZ) > 42) {
@@ -1283,7 +1194,6 @@ export function stepMobs(
     if (mob.slowTimer) mob.slowTimer = Math.max(0, mob.slowTimer - dt);
     const freezeFactor = (mob.freezeTimer ?? 0) > 0 ? 0.25 : (mob.slowTimer ?? 0) > 0 ? VENOM_SLOW_FACTOR : 1.0;
     const actDt = dt * freezeFactor;
-    // Boss phases speed up cooldowns (rate 1 for regular monsters and the opening phase).
     const cdDt = mob.isBoss ? actDt * bossCooldownRate(mob) : actDt;
     mob.attackCooldown = Math.max(0, mob.attackCooldown - cdDt);
     mob.rangedCooldown = Math.max(0, mob.rangedCooldown - cdDt);
@@ -1293,11 +1203,10 @@ export function stepMobs(
     mob.stateTimer -= actDt;
 
     const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
-    // XENON OCTOPUS OVERLORD: Crazy flight swoops + 50-Second Unavoidable Full-Screen 75% Max HP Cataclysm!
     if (mob.kind === 'xenon_octopus' && distToPlayer < 25 && !player.dead) {
       mob.flightPhase = (mob.flightPhase ?? 0) + dt * 2.1;
-      mob.cosmicBeamTimer = (mob.cosmicBeamTimer ?? 50.0) - dt;
-      if (mob.cosmicBeamTimer <= 4.0 && !mob.cosmicWarned) {
+      mob.cosmicBeamTimer = (mob.cosmicBeamTimer ?? CATACLYSM_INTERVAL_SECONDS) - dt;
+      if (mob.cosmicBeamTimer <= CATACLYSM_WARNING_SECONDS && !mob.cosmicWarned) {
         mob.cosmicWarned = true;
         events.push({ type: 'sfx', sound: 'boss_roar' });
         events.push({ type: 'boss_fullscreen_warn', bossName: mob.name, seconds: 4 });
@@ -1308,7 +1217,7 @@ export function stepMobs(
         });
       }
       if (mob.cosmicBeamTimer <= 0) {
-        mob.cosmicBeamTimer = 50.0;
+        mob.cosmicBeamTimer = CATACLYSM_INTERVAL_SECONDS;
         mob.cosmicWarned = false;
         const cataclysmDmg = Math.max(1, Math.round(player.maxHp * 0.75));
         events.push({ type: 'sfx', sound: 'lightning' });
@@ -1318,7 +1227,6 @@ export function stepMobs(
         applyHazardDamage(player, cataclysmDmg, 'Obliterated by Xenon Octopus Cosmic Cataclysm (-75% Max HP)', events);
         events.push({ type: 'toast', text: `🐙 COSMIC CATACLYSM! Unavoidable -${cataclysmDmg} HP (75% Max HP)!`, tone: 'warn' });
       }
-      // Figure-8 crazy aerial weave steering around the arena while aggroed!
       if (mob.state !== 'hurt') {
         const fp = mob.flightPhase;
         const orbitX = player.x + Math.sin(fp * 1.15) * 9.5 + Math.cos(fp * 2.3) * 3.8;
@@ -1356,12 +1264,8 @@ export function stepMobs(
     const canAggro = playerInZone && distToPlayer <= aggroR && dyToPlayer < 2.2 &&
       !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z);
 
-    // Elite Knights strike from lance length.
     const triggerRange = mob.isBoss ? 2.1 : mob.kind === 'hotdog_knight' ? 2.5 : 1.25;
     const hitRange = mob.isBoss ? 2.0 : mob.kind === 'hotdog_knight' ? 2.4 : 1.15;
-    // Phase roar / channelled mechanics keep the boss in place and pause its regular kit.
-    // Phase engagement measures height from the boss's ground (the Xenon Octopus hovers) and
-    // reaches as far as the HUD's boss bar, so hovering or kiting never cancels a mechanic.
     const bossBusy = mob.isBoss && stepBossPhase(mob, player, map, mobs, hazards, projectiles, dt,
       playerInZone && distToPlayer <= 18 && Math.abs(player.y - mob.groundY) < 3.2 &&
         !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z),
@@ -1381,7 +1285,6 @@ export function stepMobs(
         mob.vz = 0;
       }
     } else if (mob.state === 'dash' && mob.kind === 'hotdog_dog') {
-      // Zig-zag: flip sides every HOTDOG_ZIG_STEP seconds, re-aiming at the player each time.
       const side: 1 | -1 = Math.floor(mob.stateTimer / HOTDOG_ZIG_STEP) % 2 === 0 ? 1 : -1;
       if (side !== mob.evadeDir && distToPlayer > 0.01) {
         mob.evadeDir = side;
@@ -1497,21 +1400,18 @@ export function stepMobs(
       (mob.kind !== 'tide_crab' || distToPlayer < 3.5) && (mob.kind !== 'brass_knight' || distToPlayer < 5.5)) {
       startFrontierCast(mob, player, hazards, events);
     } else if (!frontier && canAggro && mob.specialCooldown <= 0 && distToPlayer <= aggroR && (mob.kind !== 'crag_hopper' || mob.grounded)) {
-      // Every classic & sky monster executes its own signature Special Attack!
       executeClassicMobSpecial(mob, player, projectiles, hazards, events);
       if (mob.kind !== 'hotdog_dog') {
         mob.state = mob.kind === 'crag_hopper' ? 'hop' : 'special';
         mob.stateTimer = isSlimeKind(mob.kind) ? 0.44 : mob.kind === 'crag_hopper' ? 0.85 : 0.36;
       }
     } else if (!isSlimeKind(mob.kind) && mob.kind !== 'crag_hopper' && mob.kind !== 'hotdog_dog' && canAggro && mob.rangedCooldown <= 0 && distToPlayer >= 2.0 && distToPlayer <= aggroR + 0.5) {
-      // Every monster has 1 signature Ranged Skill with a crisp, unpredictable cast cadence!
       mob.state = 'ranged';
       mob.stateTimer = 0.2 + Math.random() * 0.14;
       mob.attackDirX = distToPlayer > 0.01 ? toPlayerX / distToPlayer : 1;
       mob.attackDirZ = distToPlayer > 0.01 ? toPlayerZ / distToPlayer : 0;
       mob.facingLeft = mob.attackDirX < 0;
     } else if (canAggro && mob.dashCooldown <= 0 && distToPlayer >= 1.5 && distToPlayer <= aggroR) {
-      // Unpredictable high-speed flank/backstep/ambush Dash!
       triggerUnpredictableDash(mob, toPlayerX, toPlayerZ, distToPlayer, events);
     } else if (canAggro && distToPlayer <= triggerRange && mob.attackCooldown <= 0 && mob.grounded) {
       mob.state = 'windup';
@@ -1551,12 +1451,10 @@ export function stepMobs(
       }
     } else {
       if (canAggro) {
-        // Unpredictable acrobatic jump movements for ALL monsters!
         if (mob.grounded && mob.jumpCooldown <= 0 && Math.random() < 0.55) {
           triggerUnpredictableJump(mob, toPlayerX, toPlayerZ, distToPlayer);
           mob.state = 'move';
         } else if (mob.grounded) {
-          // Weaving flank approach instead of predictable straight-line walking!
           if (Math.random() < dt * 0.9) mob.evadeDir = mob.evadeDir === 1 ? -1 : 1;
           const baseA = Math.atan2(toPlayerZ, toPlayerX);
           const weave = Math.sin(mob.animTime * 3.1 + mob.spawnX) * 0.46 + mob.evadeDir * 0.26;
@@ -1593,7 +1491,6 @@ export function stepMobs(
       }
     }
 
-    // Tidal Surge knockback: slide along the push, stopping at the first tile a mob could not walk onto.
     if (mob.shoveLeft && mob.shoveLeft > 0) {
       const stepLen = Math.min(mob.shoveLeft, SHOVE_SPEED * dt);
       mob.shoveLeft -= stepLen;
@@ -1609,7 +1506,6 @@ export function stepMobs(
       mob.vz = 0;
     }
 
-    // Horizontal movement strictly clamped inside mob's zone (slowed to 25% while frozen by Mage Frost Blink!)
     const moveDt = mob.isBoss ? actDt * bossSpeedMul(mob) : actDt;
     const nextX = mob.x + mob.vx * moveDt;
     if (
@@ -1637,7 +1533,6 @@ export function stepMobs(
       if (mob.state === 'move') mob.stateTimer = 0;
     }
 
-    // Vertical gravity & support (bats, winged cloud slimes & Xenon Octopus Boss hover/fly!)
     const hoverOffset =
       mob.kind === 'xenon_octopus'
         ? 1.85 + Math.sin((mob.flightPhase ?? mob.animTime * 2) * 1.5) * 1.15
@@ -1664,8 +1559,7 @@ export function stepMobs(
       mob.y = floorY;
       mob.vy = 0;
       mob.grounded = true;
-      // Crag Hopper massive Ground-Slam Wave on landing!
-      if (wasAirborne && mob.kind === 'crag_hopper' && mob.specialCount === 999) {
+      if (wasAirborne && mob.kind === 'crag_hopper' && mob.specialCount === LANDING_SLAM_ARMED) {
         mob.specialCount = 0;
         mob.vx = 0;
         mob.vz = 0;

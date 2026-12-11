@@ -274,7 +274,6 @@ export class HudController {
   toggleMinimapZoom(): void {
     if (this.activeModal === 'menu' || this.activeModal === 'dead' || this.settings.returnToMenuFromSettings) return;
     const activeMap = this.roomMinimap ?? this.minimap;
-    // Cycle cleanly: Small Map -> Big Map -> Field Journal World Map -> Small Map!
     if (this.activeModal === 'journal' || this.mapCycleState === 'journal') {
       this.mapCycleState = 'small';
       activeMap.setExpanded(false);
@@ -443,7 +442,6 @@ export class HudController {
 
     this.feed.updateDps();
 
-    // Havenbrook 3-Minute Fast-Travel Cooldown Readout on Settings Menu Button!
     if (player.townTeleportCooldown > 0.1) {
       const rem = Math.ceil(player.townTeleportCooldown);
       const mins = Math.floor(rem / 60);
@@ -455,7 +453,6 @@ export class HudController {
 
     this.boss.tickBanners(dt);
 
-    // Alien Border Guard Floating Speech Bubble (~10 player sizes away!)
     if (guardAlert && this.activeModal === null) {
       const gp = project(guardAlert.x, guardAlert.y, guardAlert.z);
       const gx = Math.max(120, Math.min(window.innerWidth - 120, Math.round(gp.x)));
@@ -472,7 +469,6 @@ export class HudController {
     const huntLabel = def && hunt ? `${def.title} · ${hunt.progress}/${def.count}` : '';
     this.setTxt(this.huntStatus, huntLabel);
 
-    // Trigger top-center Zone Arrival Banner when entering a new area, then fade out cleanly!
     if (this.activeModal !== 'menu' && zone.id !== this.lastZoneId) {
       this.lastZoneId = zone.id;
       this.zoneBannerRegion.textContent = zone.levelRange ? `${zone.region} · ${zone.levelRange}` : zone.region;
@@ -507,7 +503,6 @@ export class HudController {
         : `${player.xp.toLocaleString()}/${player.xpToNext.toLocaleString()} EXP (${xpPct}%) · ${xpRem.toLocaleString()} left`,
     );
     this.setTxt(this.goldValue, `🪙 ${player.gold}G`);
-    // Only SP that can go into a skill right now (banked SP of locked tiers is not shown here).
     const freeSp = spendableSp(player);
     this.setTxt(
       this.apSpHint,
@@ -516,15 +511,12 @@ export class HudController {
         : `Stats & Skills [${formatKeyCode(this.settings.keybinds.character)}]`,
     );
 
-    // Flashing yellow exclamation mark (!) in Settings button & Stats tile whenever AP or SP can be upgraded!
     const hasUpgrade = player.ap > 0 || freeSp > 0;
     this.settingsUpgradeBang.classList.toggle('hidden', !hasUpgrade);
     this.statsUpgradeBang.classList.toggle('hidden', !hasUpgrade);
 
     this.status.update(player);
 
-    // Compact Active Quest Tracker (cached to avoid per-frame innerHTML thrash!)
-    // Main-line quests first so the Path of Sigma never drops out of the two tracker rows.
     const activeQs = player.quests.filter((q) => q.status === 'active')
       .sort((a, b) => Number(Boolean(QUEST_BY_ID[b.questId]?.mainLine)) - Number(Boolean(QUEST_BY_ID[a.questId]?.mainLine)))
       .slice(0, 2);

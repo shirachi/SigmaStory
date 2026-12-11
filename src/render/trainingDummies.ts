@@ -1,4 +1,3 @@
-// Training dummies: the bend, knock and flash when one is hit.
 import * as THREE from 'three';
 
 interface DummyVisual {
@@ -17,7 +16,6 @@ interface DummyVisual {
 }
 
 export class TrainingDummies {
-  /** By prop id; filled in as the props are built. */
   readonly visuals = new Map<string, DummyVisual>();
 
   hit(propId: string, hitDirX: number, hitDirZ: number): void {

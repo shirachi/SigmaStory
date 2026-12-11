@@ -1,4 +1,3 @@
-// Item descriptions as HTML: the inventory hover tooltip, its before/after comparison, and the shop's stat differences.
 import { itemIconHtml } from '../assets/itemIcons';
 import { equippedSets, itemGearSet } from '../data/frontierGear';
 import { ITEM_BY_ID } from '../data/items';

@@ -16,7 +16,6 @@ import { addTownQuestNpcs } from './townQuestNpcs';
 import { addMainQuestNpcs } from './mainQuestNpcs';
 import { catalogHouses } from './interiors';
 import { furnishRegions } from './regionScenery';
-// Build in the original 854-wide space; padWest() shifts everything east at the end.
 import {
   legacyAuthoredX as authoredX, authoredZ, LEGACY_WORLD_WIDTH as WORLD_WIDTH, WEST_PAD, WORLD_DEPTH, WORLD_WIDTH as PADDED_WORLD_WIDTH, legacyWorldBounds as worldBounds, legacyWorldX as worldX, worldZ,
 } from './worldLayout';
@@ -48,7 +47,9 @@ export {
   organicOvalRadiusScale, resolveEntityPosition, sampleSupportHeight, spawnSurvey,
 } from './mapCollision';
 
-/** Moves every tile and placed thing east by WEST_PAD, opening the western strip. */
+const SMALLEST_NATURAL_SCALE = 0.5;
+const NATURAL_SCALE_SPREAD = 1.5;
+
 function padWest(world: GameMap): void {
   const tiles: MapTile[] = new Array(PADDED_WORLD_WIDTH * world.depth);
   for (let tz = 0; tz < world.depth; tz++) {
@@ -112,12 +113,8 @@ export function createTrainingMeadowMap(): GameMap {
   scatterWilderness(placer);
   furnishXenonBorder(placer);
 
-  // =========================================================================
-  // WORLD NPCs, MASTER SIGMA RUMORS, VERMILION KILNS QUEST GIVER & TALKING MONSTERS!
-  // =========================================================================
   const npcs = worldNpcs();
 
-  // Auto-snap every NPC's baseY cleanly onto actual terrain height!
   for (const npc of npcs) {
     const t = tiles[Math.floor(npc.z) * MAP_WIDTH + Math.floor(npc.x)];
     if (t && t.surface !== 'sky_void') npc.baseY = t.height;
@@ -140,7 +137,6 @@ export function createTrainingMeadowMap(): GameMap {
     { id: 'xenon-expanse', name: 'Xenon Expanse (Lv.70–85+ · Alien Rift)', region: 'Region 5', minLevel: 70, x: XENON_GATE_X, y: 0.16, z: ALIEN_Z + 16.0 },
   ].sort((a, b) => (a.minLevel ?? 0) - (b.minLevel ?? 0));
 
-  // Keep authored landmark IDs stable so opened chests and discoveries survive the expansion.
   const translate = <T extends {x:number; z:number}>(point:T):T => ({...point, x:worldX(point.x,point.z), z:worldZ(point.z)});
   const expandedTiles: MapTile[] = [];
   for (let tz=0;tz<WORLD_DEPTH;tz++) {
@@ -158,7 +154,6 @@ export function createTrainingMeadowMap(): GameMap {
     const right = worldX(prop.x+prop.halfWidth,prop.z);
     return {...translate(prop),x:(left+right)/2,halfWidth:(right-left)/2};
   });
-  // A uniform interval along both wall runs, removing the 2 closest shooting laser guards to the gate!
   const sides=existingGuards.reduce<[MapProp[],MapProp[]]>((all,p)=>{
     all[p.x<XENON_GATE_X?0:1].push(p);
     return all;
@@ -173,7 +168,6 @@ export function createTrainingMeadowMap(): GameMap {
   const step=Math.min(leftWidth/(leftCount-1),rightWidth/(rightCount-1));
   for(const [side,start,count] of [[0,gateLeft,leftCount],[1,gateRight,rightCount]]){
     const sample=sides[side][0];
-    // Start at i = 1 to remove the 2 laser guards closest to the Xenon Gate entrance!
     for(let i=1;i<count;i++){
       const x=start+(side===0?-1:1)*step*i;
       expandedProps.push({...translate(sample),id:'wall-sentinel-'+side+'-'+i,x});
@@ -219,7 +213,6 @@ export function createTrainingMeadowMap(): GameMap {
   dressWorld(world, legacyZoneAt);
   world.props.push(...furnishRegions(world.tiles,world.props,(x,z)=>legacyZoneAt(x,z).id,world.width));
 
-  // --- E. RANDOMIZED NATURAL ASSET SIZES (0.5× to 2.0×) — Excludes man-made props (crates, barrels, tables, stalls, houses)! ---
   const NATURAL_SCALE_KINDS = new Set<PropKind>([
     'tree', 'tree_pine', 'tree_snow_pine', 'tree_dead', 'plum_tree', 'bamboo', 'tea_bush',
     'bush', 'flower_bed', 'reeds', 'river_lotus', 'rock', 'boulder_large', 'rock_spire',
@@ -229,7 +222,7 @@ export function createTrainingMeadowMap(): GameMap {
     if (NATURAL_SCALE_KINDS.has(prop.kind)) {
       const h = Math.sin(prop.x * 127.1 + prop.z * 311.7) * 43758.5453;
       const frac = h - Math.floor(h);
-      const s = Number((0.5 + frac * 1.5).toFixed(2)); // 0.5× to 2.0× natural variation!
+      const s = Number((SMALLEST_NATURAL_SCALE + frac * NATURAL_SCALE_SPREAD).toFixed(2));
       prop.scale = s;
       const physScale = Math.min(1.55, Math.max(0.55, s));
       prop.halfWidth = Number((prop.halfWidth * physScale).toFixed(2));
@@ -252,14 +245,11 @@ export function createTrainingMeadowMap(): GameMap {
   buildPizzaOutpost(world, getZoneInfoAt);
   addGoldenBell(world, getZoneInfoAt);
   furnishTrainingGrounds(world, getZoneInfoAt);
-  // Monster spawn sampling sees the world as it was before the landmark places, so their props never
-  // shift the shared spawn seed for other regions (createInitialMobs, spawnSurvey).
   markSpawnSurvey(world);
   buildIceShrine(world, getZoneInfoAt);
   buildCinderTower(world, getZoneInfoAt);
   buildSaltwatch(world, getZoneInfoAt);
   buildTravellerHomes(world);
-  // Props moved after any lookups made during the build: drop cached grids.
   forgetPropCaches(world);
   world.houses = catalogHouses(world);
   addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);

@@ -29,7 +29,6 @@ const hudLayer = document.getElementById('hud-layer') as HTMLElement;
 
 const display = loadDisplaySettings();
 const pacer = new FramePacer(display.frameCap);
-// CSS brightness filter on the game canvas only (HUD untouched); removed entirely at 100%.
 const applyBrightness = () => { canvas.style.filter = display.brightness === 100 ? '' : `brightness(${display.brightness / 100})`; };
 applyBrightness();
 
@@ -172,7 +171,6 @@ const hud = new HudController(
     onAdminUpdatePlayer: async (userId, patch) => {
       if (currentUser?.id === userId) await cloudWrite;
       const updated = await adminUpdatePlayer(userId, patch);
-      // If admin modified their own active account, reflect level & inventory live in-game immediately!
       if (currentUser && updated.id === currentUser.id && updated.save) {
         latestCloudSave = updated.save;
         world.applySavePayload(updated.save);
@@ -264,7 +262,6 @@ const hud = new HudController(
 hud.bindToolbarHandlers(() => world.player);
 renderer.setPortraitChangeHook((url) => hud.setActivePortrait(url));
 
-// Restore existing database login session automatically on reload
 void fetchSession().then((session) => {
   if (!session || playing || currentUser) return;
   currentUser = session.user;
@@ -313,8 +310,6 @@ let lastHudFrame = -1;
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  // Frame cap: skip this display refresh. lastTime only advances on rendered frames, so the
-  // simulation still receives the full elapsed time and the game speed is unaffected.
   if (!pacer.shouldRender(now)) return;
   const elapsedFrame = Math.max(0,(now - lastTime) / 1000);
   const dt = Math.min(elapsedFrame, 0.1);
@@ -323,7 +318,6 @@ function frame(now: number): void {
 
   const currentInput = input.sampleInput();
   const mouseNdc = input.getMouseNdc();
-  // Always project live screen cursor to world ground plane so ALL skills aim toward the cursor!
   if (mouseNdc) {
     currentInput.aimWorld = renderer.cameraController.screenToWorldOnPlane(
       mouseNdc.x,

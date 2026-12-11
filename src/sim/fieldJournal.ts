@@ -2,18 +2,14 @@ import type { GameMap, MobKind, MobState, PlayerState, SimEvent } from './types'
 import { WORLD_DEPTH, WORLD_WIDTH } from './worldLayout';
 import { HOT_DOG_GATED_WAYSTONES, isHotDogGateOpen } from './hotDogGate';
 
-/** World-map reveal brush: everything within this many tiles of the hero's path is uncovered (≈1/5 of the Training Meadow). */
 export const REVEAL_RADIUS = 21;
-/** Tiles per side of one reveal cell. */
 export const REVEAL_CELL = 4;
 export const REVEAL_COLS = Math.ceil(WORLD_WIDTH / REVEAL_CELL);
 export const REVEAL_ROWS = Math.ceil(WORLD_DEPTH / REVEAL_CELL);
 export const REVEAL_BYTES = Math.ceil((REVEAL_COLS * REVEAL_ROWS) / 8);
 const REVEAL_B64_LENGTH = Math.ceil(REVEAL_BYTES / 3) * 4;
-/** Exactly the padding REVEAL_BYTES needs, so a string of the right length always decodes to the right byte count. */
 const BASE64 = new RegExp(`^[A-Za-z0-9+/]*${'='.repeat((3 - (REVEAL_BYTES % 3)) % 3)}$`);
 
-/** Decoded reveal bits for one journal. Kept off the journal so it never serialises; `journal.revealed` is the saved form. */
 export interface RevealGrid {
   bits: Uint8Array;
   count: number;
@@ -45,7 +41,6 @@ function encodeRevealed(bits: Uint8Array): string {
   return btoa(raw);
 }
 
-/** The journal's reveal bits, decoded from `journal.revealed` on first use. */
 export function revealGrid(journal: FieldJournal): RevealGrid {
   let grid = revealGrids.get(journal);
   if (!grid) {
@@ -58,7 +53,6 @@ export function revealGrid(journal: FieldJournal): RevealGrid {
   return grid;
 }
 
-/** Writes pending reveal bits back to `journal.revealed` (only when something changed). */
 export function flushRevealed(journal: FieldJournal): void {
   const grid = revealGrids.get(journal);
   if (!grid || !grid.dirty) return;
@@ -66,10 +60,6 @@ export function flushRevealed(journal: FieldJournal): void {
   grid.dirty = false;
 }
 
-/**
- * Reveals every cell whose centre lies within `radius` tiles of (x, z). Touches only the circle's bounding
- * cells and allocates nothing. Returns how many cells it looked at.
- */
 export function stampReveal(journal: FieldJournal, x: number, z: number, radius = REVEAL_RADIUS): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
   const grid = revealGrid(journal);
@@ -97,7 +87,6 @@ export function stampReveal(journal: FieldJournal, x: number, z: number, radius 
   return touched;
 }
 
-/** True when the reveal cell under world point (x, z) has been uncovered. */
 export function isRevealed(journal: FieldJournal, x: number, z: number): boolean {
   const c = Math.floor(x / REVEAL_CELL);
   const r = Math.floor(z / REVEAL_CELL);
@@ -142,18 +131,10 @@ export interface FieldJournal {
   openedChests: string[];
   conversations: Record<string, number>;
   expBuffRemaining?: number;
-  /** One-time room encounters this hero has won (boss mob kinds, e.g. 'rimebound_yaroslav'). They never return. */
   clearedEncounters: string[];
-  /** getZoneInfoAt() zone ids the hero has walked into (kept for compatibility; the map fog uses `revealed`). */
   exploredZones: string[];
-  /** ZONE_PROGRESSION area ids whose centre the hero has reached (drives the recommended area). */
   reachedAreas: string[];
-  /** False for saves made before fog of war existed; restore code seeds those once. */
   fogSeeded?: boolean;
-  /**
-   * Base64 bitset of uncovered world-map cells (REVEAL_CELL tiles square, row-major, REVEAL_COLS wide).
-   * Empty means not yet seeded: seedFog then stamps the spawn, or for older saves their waystones and areas.
-   */
   revealed: string;
 }
 

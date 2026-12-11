@@ -1,13 +1,8 @@
-// What stands in Training Meadow and Havenbrook.
 import { PropPlacer } from './propPlacer';
 import { SKY_Z, TMX, TMZ } from './worldBands';
 
-/** The glade where every hero starts. */
 export function furnishMeadow(placer: PropPlacer): void {
   const { addProp } = placer;
-  // =========================================================================
-  // 1. NATURAL WOODLAND SPAWN GLADE (Training Meadow kept exact 90×70!)
-  // =========================================================================
   addProp('signpost', 137.8 + TMX, 174.4 + TMZ, {
     halfWidth: 0.28,
     halfDepth: 0.28,
@@ -95,14 +90,8 @@ export function furnishMeadow(placer: PropPlacer): void {
   }
 }
 
-/** The town: halls, shops, cottages and market. */
 export function furnishHavenbrook(placer: PropPlacer): void {
   const { addProp } = placer;
-  // =========================================================================
-  // 2. EXPANDED HAVENBROOK TOWN — DIVERSE ORIENTATIONS + ZERO PHASING!
-  //    (All buildings keep LOCAL halfWidth/halfDepth; getPropWorldHalfExtents
-  //     rotates collision bounds accurately to match courtyardArt 1:1!)
-  // =========================================================================
   addProp('town_hall', 218.5, 128.5, { halfWidth: 2.85, halfDepth: 1.9, height: 4.5, rotationY: 0, standable: false, solid: true });
   addProp('town_inn', 184.5, 148.0, { halfWidth: 2.45, halfDepth: 1.75, height: 4.8, rotationY: 0, standable: false, solid: true });
   addProp('town_inn', 256.5, 174.0, { halfWidth: 2.45, halfDepth: 1.75, height: 4.8, rotationY: -Math.PI / 2, standable: false, solid: true });
@@ -118,7 +107,6 @@ export function furnishHavenbrook(placer: PropPlacer): void {
     addProp('town_tower', tx, tz, { halfWidth: 1.55, halfDepth: 1.55, height: 6.2, standable: false, solid: true });
   }
 
-  // 22 Cozy Timber Cottages facing diverse cardinal directions around Havenbrook!
   const houseCoords: Array<[number, number, number]> = [
     [176.0, 126.0, 0], [202.0, 124.0, Math.PI / 2], [234.0, 124.0, -Math.PI / 2],
     [172.0, 158.0, Math.PI / 2], [268.0, 148.0, -Math.PI / 2], [270.0, 162.0, -Math.PI / 2],
@@ -132,7 +120,6 @@ export function furnishHavenbrook(placer: PropPlacer): void {
     addProp('house', x, z, { halfWidth: 1.65, halfDepth: 1.32, height: 2.8, rotationY: rot, standable: false, solid: true });
   }
 
-  // Market Stalls, Food Stands, Flower Carts, Bulletin Board, Windmill, Hero Statue & Guild Banners!
   for (const [sx, sz, rot] of [
     [204.5, 146.5, 0], [232.5, 146.5, 0],
     [198.5, 156.0, Math.PI / 2], [238.5, 156.0, -Math.PI / 2],
@@ -140,7 +127,6 @@ export function furnishHavenbrook(placer: PropPlacer): void {
   ]) {
     addProp('stall', sx, sz, { halfWidth: 1.0, halfDepth: 0.65, height: 1.6, rotationY: rot, standable: true, solid: true });
   }
-  // Lively Havenbrook Food Stands (Ramen, Skewers & Bakery!) + Flower Carts!
   addProp('food_stand', 206.5, 141.5, { halfWidth: 1.35, halfDepth: 0.85, height: 2.1, rotationY: 0, standable: true, solid: true });
   addProp('food_stand', 231.0, 141.5, { halfWidth: 1.35, halfDepth: 0.85, height: 2.1, rotationY: 0, standable: true, solid: true });
   addProp('food_stand', 218.5, 174.0, { halfWidth: 1.35, halfDepth: 0.85, height: 2.1, rotationY: Math.PI, standable: true, solid: true });
@@ -172,7 +158,6 @@ export function furnishHavenbrook(placer: PropPlacer): void {
   ]) {
     addProp('banner_pole', bx, bz, { halfWidth: 0.25, halfDepth: 0.25, height: 3.1, standable: false, solid: true });
   }
-  // Extra Havenbrook cottages for a bustling medieval city feel!
   for (const [hx, hz, hrot] of [
     [194.0, 178.0, Math.PI], [242.0, 178.0, Math.PI],
     [256.0, 162.0, -Math.PI / 2], [182.0, 138.0, Math.PI / 2],
@@ -183,7 +168,6 @@ export function furnishHavenbrook(placer: PropPlacer): void {
   addProp('town_well', 192.0, 152.0, { halfWidth: 0.8, halfDepth: 0.8, height: 1.8, standable: true, solid: true });
   addProp('town_well', 246.5, 162.0, { halfWidth: 0.8, halfDepth: 0.8, height: 1.8, standable: true, solid: true });
 
-  // Scenic details lining the curved Glacier Ridge <-> Havenbrook Alpine Trade Road!
   for (let tx = 92; tx <= 152; tx += 12) {
     const cz = Math.round(SKY_Z + 47 + Math.sin((tx - 86) * 0.095) * 4.2 + Math.cos((tx - 86) * 0.21) * 1.4);
     addProp(tx % 24 === 0 ? 'brazier' : 'lantern', tx, cz - 3.2, { halfWidth: 0.28, halfDepth: 0.28, height: 1.4, standable: false, solid: true });

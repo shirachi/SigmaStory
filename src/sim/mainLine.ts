@@ -2,14 +2,8 @@ import { MAIN_QUESTS, mainBracketStart } from '../data/mainQuests';
 import { PROGRESSION_BY_ID, REACH_RADIUS } from './zoneProgression';
 import type { NpcDef, PlayerState, QuestDef, SimEvent } from './types';
 
-/**
- * Path of Sigma runtime: auto-accepts the main quest line and tracks 'visit' objectives.
- * Kept free of player.ts imports so player.ts can call it without a cycle.
- */
-
 export const MAIN_LINE_LABEL = 'Path of Sigma';
 
-/** Plain-text quest name for toasts: main-line quests carry the "Path of Sigma" label. */
 export function questLabel(def: Pick<QuestDef, 'title' | 'mainLine'>): string {
   return def.mainLine ? `${MAIN_LINE_LABEL} · ${def.title}` : def.title;
 }
@@ -17,16 +11,8 @@ export function questLabel(def: Pick<QuestDef, 'title' | 'mainLine'>): string {
 const MAIN_IDS = new Set(MAIN_QUESTS.map(q => q.id));
 const MAIN_QUESTS_BY_ID = new Map(MAIN_QUESTS.map(q => [q.id, q]));
 
-/** The main-line quest that hands over the Xenon Rift Passkey; completing (or skipping) it opens the gate. */
 export const MAIN_GATE_QUEST_ID = MAIN_QUESTS.find(q => q.rewardItems?.some(r => r.itemId === 'q_xenon_gate_key'))?.id;
 
-/**
- * Activate the next Path of Sigma quest when its level allows. Idempotent, so it is safe to call
- * on spawn, on save load, after any turn-in and after level-ups.
- * A hero with no main-line progress at all (a save from before the line existed) starts at the first
- * quest of their current 7-level bracket; earlier quests are marked done without rewards.
- * `justCompleted` announces when the next chapter is still level-locked.
- */
 export function syncMainLine(player: PlayerState, events: SimEvent[], justCompleted?: string): QuestDef | null {
   if (!player.quests.some(q => MAIN_IDS.has(q.questId))) {
     const start = mainBracketStart(player.level);
@@ -51,13 +37,11 @@ export function syncMainLine(player: PlayerState, events: SimEvent[], justComple
   return next;
 }
 
-/** The hero's current Path of Sigma quest, if one is active. */
 export function activeMainQuest(player: Readonly<PlayerState>): QuestDef | null {
   const progress = player.quests.find(q => q.status === 'active' && MAIN_IDS.has(q.questId));
   return progress ? MAIN_QUESTS_BY_ID.get(progress.questId) ?? null : null;
 }
 
-/** Complete active 'visit' objectives once the hero stands within REACH_RADIUS of the area's centre. */
 export function stepMainLineVisits(player: PlayerState, npcs: readonly NpcDef[], events: SimEvent[]): void {
   for (const progress of player.quests) {
     if (progress.status !== 'active' || progress.count > 0) continue;

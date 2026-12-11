@@ -2,10 +2,6 @@ import type { House } from './interiors';
 import type { GameMap, MapProp, NpcDef, ZoneInfo } from './types';
 import { clearFootprint, placeProp } from './placeTools';
 
-// The Mason's Tower in the Obsidian Cinderlands: a cobblestone tower about six times the height of a
-// town building, in F3 world coordinates. The renderer keeps it out of the 16×16 prop chunks (a tall
-// prop would pop out at chunk edges); see the tall-landmark group in src/render/scene.ts.
-
 export const CINDER_TOWER = { x: 834, z: 164, halfWidth: 2.6, halfDepth: 2.6, height: 19 } as const;
 export const CINDER_TOWER_PROP_ID = 'cinder-tower-keep';
 export const CINDER_TOWER_HOUSE_ID = 'cinder-tower';
@@ -28,7 +24,6 @@ export function buildCinderTower(world: GameMap, zoneAt: (x: number, z: number) 
   });
 }
 
-/** A round stone room at the foot of the stair, where the tower's builder still weeps. */
 export function cinderTowerHouse(prop: MapProp): Omit<House, 'door' | 'facade'> {
   const mason: NpcDef = {
     id: WEEPING_MASON_ID,

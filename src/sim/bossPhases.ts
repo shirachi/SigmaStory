@@ -1,41 +1,10 @@
-// Data-driven boss phase system.
-//
-// Every boss runs four phases: an opening, a mechanic shift at 70% HP, an ENRAGE at 50% and a
-// final desperation enrage at 30%. Crossing a threshold (only via damageMob, so tests and
-// healing pillars that set HP directly never trigger a roar) starts a ~1s invulnerable roar,
-// emits a `boss_phase` SimEvent (HUD banner + camera shake) and applies the phase's speed,
-// cooldown and damage multipliers. Each phase then cycles through its signature mechanics,
-// built only from the existing hazard telegraphs, mob projectiles and summoned adds.
-//
-// REGISTERING A NEW BOSS (e.g. the Hot Dog Kingdom elite `frank_king`, a crowned hot dog king
-// with a mustard scepter) takes two rows and no new code:
-//   1. BOSS_REGION_MOBS:  frank_king: ['<regular hot dog kingdom mob kinds>'],
-//      -> its maxHp becomes 7 × the toughest of those monsters automatically.
-//   2. BOSS_ENCOUNTERS:   frank_king: fourPhases([
-//        { name: 'Royal Relish', banner: 'The King raises his scepter.', mechanics: [] },
-//        { name: 'Mustard Scepter', banner: 'Mustard rains down!',
-//          mechanics: [{ type: 'strikes', shots: 4, interval: 0.45, radius: 1.7, delay: 0.95, lead: 0.2, color: 0xffd23f }] },
-//        { name: 'Condiment Fury', banner: 'ENRAGED!',
-//          mechanics: [{ type: 'eruption_rings', waves: 3, perRing: 8, spacing: 2.5, radius: 1.3, color: 0xff9f1c }] },
-//        { name: 'Last Bun Standing', banner: 'DESPERATION!',
-//          onEnter: [{ type: 'summon', kind: '<a hot dog kingdom mob kind>', count: 2 }],
-//          mechanics: [{ type: 'bellfall', bells: 5, color: 0xffd23f }] },
-//      ]),
-// Bosses without a BOSS_ENCOUNTERS entry still get DEFAULT_ENCOUNTER, and bosses without a
-// BOSS_REGION_MOBS row keep their authored maxHp, so a merge never crashes the game.
-//
-// This module must not import mobs.ts or player.ts (mobs.ts imports it at load time). The
-// add factory is injected by mobs.ts through setBossAddFactory().
-
 import { isPositionBlocked, sampleSupportHeight } from './map';
 import type { GameMap, HazardTelegraph, MobKind, MobState, PlayerState, ProjectileState, RoamBounds, SimEvent } from './types';
 
 type ProjectileStyle = ProjectileState['style'];
 
-/** Boss max HP = BOSS_HP_MULTIPLIER × the toughest regular monster of its region. */
 export const BOSS_HP_MULTIPLIER = 7;
 
-/** Boss kind → the regular (non-boss, non-pillar) monsters that spawn in its region. */
 export const BOSS_REGION_MOBS: Partial<Record<MobKind, readonly MobKind[]>> = {
   ignis_rex: ['magma_golem', 'crag_hopper'],
   cloud_colossus: ['cloud_zombie', 'cloud_slime'],
@@ -49,58 +18,34 @@ export const BOSS_REGION_MOBS: Partial<Record<MobKind, readonly MobKind[]>> = {
 };
 
 export type BossMechanic =
-  /** Concentric rings of eruptions expanding out from the boss. */
   | { type: 'eruption_rings'; waves: number; perRing: number; spacing: number; radius: number; color: number }
-  /** Telegraphed strikes that track the player's position (lightning, meteors). */
   | { type: 'strikes'; shots: number; interval: number; radius: number; delay: number; lead: number; color: number }
-  /** Boss roots itself, pulls the player in and spirals projectiles outward. */
   | { type: 'eye'; duration: number; pull: number; arms: number; style: ProjectileStyle; color: number }
-  /** Summons adds (only tops up to `count` living adds of that kind). */
   | { type: 'summon'; kind: MobKind; count: number; name?: string; statsFrom?: MobKind }
-  /** Summons adds and takes `reduction` less damage until they all die. */
   | { type: 'shell'; kind: MobKind; count: number; reduction: number; name?: string }
-  /** Rows of wave hazards sweeping across the arena with one safe lane. */
   | { type: 'tidal_waves'; rows: number; color: number }
-  /** Whirlpools that drag the player toward their centres before bursting. */
   | { type: 'whirlpools'; count: number; radius: number; pull: number; color: number }
-  /** Laser lines between star points, all crossing the player's position. */
   | { type: 'constellation'; lines: number; color: number }
-  /** Chills the player and sweeps rotating clock hands around the boss. */
   | { type: 'time_stop'; hands: number; chill: number; color: number }
-  /** A charged, huge AoE around the boss the player must leave. */
   | { type: 'supernova'; charge: number; radius: number; color: number }
-  /** A core strike plus fire annuli around the player and the boss. */
   | { type: 'fire_rings'; rings: number; color: number }
-  /** The arena edge burns, closing a little further inward on every cast. */
   | { type: 'edge_burn'; color: number; message?: string }
-  /** Expanding shockwave rings timed like bell tolls. */
   | { type: 'tolls'; count: number; interval: number; alternate: boolean; color: number }
-  /** Large telegraphs where bells crash down around the player. */
   | { type: 'bellfall'; bells: number; color: number }
-  /** Ink clouds: anyone caught is poisoned and slowed. */
   | { type: 'ink'; clouds: number; color: number }
-  /** Tentacle slam lines fanning out from the boss toward the player. */
   | { type: 'tentacles'; lines: number; color: number }
-  /** A beam that lifts the player and drags them under the boss. */
   | { type: 'abduction'; delay: number; color: number };
 
 export interface BossPhaseDef {
-  /** HP fraction at or below which this phase begins (opening = 1). */
   at: number;
   name: string;
   banner: string;
   enraged: boolean;
-  /** Movement speed multiplier. */
   speed: number;
-  /** Cooldown duration multiplier (< 1 = attacks come faster). */
   cooldown: number;
-  /** Damage multiplier applied to the boss's base min/max damage. */
   damage: number;
-  /** Seconds between signature mechanic casts (scaled by `cooldown`). */
   interval: number;
-  /** Cast once when the roar ends. */
   onEnter: readonly BossMechanic[];
-  /** Cycled in order, one per interval. */
   mechanics: readonly BossMechanic[];
 }
 
@@ -116,7 +61,6 @@ interface PhaseAuthoring {
   mechanics: readonly BossMechanic[];
 }
 
-/** Standard thresholds and stat curve shared by every boss. */
 const PHASE_CURVE = [
   { at: 1, enraged: false, speed: 1, cooldown: 1, damage: 1, interval: 9 },
   { at: 0.7, enraged: false, speed: 1.06, cooldown: 0.9, damage: 1.08, interval: 7.5 },
@@ -261,7 +205,6 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
         { type: 'ink', clouds: 4, color: INK },
       ] },
   ]),
-  // King Frankfurt: sauce strikes, a knight honour guard, then the throne grill itself burns.
   frank_king: fourPhases([
     { name: 'The Everlasting King', banner: 'King Frankfurt rises from the throne grill.', mechanics: [] },
     { name: 'Mustard Decree', banner: 'Mustard rains from the royal scepter!',
@@ -282,7 +225,6 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
   ]),
 };
 
-// Inside the Frostpeak ice shrine: a room-sized fight, so fewer, smaller telegraphs than an open-field boss.
 BOSS_ENCOUNTERS.rimebound_yaroslav = fourPhases([
   { name: 'The Frost Takes Hold', banner: 'Frost spreads across Yaroslav like cracking glass.', mechanics: [] },
   { name: 'Hailfall', banner: 'Icicles shake loose from the shrine ceiling!',
@@ -300,7 +242,6 @@ BOSS_ENCOUNTERS.rimebound_yaroslav = fourPhases([
     ] },
 ]);
 
-/** Phases used by any boss that has not registered its own encounter. */
 export const DEFAULT_ENCOUNTER: BossEncounter = fourPhases([
   { name: 'Opening', banner: 'The battle begins.', mechanics: [] },
   { name: 'Shifting Tactics', banner: 'The boss changes its approach!',
@@ -323,16 +264,13 @@ function phaseDef(mob: Readonly<MobState>): BossPhaseDef {
   return phases[Math.min(phases.length - 1, mob.phaseIndex ?? 0)];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Runtime state (kept off MobState so other branches only see the three optional fields).
-
 const ROAR_SECONDS = 1.0;
 const MAX_ADDS = 6;
 const HAZARD_CAP = 72;
 const PLAYER_STEP = 0.34;
 
-type PullMode = 0 | 1 | 2; // none, toward boss, toward nearest centre
-type DelayedEffect = 0 | 1 | 2; // none, ink, abduction
+type PullMode = 'none' | 'towardBoss' | 'towardNearestCentre';
+type DelayedEffect = 'none' | 'ink' | 'abduction';
 
 interface BossRuntime {
   baseMinDmg: number;
@@ -356,7 +294,7 @@ interface BossRuntime {
   effect: DelayedEffect;
   effectTimer: number;
   effectRadius: number;
-  centers: Float64Array; // x,z pairs for whirlpools / ink clouds / beams
+  centers: Float64Array;
   centerCount: number;
   edgeStep: number;
   shield: number;
@@ -384,11 +322,11 @@ function runtime(mob: MobState): BossRuntime {
       spin: 0,
       aimAngle: 0,
       gapLane: 0,
-      pullMode: 0,
+      pullMode: 'none',
       pullTimer: 0,
       pullSpeed: 0,
       pullRadius: 0,
-      effect: 0,
+      effect: 'none',
       effectTimer: 0,
       effectRadius: 0,
       centers: new Float64Array(8),
@@ -410,19 +348,14 @@ export type BossAddFactory = (
 
 let addFactory: BossAddFactory | null = null;
 
-/** mobs.ts injects createMob here so this module never imports mobs.ts. */
 export function setBossAddFactory(factory: BossAddFactory): void {
   addFactory = factory;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Public queries used by mobs.ts, the HUD and the renderer.
 
 export function bossPhaseName(mob: Readonly<MobState>): string {
   return phaseDef(mob).name;
 }
 
-/** HP fractions where phases begin (excluding the opening), e.g. [0.7, 0.5, 0.3]. */
 export function bossPhaseMarks(kind: MobKind): readonly number[] {
   return bossEncounter(kind).phases.slice(1).map((p) => p.at);
 }
@@ -435,22 +368,16 @@ export function bossSpeedMul(mob: Readonly<MobState>): number {
   return mob.phaseIndex ? phaseDef(mob).speed : 1;
 }
 
-/** Rate at which cooldowns tick down (1 / cooldown multiplier). */
 export function bossCooldownRate(mob: Readonly<MobState>): number {
   return mob.phaseIndex ? 1 / phaseDef(mob).cooldown : 1;
 }
 
-/** Damage actually taken by a boss: none during the roar, reduced while shelled. */
 export function bossIncomingDamage(mob: MobState, damage: number): number {
   if ((mob.phaseTimer ?? 0) > 0) return 0;
   const shield = runtimes.get(mob)?.shield ?? 0;
   return shield > 0 ? Math.max(1, Math.round(damage * (1 - shield))) : damage;
 }
 
-/**
- * Called by damageMob after HP drops (boss still alive). Advances to the deepest phase whose
- * threshold has been crossed; phases never regress when healing pillars restore HP.
- */
 export function advanceBossPhase(mob: MobState, events: SimEvent[]): void {
   const phases = bossEncounter(mob.kind).phases;
   const current = mob.phaseIndex ?? 0;
@@ -476,7 +403,7 @@ export function advanceBossPhase(mob: MobState, events: SimEvent[]): void {
   rt.steps = 0;
   rt.channel = 0;
   rt.pullTimer = 0;
-  rt.effect = 0;
+  rt.effect = 'none';
   events.push({
     type: 'boss_phase',
     mobId: mob.id,
@@ -502,17 +429,15 @@ function despawnAdds(rt: BossRuntime): void {
   }
 }
 
-/** Boss died: its adds vanish and the shell drops. Phases reset on respawn. */
 export function onBossDefeated(mob: MobState): void {
   const rt = runtimes.get(mob);
   if (!rt) return;
   despawnAdds(rt);
   rt.shield = 0;
   rt.pullTimer = 0;
-  rt.effect = 0;
+  rt.effect = 'none';
 }
 
-/** Back to the opening phase (boss respawn or player death). Removes summoned adds. */
 export function resetBossPhases(mob: MobState): void {
   const rt = runtimes.get(mob);
   if (rt) {
@@ -526,7 +451,7 @@ export function resetBossPhases(mob: MobState): void {
     rt.steps = 0;
     rt.channel = 0;
     rt.pullTimer = 0;
-    rt.effect = 0;
+    rt.effect = 'none';
     rt.edgeStep = 0;
     rt.shield = 0;
     rt.shieldKind = null;
@@ -535,9 +460,6 @@ export function resetBossPhases(mob: MobState): void {
   mob.phaseTimer = 0;
   mob.enraged = false;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Per-tick step. A single module-level context avoids allocating closures every frame.
 
 let cMob: MobState;
 let cPlayer: PlayerState;
@@ -550,10 +472,6 @@ let cRt: BossRuntime;
 let hazardCounter = 0;
 let shotCounter = 0;
 
-/**
- * Steps the boss's phase logic. Returns true while the boss is busy (roaring or channelling),
- * in which case stepMobs skips its normal AI decisions and keeps the boss in place.
- */
 export function stepBossPhase(
   mob: MobState,
   player: PlayerState,
@@ -594,11 +512,10 @@ export function stepBossPhase(
     rt.channel = 0;
     rt.steps = 0;
     rt.active = null;
-    rt.effect = 0;
+    rt.effect = 'none';
     return false;
   }
 
-  // `engaged` only gates starting new casts; in-flight steps, pulls and delayed effects finish.
   const def = phaseDef(mob);
   if (rt.pendingEnter && engaged) {
     rt.pendingEnter = false;
@@ -624,15 +541,11 @@ export function stepBossPhase(
       castMechanic(def.mechanics[rt.turn % def.mechanics.length]);
       rt.turn++;
       rt.mechTimer = def.interval;
-      // Leave breathing room between the phase mechanic and the boss's regular special.
       mob.specialCooldown = Math.max(mob.specialCooldown, 1.6);
     }
   }
   return rt.channel > 0;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Mechanics.
 
 function dmg(scale: number): number {
   return Math.max(1, Math.round(cMob.maxDmg * scale));
@@ -700,7 +613,7 @@ function castMechanic(mech: BossMechanic): void {
     case 'eye':
       toast('Eye of the Tempest! Fight the pull and dodge the spiralling orbs!');
       rt.channel = mech.duration;
-      rt.pullMode = 1;
+      rt.pullMode = 'towardBoss';
       rt.pullTimer = mech.duration;
       rt.pullSpeed = mech.pull;
       mark(mob.x, mob.z, mob.radius + 1.6, mech.duration, 1.4, mech.color);
@@ -733,7 +646,7 @@ function castMechanic(mech: BossMechanic): void {
         addCenter(x, z);
         mark(x, z, mech.radius, 2.2 + i * 0.25, 1.15, mech.color);
       }
-      rt.pullMode = 2;
+      rt.pullMode = 'towardNearestCentre';
       rt.pullTimer = 2.0;
       rt.pullSpeed = mech.pull;
       rt.pullRadius = mech.radius * 2.6;
@@ -793,7 +706,7 @@ function castMechanic(mech: BossMechanic): void {
         addCenter(x, z);
         mark(x, z, 2.6, 1.3, 0.55, mech.color);
       }
-      rt.effect = 1;
+      rt.effect = 'ink';
       rt.effectTimer = 1.3;
       rt.effectRadius = 2.6;
       break;
@@ -808,7 +721,7 @@ function castMechanic(mech: BossMechanic): void {
       addCenter(player.x, player.z);
       mark(player.x, player.z, 1.9, mech.delay, 1.2, mech.color, 0, 8);
       cEvents.push({ type: 'chain_arc', x1: mob.x, y1: mob.y + 1.4, z1: mob.z, x2: player.x, y2: player.y + 0.2, z2: player.z, color: mech.color });
-      rt.effect = 2;
+      rt.effect = 'abduction';
       rt.effectTimer = mech.delay;
       rt.effectRadius = 1.9;
       break;
@@ -838,7 +751,6 @@ function stepMechanic(mech: BossMechanic, step: number): void {
       }
       break;
     case 'tidal_waves': {
-      // Rows advance along the sweep axis (alternating x / z each cast) across the player's area.
       const alongX = (rt.turn & 1) === 0;
       const dir = (rt.turn & 2) === 0 ? 1 : -1;
       const ax = alongX ? dir : 0, az = alongX ? 0 : dir;
@@ -921,13 +833,12 @@ function nearestCenter(maxDist: number): number {
   return best;
 }
 
-/** Drags the player by displacing position (stepPlayer owns velocity), respecting collision. */
 function tickPull(dt: number): void {
   const rt = cRt, player = cPlayer;
-  if (rt.pullTimer <= 0 || rt.pullMode === 0) return;
+  if (rt.pullTimer <= 0 || rt.pullMode === 'none') return;
   rt.pullTimer -= dt;
   let tx: number, tz: number;
-  if (rt.pullMode === 1) {
+  if (rt.pullMode === 'towardBoss') {
     tx = cMob.x;
     tz = cMob.z;
   } else {
@@ -948,14 +859,14 @@ function tickPull(dt: number): void {
 
 function tickEffect(dt: number): void {
   const rt = cRt, player = cPlayer;
-  if (rt.effect === 0) return;
+  if (rt.effect === 'none') return;
   rt.effectTimer -= dt;
   if (rt.effectTimer > 0) return;
   const kind = rt.effect;
-  rt.effect = 0;
+  rt.effect = 'none';
   const hit = nearestCenter(rt.effectRadius + player.radius) >= 0;
   if (!hit) return;
-  if (kind === 1) {
+  if (kind === 'ink') {
     player.poisonTimer = Math.max(player.poisonTimer, 4);
     player.chillTimer = Math.max(player.chillTimer, 2.5);
     toast('Inked! You are poisoned and slowed.');
@@ -963,7 +874,7 @@ function tickEffect(dt: number): void {
     player.shockTimer = Math.max(player.shockTimer, 4);
     player.vy = Math.max(player.vy, 6.5);
     player.grounded = false;
-    rt.pullMode = 1;
+    rt.pullMode = 'towardBoss';
     rt.pullTimer = 0.9;
     rt.pullSpeed = 9;
     cEvents.push({ type: 'chain_arc', x1: cMob.x, y1: cMob.y + 1.4, z1: cMob.z, x2: player.x, y2: player.y + 0.8, z2: player.z, color: CYAN });
@@ -977,7 +888,6 @@ function countAliveAdds(kind: MobKind | null): number {
   return n;
 }
 
-/** Tops living adds of `kind` up to `count`. Returns how many are alive afterwards. */
 function summon(kind: MobKind, count: number, statsFrom?: MobKind, name?: string): number {
   const mob = cMob, rt = cRt;
   let alive = countAliveAdds(kind);

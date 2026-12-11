@@ -22,6 +22,7 @@ import {
 import { COUPON, EARTH, HOMESTEADS } from './travellerHomes';
 import { applyVenom, createInitialMobs, createRoomMob, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
+import { checkSimulationInvariants, INVARIANTS_ENABLED } from './invariants';
 import { HOT_DOG_GATE, HOT_DOG_GATE_ALERT, HOT_DOG_GATE_BARRIER_ID, HOT_DOG_GATE_QUEST_ID, isHotDogGateOpen, syncHotDogGate } from './hotDogGate';
 import { activeMainQuest, MAIN_GATE_QUEST_ID, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
@@ -73,9 +74,9 @@ import {
 } from './types';
 
 export const FIXED_DT = 1 / 60;
-/** Per-tick hero displacement (tiles) above which render interpolation snaps instead of sliding. */
 const INTERP_MAX_STEP = 2.5;
 const SAVE_KEY = 'become_sigma_save_v3';
+const SPIRIT_STARE_SECONDS_AFTER_THROW = 0.8;
 
 export class GameWorld {
   readonly map: GameMap;
@@ -88,8 +89,8 @@ export class GameWorld {
   private onCloudSave?: (payload: PlayerSavePayload) => void;
 
   private tickCount = 0;
+  private overlapTicks = 0;
   private accumulator = 0;
-  // Render interpolation: hero position before / after the latest fixed tick.
   private prevX = 0; private prevY = 0; private prevZ = 0;
   private tickX = 0; private tickY = 0; private tickZ = 0;
   private interpRoom: GameMap | null = null;
@@ -108,21 +109,14 @@ export class GameWorld {
   private readonly rooms = new Map<string,GameMap>();
   private room: GameMap | null = null;
   private get house() { return this.map.houses.find(h => h.id === this.room?.id); }
-  /**
-   * Monsters and loot of the current room. Always empty outside rooms with an encounter, so ordinary
-   * interiors keep their no-combat step. Owned here, not by the cached room map, so a reload or a new
-   * hero never inherits a half-finished fight.
-   */
   private readonly roomMobs: MobState[] = [];
   private readonly roomDrops: WorldDrop[] = [];
-  /** Seconds until the encounter's resident turns (0 = not waking). */
   private wakeTimer = 0;
   private earthRoutine?: number;
   private get liveMobs(): MobState[] { return this.room ? this.roomMobs : this.mobs; }
   private get liveMap(): GameMap { return this.room ?? this.map; }
   private get liveDrops(): WorldDrop[] { return this.room ? this.roomDrops : this.drops; }
 
-  /** Ends any room fight and stands the encounter's resident in the form the hero's journal calls for. */
   private resetRoomEncounter(): void {
     this.roomMobs.length = 0;
     this.roomDrops.length = 0;
@@ -131,7 +125,6 @@ export class GameWorld {
     if (this.room && h?.encounter) this.room.npcs = presentResidents(h, this.player.journal);
   }
 
-  /** The cursed resident turns: the boss rises where they stood, with a slow opening so the hero can react. */
   private wakeRoomBoss(events: SimEvent[]): void {
     const h = this.house, e = h?.encounter, room = this.room;
     if (!h || !e || !room || this.roomMobs.length || this.player.journal.clearedEncounters.includes(e.boss)) return;
@@ -146,7 +139,6 @@ export class GameWorld {
     events.push({ type: 'toast', text: e.wakeText, tone: 'warn' });
   }
 
-  /** After every room tick: a fallen encounter boss is saved for good and the freed resident appears. */
   private settleRoomEncounter(events: SimEvent[]): void {
     const h = this.house, e = h?.encounter, room = this.room;
     if (!h || !e || !room) return;
@@ -154,8 +146,6 @@ export class GameWorld {
     if (!boss || boss.alive) return;
     const journal = this.player.journal;
     if (!journal.clearedEncounters.includes(e.boss)) journal.clearedEncounters.push(e.boss);
-    // Its adds already despawned (onBossDefeated). Shots and telegraphs end with the fight: the calm
-    // room step no longer moves projectiles, so any left in flight would hang in the air.
     this.roomMobs.length = 0;
     this.hazards.length = 0;
     this.projectiles.length = 0;
@@ -225,7 +215,6 @@ export class GameWorld {
           this.saveToStorage();
         }
         events.push({ type: 'interact_npc', npcId: npc.id });
-        // The plea is the last thing the cursed resident says before the frost takes over.
         if (h.encounter?.triggerNpcId === action.npc.id && !this.wakeTimer && !this.roomMobs.length) {
           this.wakeTimer = h.encounter.wakeDelay;
         }
@@ -254,7 +243,6 @@ export class GameWorld {
   teleportToCoords(worldX: number, worldZ: number): boolean {
     const cx = Math.max(2, Math.min(this.map.width - 3, Math.floor(worldX)));
     const cz = Math.max(2, Math.min(this.map.depth - 3, Math.floor(worldZ)));
-    // Spiral search for nearest walkable tile around the clicked world map point
     let bestTile = null as (typeof this.map.tiles)[number] | null;
     for (let r = 0; r <= 12 && !bestTile; r++) {
       for (let dz = -r; dz <= r && !bestTile; dz++) {
@@ -319,13 +307,11 @@ export class GameWorld {
     this.mobs = createInitialMobs(this.map);
   }
 
-  /** The causeway guards let this hero into the Hot Dog Kingdom (src/sim/hotDogGate.ts). */
   isHotDogGateOpen(): boolean {
     return isHotDogGateOpen(this.player);
   }
 
   isXenonGateUnlocked(): boolean {
-    // Ezra's side line, or the Path of Sigma quest that hands over the passkey (also when a bracket start skipped it).
     if (this.player.quests.some((q) => (q.questId === 'q_xenon_gate_3' || q.questId === MAIN_GATE_QUEST_ID) && q.status === 'completed')) {
       return true;
     }
@@ -374,7 +360,6 @@ export class GameWorld {
     const app = saved.appearance ? { ...DEFAULT_APPEARANCE, ...saved.appearance } : { ...DEFAULT_APPEARANCE };
     const p = createInitialPlayer(this.map, saved.className ?? 'Warrior', app);
     Object.assign(p, saved);
-    // Per-job skill ranks and SP pools; legacy saves (one shared rank list and SP pool) are migrated here.
     const skills = normalizeSkillTree(saved);
     p.skillRanks = skills.skillRanks;
     p.tierSp = skills.tierSp;
@@ -409,9 +394,7 @@ export class GameWorld {
       const id = entry.itemId === 'weapon_scroll_100' ? 'weapon_scroll_70' : entry.itemId;
       if (ITEM_BY_ID[id] && entry.qty > 0) addItemToInventory(p,id,entry.qty);
     }
-    // Old saves have no ring holders; wrong-kind, unknown, under-level, other-class and repeated rings are dropped.
     p.equipped = normalizeEquipped(p.equipped, def => p.level >= def.levelReq && (!def.classReq || def.classReq === p.className));
-    // Keep position safely on walkable ground (auto-reposition legacy pre-expansion saves to Training Meadow spawn!)
     if (!this.room) {
       const site=HOMESTEADS.find(s=>Math.abs(p.x-s.x)<s.halfWidth+p.radius && Math.abs(p.z-s.z)<s.halfDepth+p.radius);
       const h=site && this.map.houses.find(h=>h.id===site.kind);
@@ -452,13 +435,11 @@ export class GameWorld {
     p.beamTimer = 0;
     p.townTeleportCooldown = 0;
     p.xpToNext = xpForNextLevel(p.level);
-    // Highest open tier whose basic attack is learned.
     p.jobTier = usableJobTier(p, 3);
     recalcPlayerDerivedStats(p);
     p.hp = p.maxHp;
     p.mp = p.maxMp;
     seedFog(p, this.map, Boolean(this.room));
-    // Heroes saved before the Path of Sigma join it at the first quest of their level bracket.
     const mainLineEvents: SimEvent[] = [];
     syncMainLine(p, mainLineEvents);
     this.player = p;
@@ -473,7 +454,6 @@ export class GameWorld {
     try {
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch {
-      // Ignore storage quota errors
     }
     if (syncCloud) this.onCloudSave?.(data);
   }
@@ -819,7 +799,6 @@ export class GameWorld {
 
   private stepWorldLandmarks(dt: number, events: SimEvent[]): void {
     if (this.player.dead) return;
-    // Bouncy Spring Mushrooms — super-hop launch pads!
     if (this.bounceCooldown > 0) {
       this.bounceCooldown = Math.max(0, this.bounceCooldown - dt);
     } else {
@@ -838,7 +817,6 @@ export class GameWorld {
       }
     }
 
-    // Cozy Campfire Warmth — thaws frostbite & restores HP every second!
     this.campfireRegenTimer += dt;
     if (this.campfireRegenTimer >= 1.0) {
       this.campfireRegenTimer -= 1.0;
@@ -865,7 +843,6 @@ export class GameWorld {
     const frameEvents = this.pendingEvents;
     this.pendingEvents = [];
 
-    // Anything that moved the hero outside a fixed tick (respawn, fast travel, load, room swap) snaps.
     if (!this.interpReady || this.interpRoom !== this.room || this.player.x !== this.tickX ||
         this.player.y !== this.tickY || this.player.z !== this.tickZ) this.snapInterp();
 
@@ -940,7 +917,6 @@ export class GameWorld {
           if (this.wakeTimer === 0) this.wakeRoomBoss(frameEvents);
         }
         if (this.roomMobs.length) {
-          // A room fight: the room map, its own monsters and loot, and the shared projectiles and telegraphs.
           stepPlayer(this.player, tickInput, this.room, this.roomMobs, this.roomDrops, this.projectiles, FIXED_DT, frameEvents, this.summons);
           stepMobs(this.roomMobs, this.player, this.room, this.projectiles, this.hazards, FIXED_DT, frameEvents);
           this.stepAfflictions(FIXED_DT, frameEvents);
@@ -951,7 +927,6 @@ export class GameWorld {
           this.settleRoomEncounter(frameEvents);
         } else {
           stepPlayer(this.player,{...tickInput,skillSlotPressed:null},this.room,[],[],[],FIXED_DT,frameEvents);
-          // Spoils left on the floor after a room fight can still be picked up.
           if (this.roomDrops.length) this.stepDrops(FIXED_DT, frameEvents);
         }
       } else {
@@ -970,7 +945,6 @@ export class GameWorld {
           discoverWaystone(this.player, this.map, frameEvents);
           trackExploration(this.player, frameEvents);
           stepMainLineVisits(this.player, this.map.npcs, frameEvents);
-          // Auto-clear custom double-click map pin once player arrives!
           const cp = this.player.journal.customPin;
           if (cp && Math.hypot(this.player.x - cp.x, this.player.z - cp.z) <= 5.5) {
             this.player.journal.customPin = null;
@@ -980,27 +954,23 @@ export class GameWorld {
         }
       }
 
-      // The next Path of Sigma quest opens as soon as the hero reaches its level.
       if (this.tickCount % 12 === 0 && this.player.level !== this.mainLineLevel) {
         this.mainLineLevel = this.player.level;
         syncMainLine(this.player, frameEvents);
       }
 
-      // Restore ALL alive monsters & bosses to full HP whenever the player dies!
       if (!wasDead && this.player.dead) {
         resetAllMobsOnPlayerDeath(this.mobs);
         resetAllMobsOnPlayerDeath(this.roomMobs);
         this.summons.length = 0;
       }
 
-      // Auto-save every 1 minute (60s)!
       this.autoSaveTimer += FIXED_DT;
       if (this.autoSaveTimer >= 60) {
         this.autoSaveTimer = 0;
         this.saveToStorage();
       }
 
-      // Teleports, room changes and deaths must not slide across the map.
       if (this.room !== tickStartRoom || this.player.dead ||
           Math.hypot(this.player.x - this.prevX, this.player.z - this.prevZ) > INTERP_MAX_STEP ||
           Math.abs(this.player.y - this.prevY) > INTERP_MAX_STEP) {
@@ -1010,6 +980,9 @@ export class GameWorld {
       }
       this.tickCount++;
       this.accumulator -= FIXED_DT;
+      if (INVARIANTS_ENABLED) {
+        this.overlapTicks = checkSimulationInvariants({ player: this.player, map: this.liveMap, tick: this.tickCount, overlapTicks: this.overlapTicks });
+      }
     }
 
     const alpha = Math.min(1, Math.max(0, this.accumulator / FIXED_DT));
@@ -1068,7 +1041,6 @@ export class GameWorld {
       this.alienGateSealProp.solid = !xenonGateUnlocked;
     }
 
-    // Alien Guard chatbox detection (~10 player sizes = ~12 tiles away!)
     let guardAlert: { x: number; y: number; z: number; text: string } | null = null;
     if (!house && !this.player.dead && Math.abs(this.player.z - worldZ(ALIEN_Z)) <= 13.5) {
       let nearestGuard: MapProp | null = null;
@@ -1091,7 +1063,6 @@ export class GameWorld {
       }
     }
     const hotDogGateOpen = this.isHotDogGateOpen();
-    // The causeway guards call out to anyone approaching the crossed swords before earning passage.
     if (!guardAlert && !house && !hotDogGateOpen && !this.player.dead && this.player.x > HOT_DOG_GATE.x &&
       Math.abs(this.player.x - HOT_DOG_GATE.guardX) < 9 && Math.abs(this.player.z - HOT_DOG_GATE.z) < 9) {
       const [north, south] = HOT_DOG_GATE.guardZ;
@@ -1137,11 +1108,10 @@ export class GameWorld {
       return;
     }
     if (this.player.dead) return;
-    // Fast spatial reject unless near the Xenon Expanse Containment Border Wall (z ≈ ALIEN_Z)
-    if (Math.abs(this.player.z - worldZ(ALIEN_Z)) > 9.5) return;
+    const nearXenonWall = Math.abs(this.player.z - worldZ(ALIEN_Z)) <= 9.5;
+    if (!nearXenonWall) return;
 
     const gateUnlocked = this.isXenonGateUnlocked();
-    // Allow players who unlocked the Xenon Rift Gate via Pilgrim Ezra's 3-quest line to pass through the gate safely!
     if (gateUnlocked && Math.abs(authoredX(this.player.x,authoredZ(this.player.z)) - XENON_GATE_X) <= 7.5) return;
 
     let nearestGuard: MapProp | null = null;
@@ -1155,7 +1125,6 @@ export class GameWorld {
     }
     if (!nearestGuard) return;
 
-    // Trigger laser knockback when player gets within ~6.8 tiles of the sealed wall!
     if (Math.abs(this.player.z - nearestGuard.z) <= 6.8) {
       applyLaserKnockback(
         this.player,
@@ -1189,7 +1158,6 @@ export class GameWorld {
 
       if (p.fromPlayer) {
         let collided = false;
-        // Check training dummies
         for (const prop of getTrainingDummies(field)) {
           if (p.hitIds.has(prop.id)) continue;
           if (Math.hypot(prop.x - p.x, prop.z - p.z) <= prop.halfWidth + p.radius) {
@@ -1211,7 +1179,6 @@ export class GameWorld {
           }
         }
 
-        // Check mobs
         if (!collided) {
           for (const mob of this.liveMobs) {
             if (!mob.alive || p.hitIds.has(mob.id)) continue;
@@ -1227,7 +1194,6 @@ export class GameWorld {
               } else if (p.onHit === 'frost' && !mob.isBoss) {
                 mob.slowTimer = Math.max(mob.slowTimer ?? 0, 1.0);
               }
-              // Fireball AoE splash!
               if (p.splashRadius > 0) {
                 events.push({ type: 'aoe_burst', x: p.x, y: p.y, z: p.z, radius: p.splashRadius, color: 0xff6d00 });
                 for (const other of this.liveMobs) {
@@ -1256,7 +1222,6 @@ export class GameWorld {
           this.projectiles.splice(i, 1);
         }
       } else {
-        // Boss projectile hitting player
         if (p.y + p.radius >= this.player.y && p.y - p.radius <= this.player.y + 1.5 &&
           Math.hypot(this.player.x - p.x, this.player.z - p.z) <= this.player.radius + p.radius) {
           damagePlayer(this.player, field, p.damage, dxN, dzN, events);
@@ -1266,7 +1231,6 @@ export class GameWorld {
     }
   }
 
-  /** The nearest live enemy within RICOCHET_SEEK_RANGE of the shot that it has not struck yet. */
   private freshTarget(p: ProjectileState): MobState | null {
     let best: MobState | null = null;
     let bestDist = RICOCHET_SEEK_RANGE;
@@ -1281,10 +1245,6 @@ export class GameWorld {
     return best;
   }
 
-  /**
-   * Homing shots turn toward their target by at most RICOCHET_TURN_RATE rad/s, rising by RICOCHET_TURN_ACCEL each
-   * second of the leg so the arrow can never orbit a target forever. A dead or lost target is swapped for a fresh one.
-   */
   private steerHoming(p: ProjectileState, dt: number): void {
     let target = p.homing ?? null;
     if (target && (!target.alive || p.hitIds.has(target.id))) {
@@ -1303,10 +1263,6 @@ export class GameWorld {
     p.vz = Math.sin(next) * speed;
   }
 
-  /**
-   * Ricochet Comet Arrow: lock onto the nearest enemy it has not hit yet and kick halfway toward it; homing steers the
-   * rest of the way. False when the arrow is spent.
-   */
   private ricochet(p: ProjectileState, events: SimEvent[]): boolean {
     if (!p.bounces || p.bounces <= 0) return false;
     const best = this.freshTarget(p);
@@ -1327,7 +1283,6 @@ export class GameWorld {
     return true;
   }
 
-  /** Venom ticks: through damageMob (boss roar invulnerability and shells apply) with normal kill credit. */
   private stepAfflictions(dt: number, events: SimEvent[]): void {
     for (const mob of this.liveMobs) {
       if (!mob.poisonTimer) continue;
@@ -1348,7 +1303,6 @@ export class GameWorld {
     }
   }
 
-  /** The Mage's ice spirit: hovers beside the hero and hurls frost bolts at the nearest foe in reach. */
   private stepSummons(dt: number, events: SimEvent[]): void {
     const p = this.player;
     for (let i = this.summons.length - 1; i >= 0; i--) {
@@ -1359,7 +1313,6 @@ export class GameWorld {
         this.summons.splice(i, 1);
         continue;
       }
-      // Follow at the hero's shoulder with a gentle bob.
       const t = s.maxLife - s.life;
       const tx = p.x + Math.cos(t * 1.3) * 0.9;
       const tz = p.z + Math.sin(t * 1.3) * 0.9;
@@ -1368,8 +1321,7 @@ export class GameWorld {
       s.z += (tz - s.z) * follow;
       s.y += (p.y + 1.45 + Math.sin(t * 3.1) * 0.12 - s.y) * follow;
       s.sinceThrow += dt;
-      // Face the last target for a moment after a throw, otherwise look where the hero looks.
-      if (s.sinceThrow > 0.8) s.aimAngle = p.facingAngle;
+      if (s.sinceThrow > SPIRIT_STARE_SECONDS_AFTER_THROW) s.aimAngle = p.facingAngle;
       s.attackTimer -= dt;
       if (s.attackTimer > 0) continue;
       let target: MobState | null = null;
@@ -1391,7 +1343,6 @@ export class GameWorld {
       const dz = target.z - s.z;
       const len = Math.hypot(dx, dz) || 1;
       const speed = 14;
-      // The centurion thrusts its spear and the thrust looses an ice javelin.
       s.aimAngle = Math.atan2(dz, dx);
       s.sinceThrow = 0;
       this.projectiles.push({
@@ -1445,7 +1396,6 @@ export class GameWorld {
         continue;
       }
 
-      // Gravity & bounce onto ground
       d.vy -= 18 * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
@@ -1458,7 +1408,6 @@ export class GameWorld {
         d.vz *= 0.72;
       }
 
-      // Magnetic pickup once settled slightly (after 0.25s)
       if (d.age > 0.25) {
         const dx = this.player.x - d.x;
         const dz = this.player.z - d.z;

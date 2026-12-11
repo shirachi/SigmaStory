@@ -1,4 +1,3 @@
-// The world's idle motion: bells, windmills, crystals, opened chests, butterflies and each biome's drifting motes.
 import { getTileAt } from '../sim/map';
 import { GameMap, WorldSnapshot } from '../sim/types';
 import { worldX, worldZ } from '../sim/worldLayout';
@@ -6,7 +5,6 @@ import { ParticlePool } from './particlePool';
 import * as THREE from 'three';
 
 export class Ambience {
-  /** Filled in as the props are built. */
   readonly swingingBells: THREE.Object3D[] = [];
   readonly windmillSails: THREE.Object3D[] = [];
   readonly floatingCrystals: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
@@ -65,18 +63,14 @@ export class Ambience {
   }
 
   update(snapshot: WorldSnapshot, dt: number, t: number, reducedMotion: boolean): void {
-    // The Dusk Orrery's golden bell rocks on its beam.
     for (let i = 0; i < this.swingingBells.length; i++) this.swingingBells[i].rotation.x = Math.sin(t * 1.3 + i) * 0.3;
-    // Rotate windmill sails smoothly
     for (const sail of this.windmillSails) {
       sail.rotation.z -= dt * 1.15;
     }
-    // Bob & spin glowing shrine crystals & alien beacons
     for (const c of this.floatingCrystals) {
       c.mesh.rotation.y += dt * 1.45;
       c.mesh.position.y = c.baseY + Math.sin(t * 2.4 + c.phase) * 0.13;
     }
-    // Visually open looted treasure chests!
     const openedList = snapshot.player.journal.openedChests;
     if (openedList && openedList.length > 0) {
       for (const id of openedList) {
@@ -92,7 +86,6 @@ export class Ambience {
     const player = snapshot.player;
     const zoneId = snapshot.zone.id;
 
-    // Animated pixel butterflies fluttering across meadows, towns & gardens!
     for (let i = 0; i < this.butterflies.length; i++) {
       const b = this.butterflies[i];
       b.group.visible = !snapshot.room && !snapshot.time.raining &&
@@ -109,7 +102,6 @@ export class Ambience {
       b.rightWing.rotation.y = -flap;
     }
 
-    // Biome & Town-correlated ambient particles (lightweight & strictly capped for 140+ FPS!)
     if (snapshot.room || reducedMotion) return;
     this.ambientParticleTimer += dt;
     if (this.ambientParticleTimer < 0.17 || this.particles.count > 74) return;
@@ -122,7 +114,6 @@ export class Ambience {
     let spawnY = player.y + 0.6 + Math.random() * 2.4;
 
     if (zoneId === 'havenbrook-town' || zoneId === 'training-meadow' || zoneId === 'cloudstep-tea') {
-      // Drifting blossom petals & warm sunlit motes
       const pick = Math.random();
       colorHex = pick < 0.45 ? 0xffb3c6 : pick < 0.75 ? 0xffe066 : 0xffffff;
       vx = 0.45 + Math.random() * 0.55;
@@ -130,39 +121,33 @@ export class Ambience {
       vz = 0.25 + Math.random() * 0.4;
       spawnY = player.y + 2.8 + Math.random() * 2.2;
     } else if (zoneId === 'frostpeak-mountains' || zoneId === 'glacier-ridge') {
-      // Gently falling Alpine snowflakes
       colorHex = Math.random() < 0.65 ? 0xf0f8ff : 0xbce6ff;
       vx = -0.4 - Math.random() * 0.45;
       vy = -0.85 - Math.random() * 0.55;
       vz = 0.3 + Math.random() * 0.4;
       spawnY = player.y + 3.8 + Math.random() * 2.0;
     } else if (zoneId === 'obsidian-cinderlands' || zoneId === 'inferno-caldera' || zoneId === 'vermilion-kilns') {
-      // Rising volcanic embers & kiln sparks
       colorHex = Math.random() < 0.5 ? 0xff7b00 : 0xffd43b;
       vx = (Math.random() - 0.5) * 0.8;
       vy = 0.85 + Math.random() * 0.9;
       vz = (Math.random() - 0.5) * 0.8;
       spawnY = player.y + 0.2 + Math.random() * 1.2;
     } else if (zoneId === 'whispering-woods' || zoneId === 'kingfisher-grove' || zoneId === 'reed-ferry' || zoneId === 'eastern-wilds') {
-      // Glowing forest fireflies & jade pollen
       colorHex = Math.random() < 0.6 ? 0xd8f5a2 : 0xffe066;
       vx = (Math.random() - 0.5) * 0.65;
       vy = (Math.random() - 0.3) * 0.45;
       vz = (Math.random() - 0.5) * 0.65;
     } else if (zoneId === 'aethermoor-ruins' || zoneId === 'storm-sanctuary' || zoneId === 'brineglass-reach') {
-      // Shimmering sky-mist & brine spray wisps
       colorHex = Math.random() < 0.55 ? 0xb8eaff : 0xeef8ff;
       vx = 0.7 + Math.random() * 0.7;
       vy = 0.15 + Math.random() * 0.3;
       vz = (Math.random() - 0.5) * 0.5;
     } else if (zoneId === 'dusk-orrery' || zoneId === 'lantern-pagoda') {
-      // Twinkling starlight gold & twilight motes
       colorHex = Math.random() < 0.6 ? 0xffd97d : 0xc792ea;
       vx = (Math.random() - 0.5) * 0.45;
       vy = 0.35 + Math.random() * 0.45;
       vz = (Math.random() - 0.5) * 0.45;
     } else if (zoneId === 'xenon-expanse') {
-      // Rising neon plasma sparks
       colorHex = Math.random() < 0.5 ? 0xff3df2 : 0x3ef7ff;
       vx = (Math.random() - 0.5) * 0.9;
       vy = 0.9 + Math.random() * 0.8;

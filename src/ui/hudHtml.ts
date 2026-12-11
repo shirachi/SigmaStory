@@ -1,4 +1,3 @@
-// The HUD's page structure. Panels find their elements in it by data-role, data-btn and data-modal.
 import { AudioSettings } from '../audio/audioEngine';
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, loadDisplaySettings } from '../displaySettings';
 import { FRAME_CAPS } from '../render/framePacing';

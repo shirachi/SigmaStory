@@ -1,13 +1,9 @@
-// Quests from the hero's side: what is open, accepting, finishing and counting kills.
 import { QUEST_BY_ID, QUESTS_BY_NPC } from '../data/quests';
 import { questLabel } from './mainLine';
 import { addItemToInventory, removeItemFromInventory } from './playerInventory';
 import { grantPlayerXp } from './playerStats';
 import { MobKind, PlayerClass, PlayerState, QuestDef, QuestProgress, SimEvent } from './types';
 
-// ============================================================================
-// MAPLESTORY QUEST SYSTEM HELPERS
-// ============================================================================
 export function getQuestCount(player: Readonly<PlayerState>, def: QuestDef, progress?: QuestProgress): number {
   if (progress?.status === 'completed') return def.requiredCount;
   if (def.objectiveType === 'equip_level') return Math.min(player.level, def.requiredCount);
@@ -15,7 +11,6 @@ export function getQuestCount(player: Readonly<PlayerState>, def: QuestDef, prog
     const held = player.inventory.find(entry => entry.itemId === def.deliveryItemId)?.qty ?? 0;
     return Math.min(held, def.requiredCount);
   }
-  // A one-time room boss can only die once: a hero who won that fight before taking the quest is credited.
   if (def.objectiveType === 'kill' && def.targetMob && player.journal?.clearedEncounters?.includes(def.targetMob)) {
     return def.requiredCount;
   }

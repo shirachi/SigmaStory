@@ -1,14 +1,6 @@
 import { FRANKFURT, HOT_DOG_THRONE } from './hotDogKingdom';
 import { WEST_PAD, worldX, worldZ } from './worldLayout';
 
-/**
- * The adventurer's intended route through the world, in order. One list feeds both the world map's
- * "recommended next area" and the Path of Sigma main quest line, so the two never disagree.
- * Some stops (Hollowvale, Zephira, Octopus Castle, Throne Grill) are landmarks inside a larger zone,
- * so an id here is an area id, not always a getZoneInfoAt() zone id.
- * x/z are world coordinates (after padWest) of each area's centre; the hero "reaches" an area by
- * walking within REACH_RADIUS of that point.
- */
 export interface ProgressionZone {
   id: string;
   name: string;
@@ -55,7 +47,6 @@ export const ZONE_PROGRESSION: readonly ProgressionZone[] = [
 export const PROGRESSION_BY_ID: Readonly<Record<string, ProgressionZone>> =
   Object.fromEntries(ZONE_PROGRESSION.map(z => [z.id, z]));
 
-/** The first area on the route whose centre the hero has not reached yet (null once all are). */
 export function recommendedZone(reached: readonly string[]): ProgressionZone | null {
   return ZONE_PROGRESSION.find(z => !reached.includes(z.id)) ?? null;
 }

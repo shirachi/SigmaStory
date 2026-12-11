@@ -1,4 +1,3 @@
-// The ground: every tile's top, cliff walls and ink edges, batched into one mesh per chunk.
 import { TileTextureSet } from '../assets/tileTextures';
 import { getTileAt } from '../sim/map';
 import { GameMap, MapTile } from '../sim/types';
@@ -11,12 +10,6 @@ import * as THREE from 'three';
 
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
 
-/**
- * High-FPS Chunk-Culled Split-Pass Terrain Builder:
- * - Splits terrain into 36×36 visibility-culled chunks (only local 3×3 chunks render!)
- * - Splits elevated blocks into 1-material top planes + 1-material 4-wall open skirts
- *   (3× fewer draw calls than 6-material boxes, zero hidden bottom faces, zero terrain self-shadow overhead!)
- */
 export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldChunks, ponds: PondMeshes): void {
   const terrainGroup = chunks.terrainRoot;
   const getTerrainChunk = (cx: number, cz: number): THREE.Group => {
@@ -188,7 +181,6 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
       continue;
     }
 
-    // Coastal cliff skirt on perimeter tiles bordering sky_void!
     const south = getTileAt(map, tile.tx, tile.tz + 1);
     const east = getTileAt(map, tile.tx + 1, tile.tz);
     const north = getTileAt(map, tile.tx, tile.tz - 1);
@@ -263,7 +255,6 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     transform.rotation.y=item.direction*Math.PI/2;
   });
 
-  // Chunked crisp black ink elevation edge lines (only visible within local 3×3 chunks!)
   for (const [ck, verts] of chunkEdgeVerts.entries()) {
     if (verts.length === 0) continue;
     const cz = Math.floor(ck / 256);
@@ -288,7 +279,6 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     ponds.build(pond, terrainGroup, tiles);
   }
 
-  // Sculpted tapered rocky undersides beneath the expanded Floating Sky Archipelago (y = 7.65)!
   const underRockMat = new THREE.MeshLambertMaterial({ color: '#53647a' });
   for (const [ux, uz, ur, uh] of [
     [116, 46, 16.0, 5.8],

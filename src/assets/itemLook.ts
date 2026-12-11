@@ -1,5 +1,3 @@
-// Reads an item's name, id and level into a visual recipe (shape, material theme, quality tier, wear).
-// Pure data: no DOM or three imports, so SSR tests, the icon painter and the hero artist can all share it.
 import type { ItemDef, ItemRarity, ItemSlot, PlayerClass } from '../sim/types';
 
 export type LookSlot = ItemSlot | 'consumable' | 'material' | 'quest';
@@ -27,12 +25,9 @@ export type Theme = 'hotdog' | 'pizza' | 'holy' | 'plasma' | 'star' | 'brass' | 
   | 'slime' | 'spore' | 'bone' | 'shadow' | 'royal' | 'gold' | 'crystal' | 'maple' | 'bamboo' | 'fur' | 'rust'
   | 'copper' | 'steel' | 'iron' | 'leather' | 'wood' | 'silk' | 'cloth' | 'herbal';
 
-// 0 broken (L1–5) · 1 crude (L6–15) · 2 solid (L16–35) · 3 fine (L36–55) · 4 premium (L56–75) · 5 legendary (L76+)
 export type Tier = 0 | 1 | 2 | 3 | 4 | 5;
-export const TIER_NAMES = ['broken', 'crude', 'solid', 'fine', 'premium', 'legendary'] as const;
 const TIER_LEVELS = [1, 6, 16, 36, 56, 76];
 
-/** Step function of level only, so equipment tiers are monotonic in level by construction. */
 export function tierForLevel(level: number): Tier {
   let tier = 0;
   for (let i = 1; i < TIER_LEVELS.length; i++) if (level >= TIER_LEVELS[i]) tier = i;
@@ -46,27 +41,20 @@ export interface ItemLook {
   slot: LookSlot;
   archetype: Archetype;
   theme: Theme;
-  /** Visual quality. Equipment: from levelReq. Others: from rarity (they are almost all levelReq 1). */
   tier: Tier;
-  /** 0..4 ornament budget from rarity (extra gem / trim); never changes tier. */
   ornament: number;
-  /** 0..1 dirt / rust / tear amount (tier plus wear words like rusty, torn, cracked). */
   wear: number;
   seed: number;
-  /** Colour named in the item (red, sapphire, green...) or null. */
   tint: string | null;
   classReq: PlayerClass | null;
 }
 
-/** FNV-1a: stable per-item seed. */
 export function hashId(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
 
-// Suffix keywords per slot: a token matches when it ends with the keyword (Shortsword, Archstaff, Skyplate…).
-// Longest keyword wins inside a token; across tokens the LAST matching token wins (the English head noun).
 const ARCH_WORDS: Record<LookSlot, Array<[string, Archetype]>> = {
   weapon: [
     ['shortsword', 'shortsword'], ['greatsword', 'greatsword'], ['broadsword', 'broadsword'], ['claymore', 'claymore'],
@@ -125,8 +113,6 @@ const ARCH_WORDS: Record<LookSlot, Array<[string, Archetype]>> = {
   ],
 };
 
-// Theme keywords match at word starts ("mustard" never hits "star"); a leading '=' means the whole word only.
-// Strong words are tried first in priority order; weak words (generic adjectives) only when nothing strong matched.
 const THEME_WORDS: Array<[Theme, string[]]> = [
   ['holy', ['mustard seed', 'true light', 'alpha & omega', 'alpha and omega', 'living water', 'shepherd', 'liberator', 'sigma']],
   ['hotdog', ['hot dog', 'hotdog', 'sausage', 'frank', 'wiener', '=bun', '=buns', 'mustard', 'ketchup', 'relish', 'grill']],
@@ -171,13 +157,11 @@ const WEAK_THEME_WORDS: Array<[Theme, string[]]> = [
   ['silk', ['apprentice', 'havenbrook', 'spire']],
   ['cloth', ['bandana', 'wraps', 'banner']],
 ];
-// Hard metals look wrong on cloth, food and bows; those archetypes skip a metal theme and keep looking.
 const METAL_THEMES = new Set<Theme>(['steel', 'iron', 'copper']);
 const SOFT_ARCHETYPES = new Set<string>(['robe', 'cape', 'cloak', 'mantle', 'rags', 'tunic', 'hood', 'bandana', 'wraps',
   'slippers', 'softshoes', 'shortbow', 'bow', 'longbow', 'greatbow', 'recurve', 'bowl', 'cup', 'fruit', 'dumpling', 'cake']);
 const STOP_WORDS = ['starter', 'start'];
 
-// Colour words set the liquid of a potion or the dye of cloth.
 const TINT_WORDS: Array<[string, string[]]> = [
   ['#e0413c', ['red', 'crimson', 'ruby', 'scarlet', 'blood']],
   ['#3f7fe0', ['blue', 'sapphire', 'azure', 'cobalt']],
@@ -208,7 +192,6 @@ function findArchetype(slot: LookSlot, text: string): Archetype | undefined {
       if (toks[i].endsWith(entry[0]) && (!best || entry[0].length > best[0].length)) best = entry;
     }
     if (best) {
-      // "Ash Recurve Bow", "Skeletal Composite Bow": the modifier names the bow's build.
       if (best[1] === 'bow' && toks.slice(0, i).some(t => t === 'recurve' || t === 'composite')) return 'recurve';
       return best[1];
     }
@@ -273,7 +256,6 @@ export function itemLook(item: LookInput): ItemLook {
   let archetype: Archetype = findArchetype(slot, item.name) ?? findArchetype(slot, item.id)
     ?? findArchetype(slot, item.description)
     ?? (slot === 'weapon' && item.classReq ? CLASS_WEAPON[item.classReq] : DEFAULT_ARCH[slot]);
-  // Mages wear pointed hats.
   if (archetype === 'hat' && item.classReq === 'Mage') archetype = 'wizardhat';
   const theme = findTheme(item.name, archetype) ?? findTheme(item.id, archetype)
     ?? findTheme(item.description, archetype) ?? DEFAULT_THEME[slot];
@@ -296,21 +278,12 @@ export function isValidArchetype(look: ItemLook): boolean {
   return (ARCHETYPES[look.slot] as readonly string[]).includes(look.archetype);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Palettes. A ramp is [shadow, base, light, highlight]. Theme bases come from colours already in
-// the game (class cloth, mob and tile colours, rarity CSS) and the HUD gold #c28c49 / #ffe2a2.
-
 export type Ramp = readonly [string, string, string, string];
 export interface GearPalette {
-  /** Soft goods: cloth, leather, bun, wood grain. */
   cloth: Ramp;
-  /** Hard goods: blades, plates, rings. */
   metal: Ramp;
-  /** Trim, bindings and handles. */
   trim: Ramp;
-  /** Gems, liquids, glows. */
   accent: Ramp;
-  /** Grips and shafts. */
   grip: Ramp;
   gold: Ramp;
   ink: string;
@@ -364,7 +337,6 @@ export function mixHex(a: string, b: string, t: number): string {
   const x = parse(a), y = parse(b);
   return hex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
 }
-/** Rotate hue by `deg` and scale saturation, keeping lightness. */
 export function shiftHex(color: string, deg: number, sat = 1): string {
   const [r, g, b] = parse(color).map(v => v / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
@@ -385,7 +357,6 @@ export function shiftHex(color: string, deg: number, sat = 1): string {
   return hex(ch(h + 1 / 3) * 255, ch(h) * 255, ch(h - 1 / 3) * 255);
 }
 
-/** Shadow leans cool and purple, light leans warm, as in the hero and mob sprites. */
 export function ramp(base: string): Ramp {
   return [mixHex(base, '#1c1430', .42), base, mixHex(base, '#fff4d8', .32), mixHex(base, '#ffffff', .68)];
 }
@@ -399,12 +370,10 @@ export function gearPalette(look: ItemLook): GearPalette {
   const jitter = (look.seed % 23) - 11;
   let cloth = shiftHex(baseCloth, jitter);
   let metal = baseMetal, trim = baseTrim, accent = shiftHex(baseAccent, jitter * .6);
-  // Plain fabrics take the class colour so the three starter sets read apart.
   if (look.classReq && ['cloth', 'leather', 'silk', 'wood', 'fur'].includes(look.theme) && look.slot !== 'weapon') {
     cloth = mixHex(cloth, CLASS_CLOTH[look.classReq], look.theme === 'cloth' ? .4 : .25);
   }
   if (look.tint) { cloth = mixHex(cloth, look.tint, .72); accent = look.tint; }
-  // Quality: broken gear fades toward grey-brown and rust; premium gear trades trim for gold.
   const fade = [.5, .24, .05, 0, 0, 0][look.tier];
   cloth = shiftHex(mixHex(cloth, GRUBBY, fade), 0, 1 - fade * .5);
   metal = mixHex(metal, look.tier === 0 ? RUST : GRUBBY, [.45, .2, 0, 0, 0, 0][look.tier]);

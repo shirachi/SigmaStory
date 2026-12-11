@@ -50,6 +50,15 @@ Reference packs to copy from:
 5. `src/data/items.ts` → `MOB_LOOT_TABLES`: drops. Boss-only gear appears in boss tables only.
 6. `src/sim/fieldJournal.ts`: bestiary, hunts and seals if the boss has one.
 
+A new boss takes two rows in `src/sim/bossPhases.ts`: the region's regular monsters in `BOSS_REGION_MOBS` (a boss with `maxHp: 0` in `MOB_CONFIGS` must have this row), and its phases in `BOSS_ENCOUNTERS`, built with `fourPhases([...])` from existing mechanics. Copy the `frank_king` rows.
+
+### Rules the code cannot say
+
+- `src/sim/bossPhases.ts` must not import `mobs.ts` or `player.ts`: `mobs.ts` loads it first and hands it `createMob` through `setBossAddFactory`.
+- Place or remove props in a step that runs after `padWest()` and after every older prop has its id. Saves refer to prop ids by number, so renumbering them breaks old saves.
+- Landmark modules such as `iceShrine.ts` import types, never `map.ts`, which imports them.
+- Monster footing is sampled against the world before landmarks are added, so a new place never shifts where other regions' monsters spawn.
+
 ## Quest chain
 
 1. `src/data/<pack>Quests.ts` (new): the steps. Town lines use the `Step` shape and `line()` helper from `src/data/townQuests.ts`; register with one spread there or in `src/data/quests.ts`.

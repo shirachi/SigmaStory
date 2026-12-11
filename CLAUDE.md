@@ -1,6 +1,6 @@
 # CLAUDE.md — Claude Code Instructions for SigmaStory
 
-Read [`AGENTS.md`](./AGENTS.md) for the complete architecture map, world coordinate layout (`512 × 476`), FPS rules, art rules, and gameplay invariants, and read [`LORE.md`](./LORE.md) before writing storyline dialogue, quests, or relics.
+Read [`AGENTS.md`](./AGENTS.md) for the complete architecture map, world coordinate layout (`1030 × 563`), FPS rules, art rules, and gameplay invariants, [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) for which files own each system and how to reach it in the game, and [`LORE.md`](./LORE.md) before writing storyline dialogue, quests, or relics.
 
 ## Game Studios workflows
 
@@ -24,11 +24,15 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 - Shrink a monolith one slice at a time with the `extract-monolith-slice` skill: move code, change no behaviour, fix nothing else in the same commit.
 
 ### 3. Mandatory verification
-- No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
-- `npm run verify:fast` (architecture, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
+- No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, ESLint, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
+- `npm run verify:fast` (architecture, lint, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
 - A failing check is fixed at its cause. Never delete, skip or loosen a test, a baseline or a pinned value to get green; if a pinned value must change because behaviour changed on purpose, say so in the commit message.
 - Never hand-edit a hash in `tests/unit/pins/`. When map content or balance changed on purpose, regenerate the pins with `SIGMA_DUMP_PINS=<dir> npm run test:unit` and copy the dumped values in.
+- Code comments are banned by ESLint. Never write `//` or `/* */` comments; use descriptive function and variable names instead. This covers `src/`. The only exceptions are `@ts-expect-error`, `eslint-disable` and `@vite-ignore`, and never use `eslint-disable` to keep a comment.
 - New pure logic ships with a unit test in `tests/unit/`. A new zone, boss, quest chain or gear set follows the `add-content-pack` skill.
+- **Evidence bundle.** Never mark a task complete without attaching concrete proof to the report (how: the `verify-game` skill):
+  - After a change in `src/ui/`, `src/render/` or any CSS: a headless Playwright or Antigravity screenshot that you have looked at, confirming the rendered screen or panel has no layout overlap and no blank canvas.
+  - After a change in `src/sim/` or `src/data/`: the exact terminal test output showing the simulation numbers before and after (damage rolls, EXP curves, drop rates or save migration).
 
 ### 4. Project skills
 | Skill | File | Use it when |
@@ -36,12 +40,17 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 | `verify-game` | `.claude/skills/verify-game/SKILL.md` | Before calling any task done, and after every extraction |
 | `extract-monolith-slice` | `.claude/skills/extract-monolith-slice/SKILL.md` | Moving one self-contained feature out of a frozen monolith |
 | `add-content-pack` | `.claude/skills/add-content-pack/SKILL.md` | Adding a zone, boss, quest chain or gear set |
+| `interrogate-diff` | `.claude/skills/interrogate-diff/SKILL.md` | Reviewing a commit you did not write, before it is merged |
 
 Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the mirrors in `.agents/skills/sigma-*`; any other harness can open the files above directly.
+
+### 5. Upkeep
+- Whenever you add, move, or split a game system, you must update `docs/FEATURE_MAP.md` in the same commit.
+- Once a week, run `npm run lint:dead-code` (knip) and delete what it reports, in a commit of its own. Before deleting an export, search `tests/*.mjs` for its name: those suites load modules in a way knip cannot see. If one uses it, add the name to `tests/loadedByIntegrationSuites.ts` instead. Never add an ignore to `knip.json` to get green.
 <!-- constitution:end -->
 
 ## Critical Startup Rules
-1. **Verify Every Change**: Always run `npm run verify` before finishing (architecture check, `tsc --noEmit`, Vitest unit tests, `vite build`, the integration suites in `tests/*.mjs`, and the headless smoke check). `npm run verify:fast` skips the slow integration suites for the inner loop. `tsconfig.json` enforces `strict`, `noUnusedLocals`, `noUnusedParameters`, and `noFallthroughCasesInSwitch`.
+1. **Verify Every Change**: Always run `npm run verify` before finishing (architecture check, ESLint, `tsc --noEmit`, Vitest unit tests, `vite build`, the integration suites in `tests/*.mjs`, and the headless smoke check). `npm run verify:fast` skips the slow integration suites for the inner loop. `tsconfig.json` enforces `strict`, `noUnusedLocals`, `noUnusedParameters`, and `noFallthroughCasesInSwitch`.
 2. **Git Save-Slot Discipline**: Keep commits clean and atomic before/after major edits. Never commit `server/database.sqlite*`, `dist/`, or `node_modules/`.
 3. **Protect 140+ FPS**: Reuse the shared materials/geometries in `src/render/props/propKit.ts`, keep static terrain/props inside `32×32` visibility-culled chunks, keep particles capped (`<= 90`), and diff HUD updates (`src/ui/textCache.ts`) to prevent DOM thrashing.
 4. **Respect Pixel-Art & World Rules**: Keep black outlines on 3D props, feather biome borders organically (no straight cutoffs), keep boulders/rocks/props climbable (`standable: true`), and preserve water swimming (never teleport player to spawn on water).

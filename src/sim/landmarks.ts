@@ -74,7 +74,6 @@ export function addLandmarks(map:TerrainMap, zoneAt:(x:number,z:number)=>string)
     const targetZone=zoneAt(x0,z0);
     const isCastle=id==='xenon-crown';
     let center:{x:number;z:number}|undefined;
-    // Find a plateau near the intended site, clear of landmarks, roads and houses.
     const radius=isCastle?19:13;
     const natural = new Set<PropKind>(['tree','tree_pine','tree_snow_pine','tree_dead','bamboo','bush','rock','boulder_large','rock_spire','reeds','tea_bush','alien_spire','obsidian_crystal']);
     const fixed = map.props.filter(p=>!natural.has(p.kind));
