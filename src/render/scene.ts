@@ -35,40 +35,23 @@ import {
   PondDef,
   ProjectileState,
   SimEvent,
-  WorldDrop,
   WorldSnapshot,
   vectorToDirection8,
 } from '../sim/types';
 import { CameraController } from './camera';
+import { DropVisuals } from './dropVisuals';
+import { addBlackOutline, OUTLINE_MAT } from './outline';
 import { SkillVfx } from './skillVfx';
 import { SNAIL_DISMOUNT_ANIM_TIME, SNAIL_MOUNT_ANIM_TIME } from '../sim/player';
-import { ITEM_BY_ID } from '../data/items';
-import { itemIconRaster } from '../assets/itemIcons';
 
 const CAMERA_YAW = Math.PI / 4;
 const CAMERA_HORIZ_DIST = Math.hypot(10.5, 10.5);
 const CAMERA_COS_PITCH = CAMERA_HORIZ_DIST / Math.hypot(14.2, CAMERA_HORIZ_DIST);
 const VERTICAL_SPRITE_SCALE = 1 / CAMERA_COS_PITCH;
 
-interface DropVisual {
-  group: THREE.Group;
-  spinObj: THREE.Object3D;
-  shadow: THREE.Mesh;
-  phase: number;
-  spinSpeed: number;
-  wobble: boolean;
-}
-
 const PROP_CHUNK = 16;
 const TERRAIN_CHUNK = 16;
-const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x11151d, side: THREE.BackSide });
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
-
-function addBlackOutline(mesh: THREE.Mesh, tx = 1.07, ty = 1.06, tz = 1.07): void {
-  const outline = new THREE.Mesh(mesh.geometry, OUTLINE_MAT);
-  outline.scale.set(tx, ty, tz);
-  mesh.add(outline);
-}
 
 interface DustParticle {
   mesh: THREE.Mesh;
@@ -241,9 +224,7 @@ export class GameRenderer {
   private readonly enrageGlowMat = new THREE.MeshBasicMaterial({
     color: 0xff4a1a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  private readonly dropVisuals = new Map<string, DropVisual>();
-  /** One shared sprite material per item id, so every drop of an item reuses its icon texture. */
-  private readonly dropIconMats = new Map<string, THREE.SpriteMaterial | null>();
+  private readonly drops: DropVisuals;
   private readonly propChunks = new Map<number, THREE.Group>();
   private readonly terrainChunks = new Map<number, THREE.Group>();
   private readonly terrainRoot = new THREE.Group();
@@ -294,18 +275,6 @@ export class GameRenderer {
   private readonly slashGeo = new THREE.PlaneGeometry(2.88, 2.88);
   private readonly flamingSlashGeo = new THREE.PlaneGeometry(5.3, 5.3);
   private readonly particleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
-  private readonly dropOrbGeo = new THREE.OctahedronGeometry(0.17, 0);
-  private readonly dropCoinGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.055, 10);
-  private readonly dropCoinEmblemGeo = new THREE.BoxGeometry(0.12, 0.075, 0.12);
-  private readonly dropBagGeo = new THREE.BoxGeometry(0.28, 0.24, 0.28);
-  private readonly dropClaspGeo = new THREE.BoxGeometry(0.12, 0.12, 0.31);
-  private readonly dropShadowGeo = new THREE.CircleGeometry(0.22, 10);
-  private readonly dropShadowMat = new THREE.MeshBasicMaterial({
-    color: 0x0b121c,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-  });
   private readonly projOrbGeo = new THREE.SphereGeometry(0.18, 6, 6);
   private readonly projArrowGeo = new THREE.BoxGeometry(0.55, 0.08, 0.08);
   private readonly particleMat = new THREE.MeshBasicMaterial({ color: 0xeef2d8, transparent: true, opacity: 0.85 });
@@ -355,12 +324,12 @@ export class GameRenderer {
     this.scene.add(sun.target);
     this.sun = sun;
 
+    this.drops = new DropVisuals(this.scene);
     this.tiles = createTileTextures();
     this.mobSprites = createMobSprites();
     this.classSprites = createClassSpriteSheets();
     this.slashGeo.rotateX(-Math.PI / 2);
     this.flamingSlashGeo.rotateX(-Math.PI / 2);
-    this.dropShadowGeo.rotateX(-Math.PI / 2);
 
     this.scene.add(this.outdoors);
     this.buildBatchedTerrain(map);
@@ -587,7 +556,7 @@ export class GameRenderer {
     this.updateDummies(dt);
     this.updatePropChunkVisibility(player.x, player.z);
     this.updateMobs(snapshot.mobs, player.x, player.z);
-    this.updateDrops(snapshot.drops);
+    this.drops.update(snapshot.drops, this.elapsedTime);
     this.updateProjectiles(snapshot.projectiles);
     this.skillVfx.update(player, snapshot.summons, snapshot.projectiles, dt, this.elapsedTime);
     this.updateHazards(snapshot.hazards);
@@ -1436,111 +1405,6 @@ export class GameRenderer {
       vis.shadow.position.set(mob.x, mob.groundY + 0.025, mob.z);
       vis.shadow.scale.set(sScale, 1, sScale * 0.78);
     }
-  }
-
-  private updateDrops(drops: readonly Readonly<WorldDrop>[]): void {
-    const activeIds = new Set<string>();
-    for (const d of drops) {
-      activeIds.add(d.id);
-      let vis = this.dropVisuals.get(d.id);
-      if (!vis) {
-        const group = new THREE.Group();
-        const spinObj = new THREE.Group();
-        let spinSpeed = 3.2;
-        let wobble = false;
-
-        if (d.kind === 'xp_orb') {
-          const orb = new THREE.Mesh(this.dropOrbGeo, new THREE.MeshBasicMaterial({ color: 0x48cae4 }));
-          addBlackOutline(orb, 1.25, 1.25, 1.25);
-          spinObj.add(orb);
-          spinSpeed = 3.4;
-          wobble = true;
-        } else if (d.kind === 'gold') {
-          // Upright embossed two-tone gold coin that spins crisply in 3D!
-          const coin = new THREE.Mesh(this.dropCoinGeo, new THREE.MeshBasicMaterial({ color: 0xffc300 }));
-          coin.rotation.x = Math.PI / 2;
-          addBlackOutline(coin, 1.22, 1.22, 1.22);
-          const emblem = new THREE.Mesh(this.dropCoinEmblemGeo, new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
-          emblem.rotation.x = Math.PI / 2;
-          spinObj.add(coin, emblem);
-          spinSpeed = 4.2;
-        } else if (d.itemId === 'sigma_trace') {
-          const prism = new THREE.Mesh(this.dropOrbGeo, new THREE.MeshBasicMaterial({ color: 0x56f0ff }));
-          prism.scale.setScalar(1.65);
-          addBlackOutline(prism, 1.24, 1.24, 1.24);
-          spinObj.add(prism);
-          spinSpeed = 2.8;
-          wobble = true;
-        } else if (d.itemId && this.dropIconMaterial(d.itemId)) {
-          // The item's own pixel icon, billboarded and bobbing above its shadow.
-          const icon = new THREE.Sprite(this.dropIconMaterial(d.itemId)!);
-          icon.scale.set(0.66, 0.66, 1);
-          icon.position.y = 0.08;
-          spinObj.add(icon);
-          spinSpeed = 0;
-        } else {
-          // Rotating purple-and-gold loot pouch
-          const bag = new THREE.Mesh(this.dropBagGeo, new THREE.MeshBasicMaterial({ color: 0xb15eff }));
-          addBlackOutline(bag, 1.18, 1.18, 1.18);
-          const clasp = new THREE.Mesh(this.dropClaspGeo, new THREE.MeshBasicMaterial({ color: 0xffd166 }));
-          clasp.position.y = 0.04;
-          spinObj.add(bag, clasp);
-          spinSpeed = 2.5;
-        }
-
-        group.add(spinObj);
-        const shadow = new THREE.Mesh(this.dropShadowGeo, this.dropShadowMat);
-        this.scene.add(group);
-        this.scene.add(shadow);
-
-        const phase = (d.x * 1.7 + d.z * 2.3) % (Math.PI * 2);
-        vis = { group, spinObj, shadow, phase, spinSpeed, wobble };
-        this.dropVisuals.set(d.id, vis);
-      }
-
-      // Pronounced hovering sine wave + smooth 360° rotation + responsive ground shadow!
-      const wave = Math.sin(this.elapsedTime * 3.8 + vis.phase);
-      const hoverY = 0.16 + wave * 0.14;
-      vis.group.position.set(d.x, d.y + hoverY, d.z);
-      vis.spinObj.rotation.y = this.elapsedTime * vis.spinSpeed + vis.phase;
-      vis.spinObj.rotation.z = vis.wobble ? Math.sin(this.elapsedTime * 3.0 + vis.phase) * 0.24 : 0;
-
-      const shadowY = Math.max(0.03, d.y - 0.31);
-      vis.shadow.position.set(d.x, shadowY, d.z);
-      const sScale = 0.92 - wave * 0.2;
-      vis.shadow.scale.set(sScale, 1, sScale * 0.8);
-    }
-
-    for (const [id, vis] of this.dropVisuals.entries()) {
-      if (!activeIds.has(id)) {
-        this.scene.remove(vis.group);
-        this.scene.remove(vis.shadow);
-        this.dropVisuals.delete(id);
-      }
-    }
-  }
-
-  private dropIconMaterial(itemId: string): THREE.SpriteMaterial | null {
-    let mat = this.dropIconMats.get(itemId);
-    if (mat !== undefined) return mat;
-    const item = ITEM_BY_ID[itemId];
-    mat = null;
-    if (item) {
-      const raster = itemIconRaster(item);
-      const size = Math.round(Math.sqrt(raster.length / 4));
-      // DataTexture rows start at the bottom: flip the top-down icon raster.
-      const flipped = new Uint8Array(raster.length);
-      const row = size * 4;
-      for (let y = 0; y < size; y++) flipped.set(raster.subarray(y * row, (y + 1) * row), (size - 1 - y) * row);
-      const tex = new THREE.DataTexture(flipped, size, size, THREE.RGBAFormat);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.needsUpdate = true;
-      mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.35, depthWrite: true });
-    }
-    this.dropIconMats.set(itemId, mat);
-    return mat;
   }
 
   private updateProjectiles(projs: readonly Readonly<ProjectileState>[]): void {
