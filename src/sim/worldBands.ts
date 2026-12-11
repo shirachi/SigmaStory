@@ -23,3 +23,4 @@ export const OZ = 206;
 export const TMX = 80;
 export const TMZ = 72;
 export const XENON_GATE_X = 254;
+export const XENON_WALL_Z = ALIEN_Z + 0.2;
