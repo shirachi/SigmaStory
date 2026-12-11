@@ -1,13 +1,6 @@
 import { animateEarth } from './roomScenery';
-import { regionalBuildingGeometry } from './regionalBuildings';
-import { isTallLandmark, placeLandmarkGeometry } from './placeLandmarks';
-import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
-import { regionalScenery } from './regionScenery';
-import { batchStaticProps } from './staticBatches';
-import { pizzaPropGeometry } from './pizzaArt';
 import * as THREE from 'three';
 import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
@@ -28,24 +21,18 @@ import { Ambience } from './ambience';
 import { CameraController } from './camera';
 import { CombatEffects } from './combatEffects';
 import { DropVisuals } from './dropVisuals';
-import { addBlackOutline, OUTLINE_MAT } from './outline';
 import { GateVisuals } from './gateVisuals';
 import { MobVisuals } from './mobVisuals';
 import { ParticlePool } from './particlePool';
 import { ProjectileVisuals } from './projectileVisuals';
+import { buildWorldProps } from './props/worldProps';
 import { SkillVfx } from './skillVfx';
 import { SnailMount } from './snailMount';
 import { PondMeshes } from './pondMeshes';
 import { buildTerrain } from './terrain';
-import { PROP_CHUNK, WorldChunks } from './worldChunks';
+import { WorldChunks } from './worldChunks';
 import { TrainingDummies } from './trainingDummies';
 import { CAMERA_YAW, VERTICAL_SPRITE_SCALE } from './billboard';
-import { buildNatureProp } from './props/nature';
-import { createPropKit, PropWorld } from './props/propKit';
-import { buildBuildingProp } from './props/buildings';
-import { buildRuinOrAlienProp } from './props/ruinsAndAliens';
-import { buildTownFurnitureProp } from './props/townFurniture';
-import { buildMonumentProp } from './props/monuments';
 
 export class GameRenderer {
   private readonly outdoors = new THREE.Group();
@@ -158,7 +145,7 @@ export class GameRenderer {
 
     this.scene.add(this.outdoors);
     buildTerrain(map, this.tiles, this.chunks, this.ponds);
-    this.buildProps(map);
+    buildWorldProps(map, this.chunks, { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates });
     this.buildNpcs(map);
     this.ambience.buildButterflies(map, this.outdoors);
     this.snailMount = new SnailMount(this.scene, this.playerBillboardPivot, this.cameraController);
@@ -548,118 +535,5 @@ export class GameRenderer {
       npcGroup.add(sh);
     }
     this.outdoors.add(npcGroup);
-  }
-
-  private buildProps(map: GameMap): void {
-    const getChunkGroup = (x: number, z: number): THREE.Group => {
-      const cx = Math.floor(x / PROP_CHUNK);
-      const cz = Math.floor(z / PROP_CHUNK);
-      const key = cz * 256 + cx;
-      let grp = this.chunks.propChunks.get(key);
-      if (!grp) {
-        grp = new THREE.Group();
-        this.chunks.propChunks.set(key, grp);
-      }
-      return grp;
-    };
-
-    const world: PropWorld = { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates };
-    const kit = createPropKit(this.tiles);
-
-    // Batch ALL static courtyardArt props per 32×32 chunk into 1 merged draw call (huge Cloudstep/Havenbrook FPS boost!)
-    const courtyardChunkGeos = new Map<number, THREE.BufferGeometry[]>();
-    const courtyardOutlines = new Map<number,THREE.BufferGeometry[]>();
-    const staticRoots=new Map<THREE.Group,THREE.Object3D[]>();
-    const batchable=new Set(['tree','tree_pine','tree_snow_pine','tree_dead','bush','rock','rock_spire','boulder_large','flower_bed','fence_h','fence_v']);
-
-    for (let pi = 0; pi < map.props.length; pi++) {
-      const prop = map.props[pi];
-      const propsGroup = getChunkGroup(prop.x, prop.z);
-      const landmarkGeo = placeLandmarkGeometry(prop);
-      if (landmarkGeo && isTallLandmark(prop)) {
-        const tall = new THREE.Group();
-        tall.userData = { x: prop.x, z: prop.z };
-        // Local to its base, so the outline shell scales about the tower's own axis.
-        const body = new THREE.Mesh(landmarkGeo.translate(-prop.x, -prop.baseY, -prop.z), COURTYARD_MATERIAL);
-        body.position.set(prop.x, prop.baseY, prop.z);
-        body.castShadow = true;
-        body.receiveShadow = true;
-        tall.add(body);
-        addBlackOutline(body, 1.06, 1.012, 1.06);
-        this.chunks.tallLandmarks.push(tall);
-        continue;
-      }
-      const courtyardGeo = landmarkGeo ?? regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop) ?? pizzaPropGeometry(prop);
-      if (courtyardGeo) {
-        const cx = Math.floor(prop.x / PROP_CHUNK);
-        const cz = Math.floor(prop.z / PROP_CHUNK);
-        const key = cz * 256 + cx;
-        let arr = courtyardChunkGeos.get(key);
-        if (!arr) {
-          arr = [];
-          courtyardChunkGeos.set(key, arr);
-        }
-        arr.push(courtyardGeo);
-        courtyardGeo.computeBoundingBox();
-        const bounds=courtyardGeo.boundingBox!;
-        const px0=(bounds.min.x+bounds.max.x)*.5,py0=(bounds.min.y+bounds.max.y)*.5,pz0=(bounds.min.z+bounds.max.z)*.5;
-        const outline=new THREE.BufferGeometry();
-        const positions=courtyardGeo.getAttribute('position').clone();
-        outline.setAttribute('position',positions);
-        outline.translate(-px0,-py0,-pz0).scale(1.047,1.035,1.047).translate(px0,py0,pz0);
-        let outlines=courtyardOutlines.get(key);
-        if(!outlines){outlines=[];courtyardOutlines.set(key,outlines);}
-        outlines.push(outline);
-        continue;
-      }
-      const offset=propsGroup.children.length;
-      // The group that knows the kind draws it.
-      buildNatureProp(prop, propsGroup, kit, pi, world)
-        || buildBuildingProp(prop, propsGroup, kit)
-        || buildRuinOrAlienProp(prop, propsGroup, kit, pi, world)
-        || buildTownFurnitureProp(prop, propsGroup, kit, pi, world)
-        || buildMonumentProp(prop, propsGroup, kit, pi, world);
-      const added=propsGroup.children.slice(offset);
-      for(const root of added){
-        if (prop.scale && prop.scale !== 1) {
-          root.scale.multiplyScalar(prop.scale);
-        }
-        const detail:THREE.Mesh[]=[];
-        root.traverse(node=>{
-          if(!(node instanceof THREE.Mesh)||Array.isArray(node.material)||node.material===OUTLINE_MAT||
-            node.material.transparent||node.geometry.type==='PlaneGeometry'||
-            node.children.some(child=>child instanceof THREE.Mesh&&child.material===OUTLINE_MAT))return;
-          detail.push(node);
-        });
-        for(const mesh of detail)addBlackOutline(mesh,1.035,1.035,1.035);
-      }
-      if(batchable.has(prop.kind)){
-        let roots=staticRoots.get(propsGroup);
-        if(!roots){roots=[];staticRoots.set(propsGroup,roots);}
-        roots.push(...added);
-      }
-    }
-
-    for(const [chunk,roots] of staticRoots)batchStaticProps(chunk,roots);
-
-    // Each chunk shares a draw call for courtyard and themed scenery.
-    for (const [ck, geos] of courtyardChunkGeos.entries()) {
-      if (geos.length === 0) continue;
-      const merged = mergeGeometries(geos, false);
-      for (const g of geos) g.dispose();
-      if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, COURTYARD_MATERIAL);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      const grp = this.chunks.propChunks.get(ck);
-      if (grp) grp.add(mesh);
-    }
-
-    for(const [key,geos] of courtyardOutlines){
-      const outline=mergeGeometries(geos);
-      for(const geo of geos)geo.dispose();
-      if(outline)this.chunks.propChunks.get(key)?.add(new THREE.Mesh(outline,OUTLINE_MAT));
-    }
-    this.chunks.update(map.spawn.x, map.spawn.z);
   }
 }

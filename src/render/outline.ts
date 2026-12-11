@@ -1,5 +1,7 @@
 // The black outline every chunky 3D prop wears: the same mesh, slightly larger and inside out.
 import * as THREE from 'three';
+// Three.js settles draw-order ties by which material was made first, so this one is made after the courtyard's.
+import './courtyardArt';
 
 export const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x11151d, side: THREE.BackSide });
 
