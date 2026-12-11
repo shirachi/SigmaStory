@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 // The slower integration suites in tests/*.mjs keep running under `npm test`.
 export default defineConfig({
   test: {
-    include: ['tests/unit/**/*.test.ts'],
+    include: ['tests/*.test.ts', 'tests/unit/**/*.test.ts'],
     environment: 'node',
     testTimeout: 20_000,
     restoreMocks: true,

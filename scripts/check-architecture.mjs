@@ -64,6 +64,27 @@ export function layerViolation(file, spec) {
   return hit ? `imports ${hit}` : null;
 }
 
+const LAYER_FIXES = {
+  'src/render/': 'Put the shape or number both sides need in a pure module under src/sim/ (plain numbers, no Three.js) and import it from both. Copy how src/sim/tidalWave.ts defines the wave once for the hit test and for src/render/skillVfx.ts.',
+  'src/ui/': 'Push a SimEvent (for example { type: "toast", ... }, see src/sim/types.ts) or put the value on WorldSnapshot, and let src/main.ts hand it to the HUD.',
+  'src/assets/': 'Refer to art by its id string and let src/render/ look the sprite up. If it is game data and not art, move it to src/data/.',
+  'src/audio/': 'Push { type: "sfx", sound: "..." } onto the events array; src/main.ts plays it.',
+  'src/input/': 'Add the player intent as a field of InputState in src/sim/types.ts; src/input/inputManager.ts fills it in.',
+};
+const THREE_FIX = 'Do the maths on plain x, y and z numbers in src/sim/. If a visual needs the same shape, define it once in a pure module both sides import, the way src/sim/tidalWave.ts does, and build the Three.js mesh from it in src/render/.';
+const ENTRY_FIX = 'Pass the value in: make it an argument of the function, or of the GameWorld method that src/main.ts calls.';
+
+export function layerFix(file, spec) {
+  if (spec === 'three' || spec.startsWith('three/')) return THREE_FIX;
+  const target = posix.normalize(posix.join(posix.dirname(file), spec)) + '/';
+  const dir = FORBIDDEN_DIRS.find((d) => target.startsWith(d));
+  return dir ? LAYER_FIXES[dir] : ENTRY_FIX;
+}
+
+export function instruct(rule, why, fix) {
+  return `${rule}\n      Why: ${why}\n      Fix: ${fix}`;
+}
+
 export function constitutionBlock(text) {
   const start = text.indexOf(BLOCK_START);
   const end = text.indexOf(BLOCK_END);
@@ -84,7 +105,11 @@ function main() {
     if (file.endsWith('.ts')) {
       for (const spec of importSpecifiers(text)) {
         const why = layerViolation(file, spec);
-        if (why) problems.push(`LAYER   ${file} ${why} ('${spec}'). src/sim and src/data must stay renderer-free: share pure constants the tidalWave.ts / viewMetrics.ts way.`);
+        if (why) problems.push(instruct(
+          `LAYER   ${file} ${why} ('${spec}'). Files in src/sim/ and src/data/ may not, not even with "import type".`,
+          'The simulation must run without a screen, so tests can replay it exactly and a display change can never alter the game rules.',
+          layerFix(file, spec),
+        ));
       }
     }
   }
@@ -92,19 +117,35 @@ function main() {
   for (const [file, ceiling] of Object.entries(baseline.monoliths)) {
     const lines = sizes.get(file);
     if (lines === undefined) continue; // fully extracted: nothing left to freeze
-    if (lines > ceiling) problems.push(`FROZEN  ${file} is ${lines} lines, over its frozen ceiling of ${ceiling}. Put the new code in its own module (use the extract-monolith-slice skill) instead of growing a monolith.`);
+    if (lines > ceiling) problems.push(instruct(
+      `FROZEN  ${file} is ${lines} lines, ${lines - ceiling} over its frozen ceiling of ${ceiling}.`,
+      'This file was split up because agents broke unrelated features each time they edited it. Its ceiling only ever goes down.',
+      'Move the code you added into a new module and leave only the import and the call here. If the call alone does not fit, first extract something else with the extract-monolith-slice skill (.claude/skills/extract-monolith-slice/SKILL.md). Do not raise the number in scripts/architecture-baseline.json.',
+    ));
   }
 
   const grandfathered = new Set(baseline.grandfathered);
   for (const [file, lines] of sizes) {
     if (file in baseline.monoliths || grandfathered.has(file)) continue;
-    if (lines >= MAX_LINES) problems.push(`SIZE    ${file} is ${lines} lines; new modules must stay under ${MAX_LINES} with one clear responsibility. Split it.`);
+    if (lines >= MAX_LINES) problems.push(instruct(
+      `SIZE    ${file} is ${lines} lines. A module must stay under ${MAX_LINES}.`,
+      'A file an agent can read in one go, with one job, is one it can change without breaking something else.',
+      'Split it by responsibility: move one self-contained group of functions to a new file beside it, and list that file in docs/FEATURE_MAP.md. src/sim/skillRelease.ts handing work to warriorSkills.ts, mageSkills.ts and archerSkills.ts is the pattern. Do not add the file to "grandfathered" in scripts/architecture-baseline.json.',
+    ));
   }
 
   const claude = constitutionBlock(readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8'));
   const agents = constitutionBlock(readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
-  if (claude === null || agents === null) problems.push('DOCS    CLAUDE.md and AGENTS.md must each contain the constitution block between its start/end markers.');
-  else if (claude !== agents) problems.push('DOCS    The constitution block differs between CLAUDE.md and AGENTS.md. Edit one and copy it to the other.');
+  if (claude === null || agents === null) problems.push(instruct(
+    'DOCS    CLAUDE.md or AGENTS.md has lost its constitution block.',
+    'Claude Code reads CLAUDE.md, while Codex and Antigravity read AGENTS.md. An agent that cannot see the rules breaks them.',
+    `Restore the text between ${BLOCK_START} and ${BLOCK_END} in both files (git show HEAD:CLAUDE.md has the last good copy).`,
+  ));
+  else if (claude !== agents) problems.push(instruct(
+    'DOCS    The constitution block differs between CLAUDE.md and AGENTS.md.',
+    'Claude Code reads CLAUDE.md, while Codex and Antigravity read AGENTS.md. Different copies mean agents working to different rules.',
+    `Copy everything between ${BLOCK_START} and ${BLOCK_END} from the file you meant to edit over the same block in the other one.`,
+  ));
 
   if (ratchet) {
     let changed = 0;

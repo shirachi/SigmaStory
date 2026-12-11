@@ -29,7 +29,6 @@ export type Theme = 'hotdog' | 'pizza' | 'holy' | 'plasma' | 'star' | 'brass' | 
 
 // 0 broken (L1–5) · 1 crude (L6–15) · 2 solid (L16–35) · 3 fine (L36–55) · 4 premium (L56–75) · 5 legendary (L76+)
 export type Tier = 0 | 1 | 2 | 3 | 4 | 5;
-export const TIER_NAMES = ['broken', 'crude', 'solid', 'fine', 'premium', 'legendary'] as const;
 const TIER_LEVELS = [1, 6, 16, 36, 56, 76];
 
 /** Step function of level only, so equipment tiers are monotonic in level by construction. */

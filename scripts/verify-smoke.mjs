@@ -26,6 +26,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const SEED = Number(process.env.SMOKE_SEED) || (Date.now() % 1_000_000_000);
 const STEPS = Number(process.env.SMOKE_STEPS) || 320;
+const SHOTS = process.env.SMOKE_SHOTS;
 const CLASSES = ['Warrior', 'Mage', 'Archer'];
 const VETERAN_LEVEL = 45; // past double jump and the mount (Lv.10), the 3rd job (Lv.30) and a full 3rd tab (Lv.41)
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
@@ -97,6 +98,7 @@ try {
     if (want) await page.waitForFunction(() => /Pos: x=/.test(document.querySelector('[data-role="debug-body"]')?.textContent ?? ''), null, { timeout: 10_000 * PACE });
   };
   const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(resolve(SHOTS), `${name}.png`) }); };
 
   let heroClass = CLASSES[0];
   let returnedToMenu = 0;
@@ -192,6 +194,7 @@ try {
   assert(first.pos && first.pos.every(Number.isFinite), 'The F3 overlay shows no finite position.');
   assert(!first.hasNaN, 'The F3 overlay shows NaN, undefined or Infinity.');
   assert(first.hp && first.hp[0] > 0 && first.hp[0] <= first.hp[1], `A new hero should be alive with sane HP, got ${first.hp}.`);
+  await shot('world');
   const walked = await assertCanMove('fresh hero');
 
   const untilGrounded = () => page.waitForFunction(() => /State: ground/.test(document.querySelector('[data-role="debug-body"]')?.textContent ?? ''), null, { timeout: 15_000 * PACE });
@@ -216,6 +219,7 @@ try {
     await page.keyboard.press(code);
     await wait(150);
     assert.deepEqual(await openModals(), [modal], `[${code}] should open the ${modal} panel`);
+    await shot(modal);
     await page.keyboard.press(code);
     await wait(150);
     assert.deepEqual(await openModals(), [], `[${code}] should close the ${modal} panel`);
@@ -234,6 +238,7 @@ try {
     await wait(80);
     journalTabs[tab] = await page.evaluate(() => document.querySelector('[data-modal="journal"]').textContent.trim().length);
     assert(journalTabs[tab] > 40, `The journal's ${tab} tab rendered nothing.`);
+    await shot(`journal-${tab.toLowerCase()}`);
     failFast();
   }
   await page.keyboard.press('KeyB');

@@ -8,7 +8,6 @@ import { EXPANSION_ITEMS, EXPANSION_LOOT } from './gearExpansion';
 // ARCH SIGMA SKILLS (1st Tier Lv.1/4/7/10 + 2nd Evolved Tier Unlocked at Lv.15!)
 // 4th Ultimate skills have 15s CD, massive visuals & multi-line damage hits!
 // ============================================================================
-export { SKILL_UNLOCK_LEVELS } from '../sim/progression';
 export const SECOND_JOB_LEVEL = 15;
 /** 3rd Arch Sigma Skills unlock here (MapleStory-style third advancement). */
 export const THIRD_JOB_LEVEL = 30;

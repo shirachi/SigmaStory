@@ -10,6 +10,7 @@
     "verify:slice": "node scripts/compare-slice.mjs",
     "smoke": "node scripts/verify-smoke.mjs",
     "check:arch": "node scripts/check-architecture.mjs",
+    "lint:dead-code": "knip",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.175.0",
+    "knip": "^6.55.0",
     "playwright-core": "^1.66.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

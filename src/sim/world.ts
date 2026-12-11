@@ -22,6 +22,7 @@ import {
 import { COUPON, EARTH, HOMESTEADS } from './travellerHomes';
 import { applyVenom, createInitialMobs, createRoomMob, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
+import { checkSimulationInvariants, INVARIANTS_ENABLED } from './invariants';
 import { HOT_DOG_GATE, HOT_DOG_GATE_ALERT, HOT_DOG_GATE_BARRIER_ID, HOT_DOG_GATE_QUEST_ID, isHotDogGateOpen, syncHotDogGate } from './hotDogGate';
 import { activeMainQuest, MAIN_GATE_QUEST_ID, questLabel, stepMainLineVisits, syncMainLine } from './mainLine';
 import {
@@ -88,6 +89,7 @@ export class GameWorld {
   private onCloudSave?: (payload: PlayerSavePayload) => void;
 
   private tickCount = 0;
+  private overlapTicks = 0;
   private accumulator = 0;
   // Render interpolation: hero position before / after the latest fixed tick.
   private prevX = 0; private prevY = 0; private prevZ = 0;
@@ -1010,6 +1012,9 @@ export class GameWorld {
       }
       this.tickCount++;
       this.accumulator -= FIXED_DT;
+      if (INVARIANTS_ENABLED) {
+        this.overlapTicks = checkSimulationInvariants({ player: this.player, map: this.liveMap, tick: this.tickCount, overlapTicks: this.overlapTicks });
+      }
     }
 
     const alpha = Math.min(1, Math.max(0, this.accumulator / FIXED_DT));

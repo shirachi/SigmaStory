@@ -1,6 +1,6 @@
 # CLAUDE.md — Claude Code Instructions for SigmaStory
 
-Read [`AGENTS.md`](./AGENTS.md) for the complete architecture map, world coordinate layout (`512 × 476`), FPS rules, art rules, and gameplay invariants, and read [`LORE.md`](./LORE.md) before writing storyline dialogue, quests, or relics.
+Read [`AGENTS.md`](./AGENTS.md) for the complete architecture map, world coordinate layout (`1030 × 563`), FPS rules, art rules, and gameplay invariants, [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) for which files own each system and how to reach it in the game, and [`LORE.md`](./LORE.md) before writing storyline dialogue, quests, or relics.
 
 ## Game Studios workflows
 
@@ -29,6 +29,9 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 - A failing check is fixed at its cause. Never delete, skip or loosen a test, a baseline or a pinned value to get green; if a pinned value must change because behaviour changed on purpose, say so in the commit message.
 - Never hand-edit a hash in `tests/unit/pins/`. When map content or balance changed on purpose, regenerate the pins with `SIGMA_DUMP_PINS=<dir> npm run test:unit` and copy the dumped values in.
 - New pure logic ships with a unit test in `tests/unit/`. A new zone, boss, quest chain or gear set follows the `add-content-pack` skill.
+- **Evidence bundle.** Never mark a task complete without attaching concrete proof to the report (how: the `verify-game` skill):
+  - After a change in `src/ui/`, `src/render/` or any CSS: a headless Playwright or Antigravity screenshot that you have looked at, confirming the rendered screen or panel has no layout overlap and no blank canvas.
+  - After a change in `src/sim/` or `src/data/`: the exact terminal test output showing the simulation numbers before and after (damage rolls, EXP curves, drop rates or save migration).
 
 ### 4. Project skills
 | Skill | File | Use it when |
@@ -36,8 +39,13 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 | `verify-game` | `.claude/skills/verify-game/SKILL.md` | Before calling any task done, and after every extraction |
 | `extract-monolith-slice` | `.claude/skills/extract-monolith-slice/SKILL.md` | Moving one self-contained feature out of a frozen monolith |
 | `add-content-pack` | `.claude/skills/add-content-pack/SKILL.md` | Adding a zone, boss, quest chain or gear set |
+| `interrogate-diff` | `.claude/skills/interrogate-diff/SKILL.md` | Reviewing a commit you did not write, before it is merged |
 
 Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the mirrors in `.agents/skills/sigma-*`; any other harness can open the files above directly.
+
+### 5. Upkeep
+- Whenever you add, move, or split a game system, you must update `docs/FEATURE_MAP.md` in the same commit.
+- Once a week, run `npm run lint:dead-code` (knip) and delete what it reports, in a commit of its own. Before deleting an export, search `tests/*.mjs` for its name: those suites load modules in a way knip cannot see. If one uses it, add the name to `tests/loadedByIntegrationSuites.ts` instead. Never add an ignore to `knip.json` to get green.
 <!-- constitution:end -->
 
 ## Critical Startup Rules

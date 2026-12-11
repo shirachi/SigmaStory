@@ -55,7 +55,6 @@ export {
   respawnSecondsRemaining, triggerPlayerDeath, respawnPlayer, applyHazardDamage, applyLaserKnockback, damagePlayer,
 } from './playerHealth';
 export { rollPlayerDamage, onMobKilledByPlayer } from './skillHits';
-export { WING_FOLLOW_THROUGH } from './skillCast';
 
 export const TOWN_TELEPORT_COOLDOWN_SEC = 180;
 

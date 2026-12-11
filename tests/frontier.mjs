@@ -761,7 +761,7 @@ try {
   w.player.level=16;
   learnAll(w.player);
   player.setPlayerJobTier(w.player,2,[]);
-  w.player.mp=100;
+  w.player.mp=w.player.maxMp;
   const slashes=[];
   for(let i=0;i<30;i++){
     const s=w.update(1/60,{...idle,skillSlotPressed:i===0?1:null});

@@ -3,8 +3,6 @@ import { createInitialPlayer, recalcPlayerDerivedStats } from '../../../src/sim/
 import type { TierRanks } from '../../../src/sim/progression';
 import type { GameMap, PlayerClass, PlayerState } from '../../../src/sim/types';
 
-export { IDLE } from './trace';
-
 export const CLASSES: readonly PlayerClass[] = ['Warrior', 'Mage', 'Archer'];
 
 /**
