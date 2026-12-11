@@ -40,6 +40,7 @@ import {
 import { CameraController } from './camera';
 import { DropVisuals } from './dropVisuals';
 import { addBlackOutline, OUTLINE_MAT } from './outline';
+import { ParticlePool } from './particlePool';
 import { SkillVfx } from './skillVfx';
 import { SnailMount } from './snailMount';
 
@@ -51,16 +52,6 @@ const VERTICAL_SPRITE_SCALE = 1 / CAMERA_COS_PITCH;
 const PROP_CHUNK = 16;
 const TERRAIN_CHUNK = 16;
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
-
-interface DustParticle {
-  mesh: THREE.Mesh;
-  vx: number;
-  vy: number;
-  vz: number;
-  life: number;
-  maxLife: number;
-  gravity?: number;
-}
 
 interface SlashVfx {
   mesh: THREE.Mesh;
@@ -211,7 +202,7 @@ export class GameRenderer {
   private readonly playerShadow: THREE.Mesh;
 
   private readonly waterMeshes: Array<{ mesh: THREE.Mesh; tex: THREE.CanvasTexture; baseY: number; isLava: boolean; cx: number; cz: number }> = [];
-  private readonly particles: DustParticle[] = [];
+  private readonly particles: ParticlePool;
   private readonly slashEffects: SlashVfx[] = [];
   private readonly ringEffects: RingVfx[] = [];
   private readonly lineEffects: LineVfx[] = [];
@@ -272,10 +263,8 @@ export class GameRenderer {
   private readonly flamingSlashTexture = createFlamingSlashTexture();
   private readonly slashGeo = new THREE.PlaneGeometry(2.88, 2.88);
   private readonly flamingSlashGeo = new THREE.PlaneGeometry(5.3, 5.3);
-  private readonly particleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   private readonly projOrbGeo = new THREE.SphereGeometry(0.18, 6, 6);
   private readonly projArrowGeo = new THREE.BoxGeometry(0.55, 0.08, 0.08);
-  private readonly particleMat = new THREE.MeshBasicMaterial({ color: 0xeef2d8, transparent: true, opacity: 0.85 });
 
   private landingTimer = 0;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -322,6 +311,7 @@ export class GameRenderer {
     this.scene.add(sun.target);
     this.sun = sun;
 
+    this.particles = new ParticlePool(this.scene);
     this.drops = new DropVisuals(this.scene);
     this.tiles = createTileTextures();
     this.mobSprites = createMobSprites();
@@ -367,7 +357,7 @@ export class GameRenderer {
     this.scene.add(this.playerShadow);
     this.skillVfx = new SkillVfx(
       this.scene,
-      (x, y, z, vx, vy, vz, color, life, gravity) => this.spawnSpark(x, y, z, vx, vy, vz, color, life, gravity),
+      (x, y, z, vx, vy, vz, color, life, gravity) => this.particles.spawnSpark(x, y, z, vx, vy, vz, color, life, gravity),
       (x, y, z, radius, color) => this.spawnRingVfx(x, y, z, radius, color),
     );
   }
@@ -536,7 +526,7 @@ export class GameRenderer {
       wm.tex.offset.y = Math.sin(this.elapsedTime * (wm.isLava ? 0.8 : 1.3) + wm.cx) * 0.08;
       // Occasional tiny rising lava ember spark when player is near a lava pool
       if (wm.isLava && Math.hypot(player.x - wm.cx, player.z - wm.cz) < 16 && Math.random() < dt * 2.4) {
-        this.spawnBurst(
+        this.particles.spawnBurst(
           wm.cx + (Math.random() - 0.5) * 3.0,
           wm.baseY + 0.08,
           wm.cz + (Math.random() - 0.5) * 2.0,
@@ -546,7 +536,7 @@ export class GameRenderer {
       }
     }
 
-    this.updateParticles(dt);
+    this.particles.update(dt);
     this.updateSlashEffects(dt);
     this.updateRingEffects(dt);
     this.updateLineEffects(dt);
@@ -606,7 +596,7 @@ export class GameRenderer {
     switch (ev.type) {
       case 'jumped':
         this.landingTimer = 0;
-        this.spawnBurst(ev.x, ev.y + 0.05, ev.z, 5, 0xeef2d8);
+        this.particles.spawnBurst(ev.x, ev.y + 0.05, ev.z, 5, 0xeef2d8);
         break;
       case 'double_jumped': {
         this.landingTimer = 0;
@@ -617,7 +607,7 @@ export class GameRenderer {
       }
       case 'landed':
         this.landingTimer = ev.impactSpeed > 7 ? 0.14 : 0.095;
-        this.spawnBurst(ev.x, ev.y + 0.05, ev.z, ev.impactSpeed > 7 ? 7 : 4, 0xeef2d8);
+        this.particles.spawnBurst(ev.x, ev.y + 0.05, ev.z, ev.impactSpeed > 7 ? 7 : 4, 0xeef2d8);
         break;
       case 'slash':
         this.spawnSlashArc(ev.x, ev.y, ev.z, ev.angle, false, ev.reach);
@@ -626,7 +616,7 @@ export class GameRenderer {
         this.flameFlashTimer = 0.28;
         this.triggerShake(0.26, 0.16);
         this.spawnSlashArc(ev.x, ev.y, ev.z, ev.angle, true, ev.reach);
-        this.spawnBurst(ev.x + Math.cos(ev.angle) * 2.1, ev.y, ev.z + Math.sin(ev.angle) * 2.1, 18, 0xff7b00);
+        this.particles.spawnBurst(ev.x + Math.cos(ev.angle) * 2.1, ev.y, ev.z + Math.sin(ev.angle) * 2.1, 18, 0xff7b00);
         break;
       case 'aoe_burst':
         this.triggerShake(0.24, 0.16);
@@ -634,14 +624,14 @@ export class GameRenderer {
         if (ev.radius >= 3.8) {
           this.spawnRingVfx(ev.x, ev.y + 0.12, ev.z, ev.radius * 0.68, 0xfff3b0);
         }
-        this.spawnBurst(ev.x, ev.y, ev.z, ev.radius >= 3.8 ? 20 : 12, ev.color);
+        this.particles.spawnBurst(ev.x, ev.y, ev.z, ev.radius >= 3.8 ? 20 : 12, ev.color);
         break;
       case 'chain_arc':
         this.spawnChainLine(ev.x1, ev.y1, ev.z1, ev.x2, ev.y2, ev.z2, ev.color);
         break;
       case 'dash_blink':
-        this.spawnBurst(ev.fromX, ev.y, ev.fromZ, 8, ev.color);
-        this.spawnBurst(ev.toX, ev.y, ev.toZ, 8, ev.color);
+        this.particles.spawnBurst(ev.fromX, ev.y, ev.fromZ, 8, ev.color);
+        this.particles.spawnBurst(ev.toX, ev.y, ev.toZ, 8, ev.color);
         break;
       case 'camera_lock':
         this.cameraController.lockForMovementSkill();
@@ -649,11 +639,11 @@ export class GameRenderer {
         break;
       case 'dummy_hit':
         this.triggerDummyHit(ev.propId, ev.hitDirX, ev.hitDirZ);
-        this.spawnBurst(ev.x, ev.y - 0.55, ev.z, ev.isFlaming ? 9 : 5, ev.isFlaming ? 0xff7b00 : 0xffe066);
+        this.particles.spawnBurst(ev.x, ev.y - 0.55, ev.z, ev.isFlaming ? 9 : 5, ev.isFlaming ? 0xff7b00 : 0xffe066);
         break;
       case 'mob_hit':
         if (ev.isCrit || ev.isFlaming) this.triggerShake(0.18, 0.1);
-        this.spawnBurst(ev.x, ev.y - 0.3, ev.z, ev.killed ? 14 : 6, ev.isFlaming ? 0xff7b00 : 0xffe066);
+        this.particles.spawnBurst(ev.x, ev.y - 0.3, ev.z, ev.killed ? 14 : 6, ev.isFlaming ? 0xff7b00 : 0xffe066);
         break;
       case 'player_hit':
         this.triggerShake(0.28, 0.16);
@@ -662,19 +652,19 @@ export class GameRenderer {
       case 'level_up':
       case 'rank_up':
         this.spawnRingVfx(ev.x, ev.y - 0.8, ev.z, 2.4, 0xffd166);
-        this.spawnBurst(ev.x, ev.y - 0.4, ev.z, 18, 0xfff3b0);
+        this.particles.spawnBurst(ev.x, ev.y - 0.4, ev.z, 18, 0xfff3b0);
         break;
       case 'player_burn_fx':
-        this.spawnBurst(ev.x, ev.y, ev.z, 5, Math.random() < 0.5 ? 0xff5400 : 0xffbe0b);
+        this.particles.spawnBurst(ev.x, ev.y, ev.z, 5, Math.random() < 0.5 ? 0xff5400 : 0xffbe0b);
         break;
       case 'swim_splash':
-        this.spawnBurst(ev.x, ev.y, ev.z, 4, ev.lava ? 0xff6b1a : 0x74c0fc);
+        this.particles.spawnBurst(ev.x, ev.y, ev.z, 4, ev.lava ? 0xff6b1a : 0x74c0fc);
         break;
       case 'ground_slam':
         this.triggerShake(0.32, 0.22);
         this.spawnRingVfx(ev.x, ev.y, ev.z, ev.radius, ev.color);
         this.spawnRingVfx(ev.x, ev.y + 0.14, ev.z, ev.radius * 0.62, 0xfff3b0);
-        this.spawnBurst(ev.x, ev.y + 0.2, ev.z, 24, ev.color);
+        this.particles.spawnBurst(ev.x, ev.y + 0.2, ev.z, 24, ev.color);
         break;
       case 'boss_phase': {
         // Phase roar: big shake, double shock ring and a capped burst (spawnBurst respects the cap).
@@ -682,7 +672,7 @@ export class GameRenderer {
         this.triggerShake(ev.enraged ? 0.62 : 0.42, ev.final ? 1.15 : 0.9);
         this.spawnRingVfx(ev.x, ev.y + 0.12, ev.z, ev.final ? 7 : 5.5, color);
         this.spawnRingVfx(ev.x, ev.y + 0.24, ev.z, 3.2, 0xfff3b0);
-        this.spawnBurst(ev.x, ev.y + 1.2, ev.z, 18, color);
+        this.particles.spawnBurst(ev.x, ev.y + 1.2, ev.z, 18, color);
         break;
       }
       case 'scissor_slash':
@@ -709,8 +699,8 @@ export class GameRenderer {
       case 'alien_laser':
         this.triggerShake(0.35, 0.22);
         this.spawnAlienLaserBeam(ev.x1, ev.y1, ev.z1, ev.x2, ev.y2, ev.z2);
-        this.spawnBurst(ev.x1, ev.y1, ev.z1, 10, 0x3ef7ff);
-        this.spawnBurst(ev.x2, ev.y2, ev.z2, 18, 0xff3df2);
+        this.particles.spawnBurst(ev.x1, ev.y1, ev.z1, 10, 0x3ef7ff);
+        this.particles.spawnBurst(ev.x2, ev.y2, ev.z2, 18, 0xff3df2);
         break;
     }
   }
@@ -779,24 +769,14 @@ export class GameRenderer {
     this.spawnRingVfx(behindX, y, behindZ, 1.1, 0xffffff);
 
     // Streaking backward boost sparks behind the character
-    if (this.particles.length <= 90) {
+    if (this.particles.count <= 90) {
       for (let i = 0; i < 10; i++) {
         const spread = (Math.random() - 0.5) * 0.8;
         const speed = 2.6 + Math.random() * 2.4;
         const a = Math.atan2(-dirZ, -dirX) + spread;
-        const pMat = this.particleMat.clone();
-        pMat.color.setHex(i % 2 === 0 ? color : 0xffffff);
-        const pMesh = new THREE.Mesh(this.particleGeo, pMat);
+        const pMesh = this.particles.make(i % 2 === 0 ? color : 0xffffff);
         pMesh.position.set(behindX, y + 0.1 + Math.random() * 0.35, behindZ);
-        this.scene.add(pMesh);
-        this.particles.push({
-          mesh: pMesh,
-          vx: Math.cos(a) * speed,
-          vy: 0.4 + Math.random() * 1.1,
-          vz: Math.sin(a) * speed,
-          life: 0,
-          maxLife: 0.28 + Math.random() * 0.14,
-        });
+        this.particles.launch(pMesh, Math.cos(a) * speed, 0.4 + Math.random() * 1.1, Math.sin(a) * speed, 0.28 + Math.random() * 0.14);
       }
     }
   }
@@ -869,58 +849,6 @@ export class GameRenderer {
     const line = new THREE.Line(lineGeo, lineMat);
     this.scene.add(line);
     this.lineEffects.push({ line, life: 0, maxLife: 0.36 });
-  }
-
-  /** One particle with an explicit velocity (skill embers, beam sparks); respects the 90-particle combat cap. */
-  private spawnSpark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life: number, gravity: number): void {
-    if (this.particles.length >= 90) return;
-    const mat = this.particleMat.clone();
-    mat.color.setHex(color);
-    const mesh = new THREE.Mesh(this.particleGeo, mat);
-    mesh.position.set(x, y, z);
-    this.scene.add(mesh);
-    this.particles.push({ mesh, vx, vy, vz, life: 0, maxLife: life, gravity });
-  }
-
-  private spawnBurst(x: number, y: number, z: number, count: number, colorHex: number): void {
-    if (this.particles.length > 90) return;
-    for (let i = 0; i < count; i++) {
-      const a = (Math.PI * 2 * i) / count + Math.random() * 0.5;
-      const speed = 1.4 + Math.random() * 2.0;
-      const mat = this.particleMat.clone();
-      mat.color.setHex(colorHex);
-      const mesh = new THREE.Mesh(this.particleGeo, mat);
-      mesh.position.set(x, y, z);
-      this.scene.add(mesh);
-      this.particles.push({
-        mesh,
-        vx: Math.cos(a) * speed,
-        vy: 1.6 + Math.random() * 2.0,
-        vz: Math.sin(a) * speed,
-        life: 0,
-        maxLife: 0.28 + Math.random() * 0.16,
-      });
-    }
-  }
-
-  private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life += dt;
-      if (p.life >= p.maxLife) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.vy -= (p.gravity ?? 5.0) * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
-      const t = 1 - p.life / p.maxLife;
-      p.mesh.scale.setScalar(t);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.85;
-    }
   }
 
   private buildButterflies(map:GameMap): void {
@@ -1018,7 +946,7 @@ export class GameRenderer {
     // Biome & Town-correlated ambient particles (lightweight & strictly capped for 140+ FPS!)
     if (snapshot.room || this.reducedMotion.matches) return;
     this.ambientParticleTimer += dt;
-    if (this.ambientParticleTimer < 0.17 || this.particles.length > 74) return;
+    if (this.ambientParticleTimer < 0.17 || this.particles.count > 74) return;
     this.ambientParticleTimer = 0;
 
     let colorHex = 0xffe066;
@@ -1076,24 +1004,13 @@ export class GameRenderer {
       spawnY = player.y + 0.3 + Math.random() * 1.4;
     }
 
-    const mat = this.particleMat.clone();
-    mat.color.setHex(colorHex);
-    const mesh = new THREE.Mesh(this.particleGeo, mat);
+    const mesh = this.particles.make(colorHex);
     mesh.position.set(
       player.x + (Math.random() - 0.5) * 20,
       spawnY,
       player.z + (Math.random() - 0.5) * 20,
     );
-    this.scene.add(mesh);
-    this.particles.push({
-      mesh,
-      vx,
-      vy,
-      vz,
-      life: 0,
-      maxLife: 1.7 + Math.random() * 0.8,
-      gravity: 0,
-    });
+    this.particles.launch(mesh, vx, vy, vz, 1.7 + Math.random() * 0.8, 0);
   }
 
   private updateSlashEffects(dt: number): void {
