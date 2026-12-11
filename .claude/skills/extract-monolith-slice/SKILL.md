@@ -33,6 +33,7 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 - Keep the exact call order and timing: the same `update` cadence, the same DOM write points, the same draw order. A HUD panel that diffed its DOM writes still diffs them.
 - Tests import by path. If a test imports a moved symbol, re-export it from the old file or update the test's import, and nothing else in the test.
 - Layer rule: a module under `src/sim/` or `src/data/` never imports `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/` or `three`. Shared numbers go in a pure `src/sim/` module the way `tidalWave.ts` and `viewMetrics.ts` do.
+- Render slices: Three.js settles draw-order ties by which material was made first, so keep the order materials are created in. A module-level material is made when its file is first imported (see `src/render/outline.ts`).
 - CSS slices: move whole rule blocks into a new file and keep its place in the cascade. `style.css` is now only an ordered list of the files in `src/styles/`; check for later rules there or in `parchment.css` that override the moved ones.
 
 **Do not**, in the same pass: fix a bug you noticed, rename anything outside the slice, reformat, change a constant, "improve" an algorithm, or extract a second feature. Write those down for the report.
@@ -56,10 +57,6 @@ A check that fails means the wiring is wrong. Never loosen a test, a pin or a ba
 - List what the automated checks cannot see for this slice and should be looked at in the game (sound, for example, and anything the tour in `scripts/lib/sliceTour.mjs` never reaches).
 - List the unrelated problems you noticed and left alone.
 
-## Suggested order (lowest coupling first)
+## What is left
 
-`hud.ts`: Admin Console, DPS meter, NPC shop dialog, settings panel, world plates.
-`scene.ts`: snail mount visual, weather particles, drop meshes, floating damage, prop factories.
-`style.css`: done, split into `src/styles/` in cascade order.
-`player.ts`: per-skill release code into one module per class tier; stat aggregation.
-`map.ts`: one region builder at a time, following `hotDogKingdom.ts` / `frontierMap.ts`.
+All five monoliths have been split, and the files are small now. `hud.ts` and `scene.ts` are the two still over 450 lines: what remains in them is the wiring between panels and between render modules, so extract from them only when a feature has grown back in.
