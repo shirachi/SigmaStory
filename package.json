@@ -4,20 +4,30 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "verify:fast": "node scripts/verify.mjs --fast",
+    "verify:smoke": "node scripts/verify-smoke.mjs",
+    "smoke": "node scripts/verify-smoke.mjs",
+    "check:arch": "node scripts/check-architecture.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:unit:watch": "vitest",
     "test": "node tests/frontier.mjs && node tests/third-job.mjs && node tests/frame-pacing.mjs && node tests/places.mjs && node tests/landmarks.mjs",
-    "start": "node scripts/launcher.mjs",
-    "dev": "vite",
-    "server": "node server/index.mjs",
+    "test:extended": "node tests/mount-and-woods.mjs && node tests/nightfall.mjs && node tests/admin-level.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "dev": "vite",
+    "server": "node server/index.mjs",
+    "start": "node scripts/launcher.mjs"
   },
   "dependencies": {
     "three": "^0.175.0"
   },
   "devDependencies": {
     "@types/three": "^0.175.0",
+    "playwright-core": "^1.66.0",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^4.1.12"
   }
 }

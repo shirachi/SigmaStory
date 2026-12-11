@@ -1,0 +1,29 @@
+{
+  "note": "Ceilings only go down. Run: node scripts/check-architecture.mjs --ratchet after an extraction. Never raise a number or add a file here to make the check pass.",
+  "monoliths": {
+    "src/render/scene.ts": 4012,
+    "src/ui/hud.ts": 3726,
+    "src/style.css": 2811,
+    "src/sim/map.ts": 2812,
+    "src/sim/player.ts": 2418
+  },
+  "grandfathered": [
+    "src/assets/heroArt.ts",
+    "src/assets/hotDogSprites.ts",
+    "src/assets/itemIcons.ts",
+    "src/assets/mobSprites.ts",
+    "src/assets/skillIcons.ts",
+    "src/assets/tileTextures.ts",
+    "src/data/items.ts",
+    "src/data/quests.ts",
+    "src/data/townQuests.ts",
+    "src/render/skillVfx.ts",
+    "src/sim/bossPhases.ts",
+    "src/sim/interiors.ts",
+    "src/sim/mobs.ts",
+    "src/sim/types.ts",
+    "src/sim/world.ts",
+    "src/ui/fieldGuide.ts",
+    "src/ui/parchment.css"
+  ]
+}

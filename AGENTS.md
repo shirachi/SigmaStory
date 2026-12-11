@@ -8,9 +8,10 @@
 
 1. **Git Save-Slot Habit**: Treat Git commits like RPG save slots. Before starting a large refactor or switching coding harnesses, ensure the working tree is committed (or remind the user to run `Save Checkpoint.bat`). Never commit `server/database.sqlite*`, `dist/`, or `node_modules/`.
 2. **Always Verify Before Finishing**:
-   - Run `npm run build` (`tsc --noEmit && vite build`) — MUST exit 0 with zero TypeScript errors.
-   - Run `npm test` (`node tests/frontier.mjs`) — verifies items, quests, gear sets, skill animation phases, interiors, bosses, and walkable routes. Note any test expectations that need updating if map coordinates intentionally moved.
+   - Run `npm run verify` — MUST exit 0. It runs the architecture check (`npm run check:arch`), `tsc --noEmit`, the Vitest unit tests (`npm run test:unit`), `vite build`, the integration suites (`npm test` and `npm run test:extended`) and the headless smoke and input-fuzz check (`npm run verify:smoke`).
+   - `npm run verify:fast` skips the slow integration suites; use it as the inner loop, and the full `npm run verify` before a commit.
    - Respect strict `tsconfig.json` flags: `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noFallthroughCasesInSwitch: true`.
+   - Note any pinned test value that needs updating because map coordinates or balance moved on purpose, and say so in the commit message.
 3. **Using User F3 Debug Dumps**:
    - The in-game **F3 Debug Overlay** has a **Copy** button that outputs exact coordinates, tile surface/height, zone ID, hero stats, nearby mobs, window size, and FPS:
      ```text
@@ -28,6 +29,42 @@
 Use the relevant Claude Code Game Studios workflow when changing SigmaStory. Choose balance-check for tuning combat, rewards, and progression, UX review for HUD and interaction changes, and smoke-check for gameplay verification. Use the in-game coordinates and test commands in this guide as the project inputs.
 
 Claude Code discovers the installed workflows in `.claude/skills`. Codex and harnesses that read Agent Skills discover the `ccgs-*` entries in `.agents/skills`. Harnesses that only read project instructions can open the original `SKILL.md` files in [`vendor/Claude-Code-Game-Studios/.claude/skills`](./vendor/Claude-Code-Game-Studios/.claude/skills). The [`toolkit notes`](./vendor/GAME-STUDIOS.md) record the pinned revision.
+
+<!-- constitution:start -->
+## Architecture Constitution (binding for every coding agent)
+
+This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fails if the two copies differ. Edit one, copy it to the other.
+
+### 1. Hard layer boundaries
+- `src/sim/` is the fixed 60 Hz deterministic simulation and `src/data/` is its content. Neither may import from `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/`, `src/main.ts`, `src/displaySettings.ts` or `three`, not even with `import type`.
+- The simulation advances only through `GameWorld.update` in `FIXED_DT` ticks. New simulation code takes time from the tick (`dt`, tick counters), never from the DOM, a canvas or a wall clock, and takes randomness from a seeded generator so a test can replay it. The existing `Math.random()`, `performance.now()` and `localStorage` calls in `mobs.ts`, `player.ts`, `bossPhases.ts` and `world.ts` are legacy: do not add more, and stub them in unit tests.
+- `src/render/` and `src/ui/` read simulation state and snapshots; they never mutate it. Player intent reaches the simulation through `InputState` and the `GameWorld` methods `src/main.ts` calls.
+- Geometry or constants that both a hit test and its visual need live in a pure module under `src/sim/` that both sides import: follow `src/sim/tidalWave.ts` and `src/sim/viewMetrics.ts`. Never copy a number across the boundary.
+
+### 2. Monolith freeze and size limit
+- Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/sim/map.ts`, `src/sim/player.ts`. Do not add features to them. A change there may fix a bug, delete code, or add the few lines that wire in a new module, and the file must not end up longer than its ceiling in `scripts/architecture-baseline.json`.
+- New features go in new modules with one clear responsibility, each under 450 lines. Files already over 450 lines are grandfathered in the baseline; they are not a licence to add more.
+- Ceilings only go down. After an extraction run `node scripts/check-architecture.mjs --ratchet`. Never raise a ceiling or add a file to the grandfathered list to make the check pass.
+- Shrink a monolith one slice at a time with the `extract-monolith-slice` skill: move code, change no behaviour, fix nothing else in the same commit.
+
+### 3. Mandatory verification
+- No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
+- `npm run verify:fast` (architecture, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
+- A failing check is fixed at its cause. Never delete, skip or loosen a test, a baseline or a pinned value to get green; if a pinned value must change because behaviour changed on purpose, say so in the commit message.
+- Never hand-edit a hash in `tests/unit/pins/`. When map content or balance changed on purpose, regenerate the pins with `SIGMA_DUMP_PINS=<dir> npm run test:unit` and copy the dumped values in.
+- New pure logic ships with a unit test in `tests/unit/`. A new zone, boss, quest chain or gear set follows the `add-content-pack` skill.
+
+### 4. Project skills
+| Skill | File | Use it when |
+|---|---|---|
+| `verify-game` | `.claude/skills/verify-game/SKILL.md` | Before calling any task done, and after every extraction |
+| `extract-monolith-slice` | `.claude/skills/extract-monolith-slice/SKILL.md` | Moving one self-contained feature out of a frozen monolith |
+| `add-content-pack` | `.claude/skills/add-content-pack/SKILL.md` | Adding a zone, boss, quest chain or gear set |
+
+Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the mirrors in `.agents/skills/sigma-*`; any other harness can open the files above directly.
+<!-- constitution:end -->
+
+---
 
 ## 2. Architecture Map
 
@@ -59,6 +96,10 @@ Claude Code discovers the installed workflows in `.claude/skills`. Codex and har
 | `tests/frontier.mjs` | Automated Vite SSR integration & route-walkability test suite (`npm test`) |
 | `tests/third-job.mjs` | 3rd job skill mechanics: unlocks, real hit counts, venom caps, knockback, the Tidal Surge wave vs its hit area (`src/sim/tidalWave.ts`, shared with `src/render/skillVfx.ts`), ice centurion, homing ricochets, instant-contact beam and fallback, Inferno centring, the cursor-steered wing charge (mirrored sword orbit, trails, slash arcs), Skyfall flight |
 | `tests/landmarks.mjs` | Ice Shrine room boss (wake, room combat, reset, saved win), the Mason's Tower, Saltwatch Outpost and their quest lines |
+| `tests/unit/*.test.ts` | Vitest unit tests (`npm run test:unit`): fast, deterministic pins on progression, gear slots, world layout, map sampling and player stats. Stub `Math.random` and `performance.now` |
+| `scripts/check-architecture.mjs` | `npm run check:arch`: layer boundary, monolith ceilings, the 450-line limit, and matching constitution blocks. Baseline in `scripts/architecture-baseline.json` (ceilings only go down: `--ratchet`) |
+| `scripts/verify-smoke.mjs` | `npm run verify:smoke`: headless Chromium on `dist/`, guest hero, scripted movement / jump / panels / journal, seeded input fuzz, reload and resume. Fails on any console or page error or a soft-lock. Replay with `SMOKE_SEED=<n>` |
+| `scripts/verify.mjs` | `npm run verify` / `npm run verify:fast`: runs every gate in order and prints a summary |
 
 ---
 
