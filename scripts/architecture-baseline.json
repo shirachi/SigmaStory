@@ -1,7 +1,7 @@
 {
   "note": "Ceilings only go down. Run: node scripts/check-architecture.mjs --ratchet after an extraction. Never raise a number or add a file here to make the check pass.",
   "monoliths": {
-    "src/render/scene.ts": 3667,
+    "src/render/scene.ts": 3500,
     "src/ui/hud.ts": 2689,
     "src/style.css": 10,
     "src/sim/map.ts": 2812,

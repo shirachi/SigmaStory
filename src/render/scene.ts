@@ -7,7 +7,7 @@ import { COURTYARD_MATERIAL, courtyardPropGeometry } from './courtyardArt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
-import { authoredX, authoredZ, WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
+import { authoredX, authoredZ, WEST_PAD } from '../sim/worldLayout';
 import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
@@ -37,6 +37,7 @@ import {
   WorldSnapshot,
   vectorToDirection8,
 } from '../sim/types';
+import { Ambience } from './ambience';
 import { CameraController } from './camera';
 import { DropVisuals } from './dropVisuals';
 import { addBlackOutline, OUTLINE_MAT } from './outline';
@@ -213,6 +214,7 @@ export class GameRenderer {
   private readonly enrageGlowMat = new THREE.MeshBasicMaterial({
     color: 0xff4a1a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
   });
+  private readonly ambience: Ambience;
   private readonly drops: DropVisuals;
   private readonly propChunks = new Map<number, THREE.Group>();
   private readonly terrainChunks = new Map<number, THREE.Group>();
@@ -236,24 +238,6 @@ export class GameRenderer {
   private readonly hotDogGuards: GateGuardVisual[] = [];
   /** 0 = swords crossed, 1 = stood aside; -1 until the first snapshot so loading snaps straight to the pose. */
   private hotDogGatePose = -1;
-  private readonly swingingBells: THREE.Object3D[] = [];
-  private readonly windmillSails: THREE.Object3D[] = [];
-  private readonly floatingCrystals: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
-  private readonly chestVisuals = new Map<string, { lidPivot: THREE.Group; glow: THREE.Mesh; opened: boolean }>();
-  private readonly butterflies: Array<{
-    group: THREE.Group;
-    leftWing: THREE.Mesh;
-    rightWing: THREE.Mesh;
-    angleOffset: number;
-    radius: number;
-    speed: number;
-    heightOffset: number;
-    flapSpeed: number;
-    x: number;
-    y: number;
-    z: number;
-  }> = [];
-  private ambientParticleTimer = 0;
   private readonly npcMeshes: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
   private readonly projVisuals = new Map<string, THREE.Mesh>();
   private readonly skillVfx: SkillVfx;
@@ -312,6 +296,7 @@ export class GameRenderer {
     this.sun = sun;
 
     this.particles = new ParticlePool(this.scene);
+    this.ambience = new Ambience(this.particles);
     this.drops = new DropVisuals(this.scene);
     this.tiles = createTileTextures();
     this.mobSprites = createMobSprites();
@@ -323,7 +308,7 @@ export class GameRenderer {
     this.buildBatchedTerrain(map);
     this.buildProps(map);
     this.buildNpcs(map);
-    this.buildButterflies(map);
+    this.ambience.buildButterflies(map, this.outdoors);
     this.snailMount = new SnailMount(this.scene, this.playerBillboardPivot, this.cameraController);
 
     const spriteW = 2.66;
@@ -548,7 +533,7 @@ export class GameRenderer {
     this.updateProjectiles(snapshot.projectiles);
     this.skillVfx.update(player, snapshot.summons, snapshot.projectiles, dt, this.elapsedTime);
     this.updateHazards(snapshot.hazards);
-    this.updateAmbientAtmosphere(snapshot, dt);
+    this.ambience.update(snapshot, dt, this.elapsedTime, this.reducedMotion.matches);
 
     // Subtle lively idle breathing on Town NPCs
     for (const n of this.npcMeshes) {
@@ -851,42 +836,6 @@ export class GameRenderer {
     this.lineEffects.push({ line, life: 0, maxLife: 0.36 });
   }
 
-  private buildButterflies(map:GameMap): void {
-    const wingGeo = new THREE.PlaneGeometry(0.15, 0.13);
-    const palette = [0xffe066, 0xff8fab, 0x74d7ff, 0xc77dff, 0xffb703, 0x80ed99];
-    const wingMats = palette.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
-    const habitats = [[201,154],[226,168],[207,239],[229,256],[296,249],[347,257],
-      [418,255],[454,234],[52,310],[64,347],[156,328],[180,352],[244,312],[264,348]];
-    for (const [index,[sourceX,sourceZ]] of habitats.entries()) {
-      const x=worldX(sourceX,sourceZ),z=Math.floor(worldZ(sourceZ));
-      const ground=getTileAt(map,Math.floor(x),z);
-      if (!ground?.walkable) continue;
-      for (let member=0;member<4;member++) {
-      const i=index*4+member;
-      const grp = new THREE.Group();
-      const mat = wingMats[i % wingMats.length];
-      const leftWing = new THREE.Mesh(wingGeo, mat);
-      leftWing.position.set(-0.075, 0, 0);
-      const rightWing = new THREE.Mesh(wingGeo, mat);
-      rightWing.position.set(0.075, 0, 0);
-      grp.add(leftWing, rightWing);
-      grp.visible = false;
-      this.outdoors.add(grp);
-      this.butterflies.push({
-        group: grp,
-        leftWing,
-        rightWing,
-        angleOffset: (i / 18) * Math.PI * 2,
-        x,y:ground.height,z,
-        radius: 1.2 + member*.58,
-        speed: 0.24 + (i % 4) * 0.08,
-        heightOffset: 0.95 + (i % 4) * 0.42,
-        flapSpeed: 15 + (i % 5) * 2.5,
-      });
-      }
-    }
-  }
-
   /** The causeway guards step aside (or back) when the gate state changes; loading snaps to the pose. */
   private stepHotDogGuards(open: boolean, dt: number): void {
     const target = open ? 1 : 0;
@@ -895,122 +844,6 @@ export class GameRenderer {
       : target > this.hotDogGatePose ? Math.min(1, this.hotDogGatePose + dt * 0.8) : Math.max(0, this.hotDogGatePose - dt * 0.8);
     for (const guard of this.hotDogGuards) poseHotDogGuard(guard, this.hotDogGatePose);
     this.renderer.shadowMap.needsUpdate = true;
-  }
-
-  private updateAmbientAtmosphere(snapshot: WorldSnapshot, dt: number): void {
-    const t = this.elapsedTime;
-    // The Dusk Orrery's golden bell rocks on its beam.
-    for (let i = 0; i < this.swingingBells.length; i++) this.swingingBells[i].rotation.x = Math.sin(t * 1.3 + i) * 0.3;
-    // Rotate windmill sails smoothly
-    for (const sail of this.windmillSails) {
-      sail.rotation.z -= dt * 1.15;
-    }
-    // Bob & spin glowing shrine crystals & alien beacons
-    for (const c of this.floatingCrystals) {
-      c.mesh.rotation.y += dt * 1.45;
-      c.mesh.position.y = c.baseY + Math.sin(t * 2.4 + c.phase) * 0.13;
-    }
-    // Visually open looted treasure chests!
-    const openedList = snapshot.player.journal.openedChests;
-    if (openedList && openedList.length > 0) {
-      for (const id of openedList) {
-        const vis = this.chestVisuals.get(id);
-        if (vis && !vis.opened) {
-          vis.opened = true;
-          vis.lidPivot.rotation.x = -1.25;
-          vis.glow.visible = false;
-        }
-      }
-    }
-
-    const player = snapshot.player;
-    const zoneId = snapshot.zone.id;
-
-    // Animated pixel butterflies fluttering across meadows, towns & gardens!
-    for (let i = 0; i < this.butterflies.length; i++) {
-      const b = this.butterflies[i];
-      b.group.visible = !snapshot.room && !snapshot.time.raining &&
-        Math.abs(b.x-player.x)<28 && Math.abs(b.z-player.z)<28;
-      if (!b.group.visible) continue;
-      const a = b.angleOffset + t * b.speed;
-      const bx = b.x + Math.cos(a) * b.radius + Math.sin(t * 1.1 + i) * .36;
-      const bz = b.z + Math.sin(a) * b.radius + Math.cos(t * 0.9 + i) * .36;
-      const by = b.y + b.heightOffset + Math.sin(t * 2.6 + i * 1.7) * 0.35;
-      b.group.position.set(bx, by, bz);
-      b.group.rotation.y = -a;
-      const flap = Math.sin(t * b.flapSpeed + i) * 0.95;
-      b.leftWing.rotation.y = flap;
-      b.rightWing.rotation.y = -flap;
-    }
-
-    // Biome & Town-correlated ambient particles (lightweight & strictly capped for 140+ FPS!)
-    if (snapshot.room || this.reducedMotion.matches) return;
-    this.ambientParticleTimer += dt;
-    if (this.ambientParticleTimer < 0.17 || this.particles.count > 74) return;
-    this.ambientParticleTimer = 0;
-
-    let colorHex = 0xffe066;
-    let vx = (Math.random() - 0.5) * 0.7;
-    let vy = 0.25 + Math.random() * 0.35;
-    let vz = (Math.random() - 0.5) * 0.7;
-    let spawnY = player.y + 0.6 + Math.random() * 2.4;
-
-    if (zoneId === 'havenbrook-town' || zoneId === 'training-meadow' || zoneId === 'cloudstep-tea') {
-      // Drifting blossom petals & warm sunlit motes
-      const pick = Math.random();
-      colorHex = pick < 0.45 ? 0xffb3c6 : pick < 0.75 ? 0xffe066 : 0xffffff;
-      vx = 0.45 + Math.random() * 0.55;
-      vy = -0.35 - Math.random() * 0.35;
-      vz = 0.25 + Math.random() * 0.4;
-      spawnY = player.y + 2.8 + Math.random() * 2.2;
-    } else if (zoneId === 'frostpeak-mountains' || zoneId === 'glacier-ridge') {
-      // Gently falling Alpine snowflakes
-      colorHex = Math.random() < 0.65 ? 0xf0f8ff : 0xbce6ff;
-      vx = -0.4 - Math.random() * 0.45;
-      vy = -0.85 - Math.random() * 0.55;
-      vz = 0.3 + Math.random() * 0.4;
-      spawnY = player.y + 3.8 + Math.random() * 2.0;
-    } else if (zoneId === 'obsidian-cinderlands' || zoneId === 'inferno-caldera' || zoneId === 'vermilion-kilns') {
-      // Rising volcanic embers & kiln sparks
-      colorHex = Math.random() < 0.5 ? 0xff7b00 : 0xffd43b;
-      vx = (Math.random() - 0.5) * 0.8;
-      vy = 0.85 + Math.random() * 0.9;
-      vz = (Math.random() - 0.5) * 0.8;
-      spawnY = player.y + 0.2 + Math.random() * 1.2;
-    } else if (zoneId === 'whispering-woods' || zoneId === 'kingfisher-grove' || zoneId === 'reed-ferry' || zoneId === 'eastern-wilds') {
-      // Glowing forest fireflies & jade pollen
-      colorHex = Math.random() < 0.6 ? 0xd8f5a2 : 0xffe066;
-      vx = (Math.random() - 0.5) * 0.65;
-      vy = (Math.random() - 0.3) * 0.45;
-      vz = (Math.random() - 0.5) * 0.65;
-    } else if (zoneId === 'aethermoor-ruins' || zoneId === 'storm-sanctuary' || zoneId === 'brineglass-reach') {
-      // Shimmering sky-mist & brine spray wisps
-      colorHex = Math.random() < 0.55 ? 0xb8eaff : 0xeef8ff;
-      vx = 0.7 + Math.random() * 0.7;
-      vy = 0.15 + Math.random() * 0.3;
-      vz = (Math.random() - 0.5) * 0.5;
-    } else if (zoneId === 'dusk-orrery' || zoneId === 'lantern-pagoda') {
-      // Twinkling starlight gold & twilight motes
-      colorHex = Math.random() < 0.6 ? 0xffd97d : 0xc792ea;
-      vx = (Math.random() - 0.5) * 0.45;
-      vy = 0.35 + Math.random() * 0.45;
-      vz = (Math.random() - 0.5) * 0.45;
-    } else if (zoneId === 'xenon-expanse') {
-      // Rising neon plasma sparks
-      colorHex = Math.random() < 0.5 ? 0xff3df2 : 0x3ef7ff;
-      vx = (Math.random() - 0.5) * 0.9;
-      vy = 0.9 + Math.random() * 0.8;
-      vz = (Math.random() - 0.5) * 0.9;
-      spawnY = player.y + 0.3 + Math.random() * 1.4;
-    }
-
-    const mesh = this.particles.make(colorHex);
-    mesh.position.set(
-      player.x + (Math.random() - 0.5) * 20,
-      spawnY,
-      player.z + (Math.random() - 0.5) * 20,
-    );
-    this.particles.launch(mesh, vx, vy, vz, 1.7 + Math.random() * 0.8, 0);
   }
 
   private updateSlashEffects(dt: number): void {
@@ -2556,7 +2389,7 @@ export class GameRenderer {
         }
         case 'golden_bell': {
           const bell = buildGoldenBell(prop);
-          this.swingingBells.push(bell.pivot);
+          this.ambience.swingingBells.push(bell.pivot);
           propsGroup.add(bell.root);
           break;
         }
@@ -3163,7 +2996,7 @@ export class GameRenderer {
           halo.position.y = 1.85;
           halo.rotation.x = Math.PI / 2 - 0.2;
           g.add(halo);
-          this.floatingCrystals.push({ mesh: crystal, baseY: 1.85, phase: pi * 0.7 });
+          this.ambience.floatingCrystals.push({ mesh: crystal, baseY: 1.85, phase: pi * 0.7 });
           propsGroup.add(g);
           break;
         }
@@ -3199,8 +3032,8 @@ export class GameRenderer {
           const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), warmWindowMat);
           glow.position.set(0, 1.12, 0);
           g.add(glow);
-          this.floatingCrystals.push({ mesh: glow, baseY: 1.12, phase: pi * 1.1 });
-          this.chestVisuals.set(prop.id, { lidPivot, glow, opened: false });
+          this.ambience.floatingCrystals.push({ mesh: glow, baseY: 1.12, phase: pi * 1.1 });
+          this.ambience.chestVisuals.set(prop.id, { lidPivot, glow, opened: false });
           propsGroup.add(g);
           break;
         }
@@ -3266,7 +3099,7 @@ export class GameRenderer {
             arm.add(canvasSail);
             hub.add(arm);
           }
-          this.windmillSails.push(hub);
+          this.ambience.windmillSails.push(hub);
           g.add(hub);
           propsGroup.add(g);
           break;
@@ -3459,7 +3292,7 @@ export class GameRenderer {
           const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), warmWindowMat);
           spark.position.y = 1.18;
           g.add(spark);
-          this.floatingCrystals.push({ mesh: spark, baseY: 1.18, phase: pi * 0.5 });
+          this.ambience.floatingCrystals.push({ mesh: spark, baseY: 1.18, phase: pi * 0.5 });
           propsGroup.add(g);
           break;
         }
@@ -3556,7 +3389,7 @@ export class GameRenderer {
           ring.position.y = 2.05;
           ring.rotation.x = Math.PI / 2;
           g.add(ring);
-          this.floatingCrystals.push({ mesh: core, baseY: 2.05, phase: pi * 0.9 });
+          this.ambience.floatingCrystals.push({ mesh: core, baseY: 2.05, phase: pi * 0.9 });
           propsGroup.add(g);
           break;
         }
