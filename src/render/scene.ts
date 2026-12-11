@@ -4,7 +4,7 @@ import { WorldWeather } from './worldWeather';
 import * as THREE from 'three';
 import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
 import { currentHeroPose, FRAME_HEIGHT, FRAME_WIDTH, SOLE } from '../assets/heroAnimation';
-import { createMobSprites, createNpcTexture } from '../assets/mobSprites';
+import { createMobSprites } from '../assets/mobSprites';
 import { createTileTextures, TileTextureSet } from '../assets/tileTextures';
 import {
   CharacterAppearance,
@@ -23,6 +23,7 @@ import { CombatEffects } from './combatEffects';
 import { DropVisuals } from './dropVisuals';
 import { GateVisuals } from './gateVisuals';
 import { MobVisuals } from './mobVisuals';
+import { NpcFigures } from './npcFigures';
 import { ParticlePool } from './particlePool';
 import { ProjectileVisuals } from './projectileVisuals';
 import { buildWorldProps } from './props/worldProps';
@@ -71,6 +72,7 @@ export class GameRenderer {
   private readonly effects: CombatEffects;
   private readonly ambience: Ambience;
   private readonly drops: DropVisuals;
+  private readonly npcs: NpcFigures;
   private readonly ponds: PondMeshes;
   private readonly chunks: WorldChunks;
   private readonly gates: GateVisuals;
@@ -83,7 +85,6 @@ export class GameRenderer {
   private shadowAnchorY = Infinity;
   private shadowAnchorZ = Infinity;
   private shadowMinute = -1;
-  private readonly npcMeshes: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
   private readonly skillVfx: SkillVfx;
 
   private landingTimer = 0;
@@ -146,7 +147,7 @@ export class GameRenderer {
     this.scene.add(this.outdoors);
     buildTerrain(map, this.tiles, this.chunks, this.ponds);
     buildWorldProps(map, this.chunks, { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates });
-    this.buildNpcs(map);
+    this.npcs = new NpcFigures(map, this.outdoors);
     this.ambience.buildButterflies(map, this.outdoors);
     this.snailMount = new SnailMount(this.scene, this.playerBillboardPivot, this.cameraController);
 
@@ -353,13 +354,7 @@ export class GameRenderer {
     this.shots.updateHazards(snapshot.hazards);
     this.ambience.update(snapshot, dt, this.elapsedTime, this.reducedMotion.matches);
 
-    // Subtle lively idle breathing on Town NPCs
-    for (const n of this.npcMeshes) {
-      n.mesh.visible=!roomId && Math.abs(n.mesh.position.x-player.x)<23 && Math.abs(n.mesh.position.z-player.z)<23;
-      if(!n.mesh.visible)continue;
-      const breath = 1 + Math.sin(this.elapsedTime * 2.4 + n.phase) * 0.025;
-      n.mesh.scale.set(1, breath, 1);
-    }
+    this.npcs.update(player, Boolean(roomId), this.elapsedTime);
 
     // Move directional sun shadow frustum smoothly with player across the 360x210 world & high floating island!
     this.weather.update(snapshot.time,this.elapsedTime,player.x,player.y,player.z,Boolean(snapshot.room),
@@ -506,34 +501,5 @@ export class GameRenderer {
         this.particles.spawnBurst(ev.x2, ev.y2, ev.z2, 18, 0xff3df2);
         break;
     }
-  }
-
-  private buildNpcs(map: GameMap): void {
-    const npcGroup = new THREE.Group();
-    const shadowGeo = new THREE.CircleGeometry(0.36, 12);
-    shadowGeo.rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b121c, transparent: true, opacity: 0.34, depthWrite: false });
-
-    for (let i = 0; i < map.npcs.length; i++) {
-      const npc = map.npcs[i];
-      if (npc.figure) continue;
-      const tex = createNpcTexture(npc);
-      const npcScale = npc.scale ?? 1.0;
-      const w = 1.32 * npcScale;
-      const h = w * (44 / 36) * VERTICAL_SPRITE_SCALE;
-      const geo = new THREE.PlaneGeometry(w, h);
-      geo.translate(0, h / 2, 0);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
-      mesh.position.set(npc.x, npc.baseY, npc.z);
-      mesh.rotation.y = CAMERA_YAW;
-      npcGroup.add(mesh);
-      this.npcMeshes.push({ mesh, phase: i * 1.4, baseY: npc.baseY });
-
-      const sh = new THREE.Mesh(shadowGeo, shadowMat);
-      sh.position.set(npc.x, npc.baseY + 0.02, npc.z);
-      if (npcScale !== 1) sh.scale.setScalar(npcScale);
-      npcGroup.add(sh);
-    }
-    this.outdoors.add(npcGroup);
   }
 }
