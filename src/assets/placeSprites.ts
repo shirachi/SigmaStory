@@ -13,10 +13,6 @@ const GLOW = '#9bf6ff';
 const CLOTH = '#e9e4d6';
 const STITCH = '#b8433f';
 
-/**
- * Rimebound Yaroslav: a man swallowed by a shell of shrine ice. A hunched frost giant with
- * crystal shoulders and glowing eyes, still wearing the torn, red-stitched shirt underneath.
- */
 function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(48, 56);
   const cx = pose === 'attack' ? 26 : pose === 'hit' ? 22 : 24;
@@ -24,7 +20,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   const base = 54;
   const rect = (x: number, y: number, w: number, h: number, c: string) => px(ctx, cx + x, y + bob, w, h, c);
 
-  // Legs: thick ice pillars with a frost rime at the feet.
   const stride = pose === 'move1' ? 2 : pose === 'move2' ? -2 : 0;
   rect(-10 + stride, base - 14, 8, 14, INK);
   rect(-9 + stride, base - 13, 6, 12, ICE_DARK);
@@ -34,7 +29,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   rect(4 - stride, base - 13, 2, 9, ICE_MID);
   rect(-12, base - 3, 24, 3, ICE_LIGHT);
 
-  // Torso: a barrel of ice over the remains of an embroidered shirt.
   rect(-14, base - 36, 28, 24, INK);
   rect(-13, base - 35, 26, 22, ICE_MID);
   rect(-7, base - 33, 14, 18, CLOTH);
@@ -45,7 +39,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   rect(-4, base - 22, 9, 6, ICE_LIGHT);
   rect(-3, base - 21, 3, 2, FROST);
 
-  // Crystal shoulders.
   for (const side of [-1, 1]) {
     const sx = side < 0 ? -20 : 12;
     rect(sx, base - 38, 8, 8, INK);
@@ -54,7 +47,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
     rect(sx + (side < 0 ? 2 : 4), base - 43, 1, 6, FROST);
   }
 
-  // Arms: the attack frame swings a fist of ice forward, the windup draws it back.
   const reach = pose === 'attack' ? 6 : pose === 'windup' ? -3 : 0;
   rect(-21, base - 31, 7, 16, INK);
   rect(-20, base - 30, 5, 14, ICE_DARK);
@@ -65,7 +57,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   rect(-22, base - 17, 9, 7, INK);
   rect(-21, base - 16, 7, 5, ICE_MID);
 
-  // Head: a bald dome of ice, a frost beard and two cold lights for eyes.
   rect(-8, base - 48, 16, 14, INK);
   rect(-7, base - 47, 14, 12, ICE_MID);
   rect(-6, base - 47, 9, 3, ICE_LIGHT);
@@ -73,7 +64,6 @@ function rimeboundFrame(pose: Pose): THREE.CanvasTexture {
   rect(-5, base - 43, 3, 2, pose === 'hit' ? FROST : GLOW);
   rect(2, base - 43, 3, 2, pose === 'hit' ? FROST : GLOW);
   rect(-3, base - 38, 6, 1, ICE_DARK);
-  // Icicle crown.
   for (const [x, h] of [[-6, 4], [-2, 6], [2, 5], [5, 3]] as const) {
     rect(x, base - 48 - h, 2, h, INK);
     rect(x, base - 47 - h, 1, h - 1, FROST);

@@ -243,7 +243,6 @@ export const QUESTS: QuestDef[] = [
       { itemId: 'sigma_trace', qty: 2 },
     ],
   },
-  // --- VERMILION KILNS → XENON RIFT GATE 3-QUEST UNLOCK LINE! ---
   {
     id: 'q_xenon_gate_1',
     giverNpcId: 'npc_pilgrim_ezra',
@@ -297,7 +296,6 @@ export const QUESTS: QuestDef[] = [
     ],
   },
 
-  // --- REGIONAL QUESTS FROM FRIENDLY TALKING MONSTERS & SCATTERED WORLD NPCs ---
   {
     id: 'q_slime_friend',
     giverNpcId: 'npc_friendly_slime',
@@ -396,9 +394,6 @@ export const QUESTS: QuestDef[] = [
     rewardItems: [{ itemId: 'alpha_omega_seal', qty: 1 }],
   },
 
-  // =========================================================================
-  // HOLLOWVALE CULT 8-QUEST STORYLINE (8 Kidnapped & Transformed Villagers!)
-  // =========================================================================
   {
     id: 'q_cult_1',
     giverNpcId: 'npc_hollow_elder',
@@ -515,9 +510,6 @@ export const QUESTS: QuestDef[] = [
     ],
   },
 
-  // =========================================================================
-  // LEVEL-CORRELATED REGIONAL QUESTS FOR ALL WORLD NPCs (Lv.1 → Lv.85!)
-  // =========================================================================
   {
     id: 'q_wizard_intro',
     objectiveZoneIds: ['east-wilds'],

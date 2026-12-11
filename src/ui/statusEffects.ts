@@ -1,4 +1,3 @@
-// What is affecting the hero: debuff icons above the skill bar, buff chips and the combo counter.
 import { skillIconHtml } from '../assets/skillIcons';
 import { getActiveClassSkills } from '../data/items';
 import { PlayerState } from '../sim/types';
@@ -17,7 +16,6 @@ export class StatusEffects {
   }
 
   update(player: Readonly<PlayerState>): void {
-    // Active Debuff Icons right ABOVE the Skills Bar (1 symbol per debuff + hover tooltip with effect & duration!)
     const activeDebuffs: Array<{
       id: string;
       symbol: string;
@@ -102,14 +100,12 @@ export class StatusEffects {
         .join('');
     }
 
-    // Active Buff Chips (cached so DOM only mutates when timers change!)
     const chips: Array<{ text: string; cls: string }> = [];
     if (player.inWater) chips.push({ text: '🌊 SWIMMING', cls: 'buff-chip swim-chip' });
     if (player.expBuffTimer > 0) chips.push({ text: `2x EXP ${Math.ceil(player.expBuffTimer)}s`, cls: 'buff-chip' });
     if (player.atkBuffTimer > 0) chips.push({ text: `+6 ATK ${Math.ceil(player.atkBuffTimer)}s`, cls: 'buff-chip' });
     if (player.defBuffTimer > 0) chips.push({ text: `+5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
     if (player.speedBuffTimer > 0) chips.push({ text: `HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
-    // Skill buffs carry their skill's pixel icon (data URLs are cached, so this string stays cheap to diff).
     if (player.buffTimer > 0) {
       const roar = getActiveClassSkills(player.className, player.jobTier)[3];
       const icon = skillIconHtml(roar.kind === 'warcry_aoe' ? roar.id : 'w_war_cry', 14, 'buff-chip-icon');
@@ -122,7 +118,6 @@ export class StatusEffects {
       this.buffRow.innerHTML = nextBuffHtml;
     }
 
-    // MapleStory Combo Streak Pill
     if (player.comboCount >= 2) {
       const bonus = Math.min(50, Math.floor(player.comboCount / 3) * 10);
       this.comboPill.classList.remove('hidden');

@@ -1,4 +1,3 @@
-// The [F9] Admin Console: account list, player editor, admin fast travel. Only an admin can open it.
 import { AdminPlayerRecord } from '../api/client';
 import { levelBudget, normalizeSkillTree, reallocateForLevel, TierSp } from '../sim/progression';
 import { PlayerClass } from '../sim/types';
@@ -13,7 +12,6 @@ export class AdminConsole {
   private adminDraftLevel = 1;
   private adminDraftGold = 60;
   private adminDraftAp = 3;
-  /** Unspent SP per job tier (1st, 2nd, 3rd, reserved 4th) for the selected player. */
   private adminDraftTierSp: TierSp = [0, 0, 0, 0];
   private adminDraftClass: PlayerClass = 'Warrior';
   private readonly adminBody: HTMLElement;

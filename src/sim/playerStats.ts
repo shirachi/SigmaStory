@@ -1,4 +1,3 @@
-// A hero's numbers: levels, job tiers, skill ranks, skill damage and derived stats.
 import { equippedSets } from '../data/frontierGear';
 import {
   CLASS_SKILLS_TIER2,
@@ -25,6 +24,7 @@ import {
 import { PlayerState, SimEvent, SkillDef, StatAllocation } from './types';
 
 export const DOUBLE_JUMP_LEVEL = 10;
+const GLOBAL_HERO_DAMAGE_SCALE = 2 / 3;
 
 export function getCdrPercent(cdrStat: number): number {
   return Math.min(40, Math.max(0, Math.round(cdrStat * 2.5)));
@@ -35,7 +35,6 @@ export function isRangedBasicSkill(skill: SkillDef): boolean {
 }
 
 export function getEffectiveSkillCooldown(skill: SkillDef, skillLevel: number, cdrStat = 0): number {
-  // A locked (rank 0) skill previews at rank 1.
   const skillRed = Math.min(0.25, (Math.max(1, skillLevel) - 1) * 0.025);
   const statRed = Math.min(0.4, Math.max(0, cdrStat * 0.025));
   const totalRed = Math.min(0.55, skillRed + statRed);
@@ -43,31 +42,22 @@ export function getEffectiveSkillCooldown(skill: SkillDef, skillLevel: number, c
   return isRangedBasicSkill(skill) ? Number((reduced + 0.45).toFixed(2)) : reduced;
 }
 
-/**
- * Balanced MapleStory-style damage scaling across Levels 1-100:
- * Combines Level, Primary AP stat (STR/INT/DEX), LUK crit, Weapon ★ Stars,
- * Equipment ATK, Active Buffs, Social Rank Aura, and Skill Mastery Level (1-10)!
- */
 export function getMaxJumpsForLevel(level: number): number {
   return level >= DOUBLE_JUMP_LEVEL ? 2 : 1;
 }
 
-/** Rank of a job tier's skill slot (0 = not learned). */
 export function skillRank(player: Readonly<PlayerState>, tier: number, slot: number): number {
   return player.skillRanks[tier - 1]?.[slot] ?? 0;
 }
 
-/** Rank of a skill in its own job tier. */
 export function skillRankOf(player: Readonly<PlayerState>, skill: SkillDef): number {
   return skillRank(player, skill.tier ?? 1, skill.slot);
 }
 
-/** The active tier's skill in this slot can be cast: the level allows it and at least 1 point is in it. */
 export function isSkillUnlocked(player: Readonly<PlayerState>, slot: number): boolean {
   return player.level >= skillRankReqLevel(player.jobTier, slot) && skillRank(player, player.jobTier, slot) >= 1;
 }
 
-/** SP the hero can put in right now: unspent points of unlocked tiers that still have a skill below max rank. */
 export function spendableSp(player: Readonly<PlayerState>): number {
   let total = 0;
   for (let tier = 1; tier <= 3; tier++) {
@@ -79,15 +69,10 @@ export function spendableSp(player: Readonly<PlayerState>): number {
 
 const TIER_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
-/** Highest job tier a hero of this level may use. */
 export function maxJobTierForLevel(level: number): 1 | 2 | 3 {
   return level >= THIRD_JOB_LEVEL ? 3 : level >= SECOND_JOB_LEVEL ? 2 : 1;
 }
 
-/**
- * Highest tier at or below `tier` the hero can fight with: open at their level and with its basic attack (slot 0)
- * learned. The 1st tier always qualifies (a new hero starts with its basic attack learned).
- */
 export function usableJobTier(player: Readonly<PlayerState>, tier: number): 1 | 2 | 3 {
   let t = Math.min(tier, maxJobTierForLevel(player.level));
   while (t > 1 && skillRank(player, t, 0) < 1) t--;
@@ -112,17 +97,10 @@ export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: S
   return true;
 }
 
-/**
- * Final per-hit damage range of a skill. Tier-3 skills are derived from the tier-2 skill in the same slot:
- * per-hit = tier-2 per-hit × TIER3_DAMAGE_MULT × tier-2 strikes / tier-3 strikes, so a whole tier-3 cast
- * (every hit line and shot on one target) deals exactly twice the tier-2 cast for the same player state,
- * including the flat ATK term that does not scale with base damage.
- */
 export function getScaledSkillDamage(
   skill: SkillDef,
   player: Readonly<PlayerState>,
 ): { min: number; max: number } {
-  // Each skill scales with its own tier's rank; the tier-3 formula borrows the tier-2 base but not its rank.
   const rank = skillRankOf(player, skill);
   if (skill.tier === 3) {
     const base = CLASS_SKILLS_TIER2[skill.classId][skill.slot];
@@ -136,7 +114,6 @@ export function getScaledSkillDamage(
 
 function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>, rank: number): { min: number; max: number } {
   const lvBonus = Math.max(0, player.level - 1);
-  // A locked (rank 0) skill previews at rank 1.
   const skillLv = Math.max(1, rank);
   let skillMult = 1 + (skillLv - 1) * 0.12;
   if (player.activeGearSet === 'parallax' && player.mp >= player.maxMp * 0.75) skillMult *= 1.14;
@@ -157,12 +134,10 @@ function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>, rank: nu
   const totalAtk = player.bonusAtk + statAtk + warCryAtk + pillAtk + starAtk;
   const atkWeight = skill.slot === 0 ? 0.65 : 1.15;
   const atkAdd = Math.round(totalAtk * atkWeight);
-  // Global 1/3 damage reduction across all characters (× 2/3)
-  const damageScale = 2 / 3;
 
   return {
-    min: (skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * damageScale,
-    max: (skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * damageScale,
+    min: (skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * GLOBAL_HERO_DAMAGE_SCALE,
+    max: (skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * GLOBAL_HERO_DAMAGE_SCALE,
   };
 }
 
@@ -207,7 +182,6 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
   player.critChance = Math.min(0.75, crit);
   player.moveSpeedBonus = speed;
   player.maxHp = player.baseMaxHp + extraHp;
-  // Iron Bastion (Warrior 3rd job): +50% DEF and +50% max HP while it lasts.
   if (player.guardBuffTimer > 0) {
     player.bonusDef = Math.round(player.bonusDef * (1 + IRON_BASTION_BONUS));
     player.maxHp = Math.round(player.maxHp * (1 + IRON_BASTION_BONUS));
@@ -217,7 +191,6 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
   player.mp = Math.min(player.mp, player.maxMp);
   player.maxJumps = player.mountState === 'riding' ? 3 : getMaxJumpsForLevel(player.level);
   player.jumpsRemaining = Math.min(player.jumpsRemaining, player.maxJumps);
-  // Only ever lowers the tier (a Lv.30 hero may still choose the 1st or 2nd tier), and never to one without a basic attack.
   player.jobTier = usableJobTier(player, player.jobTier);
 }
 
@@ -236,7 +209,6 @@ export function allocateStatPoint(
   return true;
 }
 
-/** Put SP from a job tier's own pool into one of that tier's skills. Rank 0 → 1 learns (unlocks) the skill. */
 export function upgradeSkillLevel(
   player: PlayerState,
   tier: 1 | 2 | 3,
@@ -276,7 +248,6 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
     player.xp -= player.xpToNext;
     player.level += 1;
     player.ap += AP_PER_LEVEL;
-    // This level's SP goes to the job pools by the earning rule (progression.ts tierSpBudget).
     const spBefore = tierSpBudget(player.level - 1);
     const spAfter = tierSpBudget(player.level);
     const spGains: string[] = [];
@@ -304,8 +275,6 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
     if (player.level === DOUBLE_JUMP_LEVEL) {
       events.push({ type: 'toast', text: 'Double Jump unlocked & the Ultimate Skill [3] can be learned in [K]!', tone: 'epic', icon: 'double_jump' });
     }
-    // A new job tier opens with its own SP pool; its skills stay locked until points go in, and the tier is
-    // activated from [K] once its basic attack is learned (so the hero is never left without an attack).
     if (player.level === SECOND_JOB_LEVEL) {
       events.push({ type: 'toast', text: '2nd Arch Sigma Skills unlocked! Put 2nd Job SP into them in [K], then activate the tier.', tone: 'epic' });
     }

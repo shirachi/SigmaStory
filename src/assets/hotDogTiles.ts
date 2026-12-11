@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 import { canvasToPixelTexture, createPixelSurface, px, seededRand } from './pixelArt';
 
-/**
- * Hot Dog Kingdom ground tiles (32x32, seamless). Every feature is placed with
- * wrap-around coordinates so neighbouring tiles line up without seams.
- */
-
 const N = 32;
 
 type Rand = () => number;
@@ -32,7 +27,6 @@ class Tile {
   }
 }
 
-/** Wrapped soft blob: darkens/lightens a region by painting tones when noise passes a threshold. */
 function blob(t: Tile, cx: number, cy: number, rx: number, ry: number, color: string, rand: Rand): void {
   for (let y = -ry - 1; y <= ry + 1; y++) {
     for (let x = -rx - 1; x <= rx + 1; x++) {
@@ -41,8 +35,6 @@ function blob(t: Tile, cx: number, cy: number, rx: number, ry: number, color: st
     }
   }
 }
-
-// ---------------- bun turf ----------------
 
 function makeBunTurf(seed: number): THREE.CanvasTexture {
   const r = seededRand(seed);
@@ -54,10 +46,8 @@ function makeBunTurf(seed: number): THREE.CanvasTexture {
       t.set(x, y, v < 0.55 ? tones[0] : v < 0.8 ? tones[1] : v < 0.94 ? tones[2] : tones[3]);
     }
   }
-  // toasted brown patches
   for (let i = 0; i < 5; i++) blob(t, Math.floor(r() * N), Math.floor(r() * N), 3 + Math.floor(r() * 3), 2 + Math.floor(r() * 2), '#a8692a', r);
   for (let i = 0; i < 4; i++) blob(t, Math.floor(r() * N), Math.floor(r() * N), 2 + Math.floor(r() * 3), 2, '#e8b866', r);
-  // crumb pores (dark holes with a lit rim)
   for (let i = 0; i < 14; i++) {
     const x = Math.floor(r() * N);
     const y = Math.floor(r() * N);
@@ -65,7 +55,6 @@ function makeBunTurf(seed: number): THREE.CanvasTexture {
     t.set(x + 1, y, '#9a6a2c');
     t.set(x, y - 1, '#f0c47a');
   }
-  // crust cracks
   for (let i = 0; i < 3; i++) {
     let x = Math.floor(r() * N);
     let y = Math.floor(r() * N);
@@ -75,7 +64,6 @@ function makeBunTurf(seed: number): THREE.CanvasTexture {
       y += r() < 0.6 ? 1 : 0;
     }
   }
-  // sesame seeds: cream grain with a dark underside
   const seeds = 3 + Math.floor(r() * 2);
   for (let i = 0; i < seeds; i++) {
     const x = Math.floor(r() * N);
@@ -88,8 +76,6 @@ function makeBunTurf(seed: number): THREE.CanvasTexture {
   }
   return t.toTexture();
 }
-
-// ---------------- mustard cobble ----------------
 
 function makeMustardCobble(seed: number): THREE.CanvasTexture {
   const r = seededRand(seed);
@@ -114,7 +100,6 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
     for (let x = 0; x < N; x++) {
       let d1 = 1e9, d2 = 1e9, best = pts[0];
       for (const p of pts) {
-        // wrapped distance for seamless tiling
         let dx = Math.abs(x + 0.5 - p.x);
         let dy = Math.abs(y + 0.5 - p.y);
         if (dx > N / 2) dx = N - dx;
@@ -123,8 +108,8 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
         if (d < d1) { d2 = d1; d1 = d; best = p; } else if (d < d2) d2 = d;
       }
       const edge = d2 - d1;
-      if (edge < 1.1) { t.set(x, y, '#8c3b2b'); continue; } // ketchup mortar
-      if (edge < 2.0) { t.set(x, y, '#a27b3c'); continue; } // toasted rim
+      if (edge < 1.1) { t.set(x, y, '#8c3b2b'); continue; }
+      if (edge < 2.0) { t.set(x, y, '#a27b3c'); continue; }
       const sx = x + 0.5 - best.x;
       const sy = y + 0.5 - best.y;
       const light = -(sx * 0.6 + sy * 0.8) / 4 + (r() - 0.5) * 0.35;
@@ -132,7 +117,6 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
       t.set(x, y, light > 0.45 ? pal[0] : light > -0.2 ? pal[1] : light > -0.7 ? pal[2] : pal[3]);
     }
   }
-  // mortar highlights and a little toast scorch
   for (let i = 0; i < 6; i++) {
     const x = Math.floor(r() * N);
     const y = Math.floor(r() * N);
@@ -141,14 +125,12 @@ function makeMustardCobble(seed: number): THREE.CanvasTexture {
   return t.toTexture();
 }
 
-// ---------------- grill plate ----------------
-
 function makeGrillPlate(seed: number): THREE.CanvasTexture {
   const r = seededRand(seed);
   const t = new Tile();
   const iron = ['#2a2e3a', '#232733', '#1c1f2a', '#151822'];
   const phase = Math.floor(r() * 4);
-  const barH = 8; // 4 bars across 32px
+  const barH = 8;
   const glowBase = 0.75 + (seed % 3) * 0.08;
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -158,11 +140,9 @@ function makeGrillPlate(seed: number): THREE.CanvasTexture {
   }
   for (let b = 0; b < N / barH; b++) {
     const y0 = b * barH + phase;
-    // bar rows: glow rim, hot core, glow rim
     const rows = ['#7a2c0e', '#c4430f', '#ff7a1a', '#ffb347', '#ff7a1a', '#c4430f'];
     for (let k = 0; k < rows.length; k++) {
       for (let x = 0; x < N; x++) {
-        // flicker along the bar
         const f = Math.sin((x + b * 5 + seed) * 0.7) * 0.5 + r() * 0.4;
         let c = rows[k];
         if (f > 0.55 * glowBase + 0.2 && k > 0 && k < rows.length - 1) c = rows[Math.max(0, k - 1)];
@@ -170,13 +150,11 @@ function makeGrillPlate(seed: number): THREE.CanvasTexture {
         t.set(x, y0 + 1 + k, c);
       }
     }
-    // soft ember glow bleeding on the iron
     for (let x = 0; x < N; x++) {
       if (r() < 0.6) t.set(x, y0, '#3a2224');
       if (r() < 0.6) t.set(x, y0 + 7, '#3a2224');
     }
   }
-  // cross-bar brace with rivets (period 16 -> seamless)
   const bx = (seed * 5) % 16;
   for (const cx of [bx, bx + 16]) {
     for (let y = 0; y < N; y++) {
@@ -191,7 +169,6 @@ function makeGrillPlate(seed: number): THREE.CanvasTexture {
       t.set(cx, y + 1, '#262a38');
     }
   }
-  // scorch flecks
   for (let i = 0; i < 6; i++) t.set(Math.floor(r() * N), Math.floor(r() * N), '#ff9a3a');
   return t.toTexture();
 }

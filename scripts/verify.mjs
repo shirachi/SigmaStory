@@ -8,6 +8,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fast = process.argv.includes('--fast');
 const steps = [
   { name: 'Architecture check', cmd: 'npm run --silent check:arch' },
+  { name: 'Lint', cmd: 'npm run --silent lint' },
   { name: 'Typecheck', cmd: 'npm run --silent typecheck' },
   { name: 'Unit tests', cmd: 'npm run --silent test:unit' },
   { name: 'Production build', cmd: 'npx vite build' },
@@ -18,6 +19,7 @@ const steps = [
 
 const advice = {
   'Architecture check': ['a layer, size or documentation rule was broken', 'follow the Fix line printed under each problem above'],
+  'Lint': ['a lint rule was broken, such as the ban on code comments', 'follow the Fix line printed under each problem above'],
   'Typecheck': ['the code does not compile', 'fix the first error above; later ones are often its echo'],
   'Unit tests': ['game behaviour changed, or an impossible state was reached', 'if you did not mean to change it, the code is wrong; if you did, regenerate the pins (.claude/skills/verify-game/SKILL.md)'],
   'Production build': ['the game cannot be built to play', 'fix the import or file named above'],

@@ -1,4 +1,3 @@
-// Loot on the ground: XP orbs, coins, item icons and pouches, hovering over a small shadow.
 import { itemIconRaster } from '../assets/itemIcons';
 import { ITEM_BY_ID } from '../data/items';
 import { WorldDrop } from '../sim/types';
@@ -16,7 +15,6 @@ interface DropVisual {
 
 export class DropVisuals {
   private readonly dropVisuals = new Map<string, DropVisual>();
-  /** One shared sprite material per item id, so every drop of an item reuses its icon texture. */
   private readonly dropIconMats = new Map<string, THREE.SpriteMaterial | null>();
   private readonly dropOrbGeo = new THREE.OctahedronGeometry(0.17, 0);
   private readonly dropCoinGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.055, 10);
@@ -43,7 +41,7 @@ export class DropVisuals {
       if (!vis) {
         const group = new THREE.Group();
         const spinObj = new THREE.Group();
-        let spinSpeed = 3.2;
+        let spinSpeed: number;
         let wobble = false;
 
         if (d.kind === 'xp_orb') {
@@ -53,7 +51,6 @@ export class DropVisuals {
           spinSpeed = 3.4;
           wobble = true;
         } else if (d.kind === 'gold') {
-          // Upright embossed two-tone gold coin that spins crisply in 3D!
           const coin = new THREE.Mesh(this.dropCoinGeo, new THREE.MeshBasicMaterial({ color: 0xffc300 }));
           coin.rotation.x = Math.PI / 2;
           addBlackOutline(coin, 1.22, 1.22, 1.22);
@@ -69,14 +66,12 @@ export class DropVisuals {
           spinSpeed = 2.8;
           wobble = true;
         } else if (d.itemId && this.dropIconMaterial(d.itemId)) {
-          // The item's own pixel icon, billboarded and bobbing above its shadow.
           const icon = new THREE.Sprite(this.dropIconMaterial(d.itemId)!);
           icon.scale.set(0.66, 0.66, 1);
           icon.position.y = 0.08;
           spinObj.add(icon);
           spinSpeed = 0;
         } else {
-          // Rotating purple-and-gold loot pouch
           const bag = new THREE.Mesh(this.dropBagGeo, new THREE.MeshBasicMaterial({ color: 0xb15eff }));
           addBlackOutline(bag, 1.18, 1.18, 1.18);
           const clasp = new THREE.Mesh(this.dropClaspGeo, new THREE.MeshBasicMaterial({ color: 0xffd166 }));
@@ -95,7 +90,6 @@ export class DropVisuals {
         this.dropVisuals.set(d.id, vis);
       }
 
-      // Pronounced hovering sine wave + smooth 360° rotation + responsive ground shadow!
       const wave = Math.sin(elapsedTime * 3.8 + vis.phase);
       const hoverY = 0.16 + wave * 0.14;
       vis.group.position.set(d.x, d.y + hoverY, d.z);
@@ -125,7 +119,6 @@ export class DropVisuals {
     if (item) {
       const raster = itemIconRaster(item);
       const size = Math.round(Math.sqrt(raster.length / 4));
-      // DataTexture rows start at the bottom: flip the top-down icon raster.
       const flipped = new Uint8Array(raster.length);
       const row = size * 4;
       for (let y = 0; y < size; y++) flipped.set(raster.subarray(y * row, (y + 1) * row), (size - 1 - y) * row);

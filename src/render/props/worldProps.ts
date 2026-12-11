@@ -1,4 +1,3 @@
-// Puts every prop on the map into its chunk, merging the static ones into one draw call per chunk.
 import { GameMap } from '../../sim/types';
 import { COURTYARD_MATERIAL, courtyardPropGeometry } from '../courtyardArt';
 import { addBlackOutline, OUTLINE_MAT } from '../outline';
@@ -32,7 +31,6 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
 
   const kit = createPropKit(world.tiles);
 
-  // Batch ALL static courtyardArt props per 32×32 chunk into 1 merged draw call (huge Cloudstep/Havenbrook FPS boost!)
   const courtyardChunkGeos = new Map<number, THREE.BufferGeometry[]>();
   const courtyardOutlines = new Map<number,THREE.BufferGeometry[]>();
   const staticRoots=new Map<THREE.Group,THREE.Object3D[]>();
@@ -45,7 +43,6 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
     if (landmarkGeo && isTallLandmark(prop)) {
       const tall = new THREE.Group();
       tall.userData = { x: prop.x, z: prop.z };
-      // Local to its base, so the outline shell scales about the tower's own axis.
       const body = new THREE.Mesh(landmarkGeo.translate(-prop.x, -prop.baseY, -prop.z), COURTYARD_MATERIAL);
       body.position.set(prop.x, prop.baseY, prop.z);
       body.castShadow = true;
@@ -79,12 +76,11 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
       continue;
     }
     const offset=propsGroup.children.length;
-    // The group that knows the kind draws it.
-    buildNatureProp(prop, propsGroup, kit, pi, world)
+    const alreadyBuilt = buildNatureProp(prop, propsGroup, kit, pi, world)
       || buildBuildingProp(prop, propsGroup, kit)
       || buildRuinOrAlienProp(prop, propsGroup, kit, pi, world)
-      || buildTownFurnitureProp(prop, propsGroup, kit, pi, world)
-      || buildMonumentProp(prop, propsGroup, kit, pi, world);
+      || buildTownFurnitureProp(prop, propsGroup, kit, pi, world);
+    if (!alreadyBuilt) buildMonumentProp(prop, propsGroup, kit, pi, world);
     const added=propsGroup.children.slice(offset);
     for(const root of added){
       if (prop.scale && prop.scale !== 1) {
@@ -108,7 +104,6 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
 
   for(const [chunk,roots] of staticRoots)batchStaticProps(chunk,roots);
 
-  // Each chunk shares a draw call for courtyard and themed scenery.
   for (const [ck, geos] of courtyardChunkGeos.entries()) {
     if (geos.length === 0) continue;
     const merged = mergeGeometries(geos, false);

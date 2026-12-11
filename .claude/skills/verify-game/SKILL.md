@@ -14,19 +14,20 @@ The gate from the Architecture Constitution (`CLAUDE.md` / `AGENTS.md`): no task
 
 | Command | Steps | When |
 |---|---|---|
-| `npm run verify` | architecture check, typecheck, unit tests, build, integration suites, smoke | Before every commit, and before saying "done" |
-| `npm run verify:fast` | architecture check, typecheck, unit tests, build, smoke | Inner loop while editing |
+| `npm run verify` | architecture check, lint, typecheck, unit tests, build, integration suites, smoke | Before every commit, and before saying "done" |
+| `npm run verify:fast` | architecture check, lint, typecheck, unit tests, build, smoke | Inner loop while editing |
 
 `full` or no argument runs `npm run verify`; `fast` runs `npm run verify:fast`. Both stop at the first failing step and print a summary table with timings.
 
 The steps, runnable on their own:
 
 1. `npm run check:arch`: layer boundary, monolith ceilings, the 450-line limit, and that the constitution block matches in `CLAUDE.md` and `AGENTS.md`.
-2. `npm run typecheck`: `tsc --noEmit` under `strict`, `noUnusedLocals`, `noUnusedParameters`.
-3. `npm run test:unit`: Vitest, `tests/unit/*.test.ts` and `tests/*.test.ts`. Fast and deterministic.
-4. `npm run build`: typecheck plus `vite build` into `dist/`.
-5. `npm test` and `npm run test:extended`: the integration suites in `tests/*.mjs` (full verify only).
-6. `npm run verify:smoke`: rebuilds `dist/` if `src/` is newer, serves it on a spare port and opens it in headless Chromium (your installed Chrome or Edge) as a guest. It walks, jumps, opens every panel and the field journal, fuzzes movement, jumps, skills and the `[I]` `[K]` `[V]` `[B]` `[M]` `F3` `Esc` toggles, reloads and resumes the save, then repeats as a Lv.45 veteran with double jump, all four tier-3 skills and the snail mount. Last, signed in as a made-up admin on an in-memory fake server, it buys and sells at the blacksmith and edits, saves and deletes fake players in the Admin Console. It prints its seed; rerun a failure with `SMOKE_SEED=<seed> npm run verify:smoke` (`SMOKE_STEPS=800` for a longer fuzz, `SMOKE_HEADED=1` to watch, `SMOKE_SHOTS=<folder>` to save screenshots).
+2. `npm run lint`: ESLint over `src/`. No code comments, no renderer, UI or Three.js imports in the simulation, no unused variables or unreachable code.
+3. `npm run typecheck`: `tsc --noEmit` under `strict`, `noUnusedLocals`, `noUnusedParameters`.
+4. `npm run test:unit`: Vitest, `tests/unit/*.test.ts` and `tests/*.test.ts`. Fast and deterministic.
+5. `npm run build`: typecheck plus `vite build` into `dist/`.
+6. `npm test` and `npm run test:extended`: the integration suites in `tests/*.mjs` (full verify only).
+7. `npm run verify:smoke`: rebuilds `dist/` if `src/` is newer, serves it on a spare port and opens it in headless Chromium (your installed Chrome or Edge) as a guest. It walks, jumps, opens every panel and the field journal, fuzzes movement, jumps, skills and the `[I]` `[K]` `[V]` `[B]` `[M]` `F3` `Esc` toggles, reloads and resumes the save, then repeats as a Lv.45 veteran with double jump, all four tier-3 skills and the snail mount. Last, signed in as a made-up admin on an in-memory fake server, it buys and sells at the blacksmith and edits, saves and deletes fake players in the Admin Console. It prints its seed; rerun a failure with `SMOKE_SEED=<seed> npm run verify:smoke` (`SMOKE_STEPS=800` for a longer fuzz, `SMOKE_HEADED=1` to watch, `SMOKE_SHOTS=<folder>` to save screenshots).
 
 ## Attach the evidence bundle
 

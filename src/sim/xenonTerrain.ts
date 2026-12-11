@@ -5,8 +5,6 @@ export const XENON_CRATERS = [[136,412,16],[254,426,20],[374,414,17],[186,446,12
 const cardinal = [[1,0],[-1,0],[0,1],[0,-1]] as const;
 const climb=.31;
 
-// Work backwards from the gate. This catches one-way falls into hollows,
-// including basins enclosed by procedural ridges rather than hand-painted craters.
 export function addXenonEscapes(map:GameMap, gateZ:number, entrance:{x:number;z:number}): void {
   const {width,depth,tiles,props}=map;
   const startRow=Math.ceil(gateZ+3);
@@ -72,7 +70,6 @@ export function addXenonEscapes(map:GameMap, gateZ:number, entrance:{x:number;z:
     return chosen;
   }
 
-  // Signposted cuts through the five crater rims, chosen away from houses and chests.
   for(const [sx,sz,radius] of XENON_CRATERS){
     const cx=Math.floor(worldX(sx,sz)),cz=Math.floor(worldZ(sz));
     const targets=new Uint8Array(tiles.length);

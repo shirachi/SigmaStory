@@ -8,9 +8,7 @@ import {
 import { tidalFrontFromApex, tidalHalfWidth } from '../sim/tidalWave';
 import type { PlayerState, ProjectileState, SimEvent, SummonState } from '../sim/types';
 
-/** Spawns one capped particle in the renderer's shared particle pool. */
 export type SparkFn = (x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life: number, gravity: number) => void;
-/** Spawns an expanding ground ring. */
 export type RingFn = (x: number, y: number, z: number, radius: number, color: number) => void;
 
 interface FadeFx {
@@ -19,14 +17,11 @@ interface FadeFx {
   maxLife: number;
   kind: 'thrust' | 'wave' | 'pulse';
   angle: number;
-  /** Thrust: unused; wave: wave height; pulse: seconds to reach full size. */
   from: number;
-  /** Pulse: final radius (scale); wave: peak opacity. */
   to: number;
   baseX: number;
   baseZ: number;
   reach: number;
-  /** Wave: the front-edge splash has fired. */
   done: boolean;
 }
 
@@ -37,7 +32,6 @@ interface FallingArrow {
   impact: boolean;
 }
 
-/** One of the two Twin Wing Scissor swords. Local +X runs from the hilt (origin) along the blade. */
 interface Sword {
   group: THREE.Group;
   blade: THREE.Mesh;
@@ -46,7 +40,6 @@ interface Sword {
   bladeMat: THREE.MeshBasicMaterial;
   coreMat: THREE.MeshBasicMaterial;
   baseColor: number;
-  /** -1 water sword, +1 flame sword. The two are exact mirror images across the attack line. */
   side: number;
 }
 
@@ -70,78 +63,53 @@ const MAX_FALLING_ARROWS = 36;
 const ARROWS_PER_RING = 14;
 const BEAM_REACH = CLASS_SKILLS_TIER3.Mage[0].reach;
 const WING_HALF_ARC = (WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180;
-/** Twin Wing Scissor strike timing: the shear, the crossed hold, and the fade (seconds). */
 const SHEAR_TIME = 0.16;
 const SHEAR_HOLD = 0.1;
 const SHEAR_FADE = 0.22;
-/** How far past the attack line each sword closes, so the blades visibly cross like scissors. */
 const SHEAR_CROSS = 0.14;
-/** Sword proportions (local units, before the group's uniform scale). */
 const BLADE_START = 0.06;
 const TIP_LEN = 0.11;
-/** How far the diamond tip reaches past the blade's end (its offset plus half its diagonal). */
 const TIP_REACH = TIP_LEN * 0.35 + 0.06 * Math.SQRT2;
-/** Uniform sword scale while striking: the blades are drawn to the skill's full reach. */
 const STRIKE_SWORD_SCALE = 2.1;
 const WATER_BLADE = 0x3fc8ff;
 const FLAME_BLADE = 0xff5a1f;
-/** Height of the swords above the hero's feet: the charge starts a little higher and settles at the strike height. */
 const WING_STRIKE_Y = 0.7;
 const WING_CHARGE_Y = 0.9;
-/** Hilt distance from the hero at the start of the charge orbit (metres); it closes to 0 for the strike. */
 const WING_ORBIT_HUB = 0.32;
-/** Upward blade tilt at the start of the charge orbit (radians); flat for the strike. */
 const WING_ORBIT_TILT = 0.3;
-/** Sword trails: ribbon samples kept per sword, seconds a sample lingers, largest swing between two samples (radians). */
 const TRAIL_CAP = 96;
 const TRAIL_LIFE = 0.32;
 const TRAIL_STEP = 0.06;
-/** Where the ribbon starts along the blade, as a fraction of the hilt-to-tip length: charging, then striking. */
 const TRAIL_IN_CHARGE = 0.5;
 const TRAIL_IN_STRIKE = 0.7;
-/**
- * Trail colours: pure blue (water) and a deeper red (flame), so where the additive ribbons overlap they read as purple
- * rather than white or pink.
- */
 const WATER_TRAIL = 0x1f3cff;
 const FLAME_TRAIL = 0xa00a18;
-/** Slash arc colours. The arcs are alpha-blended so they keep their hue over bright grass; the crossing is purple. */
 const WATER_ARC = 0x2f6bff;
 const FLAME_ARC = 0xe0202a;
 const CROSS_PURPLE = 0x8a2be2;
-/** Slash arcs: segments, crescent thickness (fraction of the reach), and the purple crossing crescent's half-span. */
 const ARC_SEGMENTS = 40;
 const ARC_THICKNESS = 0.3;
 const CROSS_ARC_HALF = 0.62;
 const tmpVec = new THREE.Vector3();
 const tmpColor = new THREE.Color();
 
-/**
- * One frame of the two wing swords, shared by the meshes and the trails. The flame sword sits `theta` off the attack
- * line toward local +Z, the water sword exactly mirrored at -theta.
- */
 interface WingPose {
   x: number;
   y: number;
   z: number;
-  /** World attack angle (radians), the aim. */
   aim: number;
   theta: number;
   tilt: number;
   scale: number;
   blade: number;
-  /** Hilt distance from the centre (metres). */
   hub: number;
-  /** Ribbon start along the blade (fraction of the hilt-to-tip length). */
   trailIn: number;
 }
 
-/** A sword's lingering ribbon: a ring buffer of blade samples drawn as a preallocated, in-place triangle strip. */
 interface SwordTrail {
   mesh: THREE.Mesh;
   position: THREE.BufferAttribute;
   color: THREE.BufferAttribute;
-  /** Inner xyz then outer xyz per sample. */
   samples: Float32Array;
   times: Float32Array;
   head: number;
@@ -155,11 +123,6 @@ function blankPose(): WingPose {
   return { x: 0, y: 0, z: 0, aim: 0, theta: 0, tilt: 0, scale: 1, blade: 1, hub: 0, trailIn: TRAIL_IN_CHARGE };
 }
 
-/**
- * A crescent (ring sector, unit outer radius) in the XZ plane from angle a0 to a1, thickest in the middle and pointed at
- * both ends. Vertex alpha runs from solid on the outer edge to faint inside; the material colour tints it. Indices go
- * segment by segment from a0, so a growing draw range reveals the crescent behind a sweeping blade.
- */
 function crescentGeometry(a0: number, a1: number, thickness: number, segments: number): THREE.BufferGeometry {
   const pos = new Float32Array((segments + 1) * 6);
   const col = new Float32Array((segments + 1) * 8);
@@ -184,20 +147,13 @@ function crescentGeometry(a0: number, a1: number, thickness: number, segments: n
   return geo;
 }
 
-/**
- * Visuals for the 3rd job skills. Persistent meshes (Aether Beam, the two wing swords, ice centurions, homing arrows and
- * javelins) are built once or pooled and only moved each frame; one-shot effects reuse shared geometries and clone a
- * material only to fade it out.
- */
 export class SkillVfx {
   private readonly castArt:CastArt;
   private readonly inferno = fireCircle();
   private readonly wake = tidalWake();
   private wakeAge = Infinity;
   private readonly outlineMat = new THREE.MeshBasicMaterial({ color: 0x11151d, side: THREE.BackSide });
-  // Thrust geometry runs along +X from the origin (the hilt), so scale.x is the reach.
   private readonly thrustGeo = new THREE.OctahedronGeometry(1).scale(.5,.065,.14).translate(.5,0,0);
-  // Tidal Surge: unit wedge frustum scaled by the apex distance, so |z| <= TIDAL_SPREAD × x always holds.
   private readonly waveGeo = breaker(false);
   private readonly foamGeo = breaker(true);
   private readonly pulseDiscGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
@@ -214,7 +170,6 @@ export class SkillVfx {
   private readonly pulseRingMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
   private readonly arrowMat = new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
 
-  // Shared sword parts (both swords) and their fading materials.
   private readonly gripGeo = new THREE.BoxGeometry(0.34, 0.07, 0.07).translate(-0.17, 0, 0);
   private readonly pommelGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(-0.38, 0, 0);
   private readonly guardGeo = new THREE.BoxGeometry(0.08, 0.08, 0.56).translate(0.02, 0, 0);
@@ -224,15 +179,12 @@ export class SkillVfx {
   private readonly swordOutlineMat = new THREE.MeshBasicMaterial({ color: 0x11151d, side: THREE.BackSide, transparent: true });
   private readonly gripMat = new THREE.MeshBasicMaterial({ color: 0x3b2a1e, transparent: true });
   private readonly goldMat = new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true });
-  // Sword trails (both share one additive material; the tint is baked into the vertex colours) and slash arcs.
   private readonly trailMat = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
-  // The flame sword's arc, from its cone edge to just past the attack line; the water arc is the same mesh mirrored.
   private readonly slashArcGeo = crescentGeometry(WING_HALF_ARC, -SHEAR_CROSS, ARC_THICKNESS, ARC_SEGMENTS);
   private readonly crossArcGeo = crescentGeometry(-CROSS_ARC_HALF, CROSS_ARC_HALF, ARC_THICKNESS * 1.35, 24);
   private readonly crossCutGeo = (() => {
-    // A thin flat diamond along the attack line where the two blades lie on top of each other.
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0.1, 0, 0, 0.55, 0, 0.05, 0.55, 0, -0.05, 1.04, 0, 0]), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([1, 1, 1, 0.2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5]), 4));
@@ -247,7 +199,6 @@ export class SkillVfx {
   private readonly flameArcMat = this.arcMat(FLAME_ARC);
   private readonly crossArcMat = this.arcMat(CROSS_PURPLE);
 
-  // Ice centurion parts.
   private readonly cTorsoGeo = new THREE.BoxGeometry(0.22, 0.34, 0.36);
   private readonly cChestGeo = new THREE.BoxGeometry(0.03, 0.22, 0.26);
   private readonly cBeltGeo = new THREE.BoxGeometry(0.24, 0.05, 0.38);
@@ -273,7 +224,6 @@ export class SkillVfx {
   private readonly eyeMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
   private readonly whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  // Ricochet Comet Arrow and ice javelin parts.
   private readonly arrowShapes = {arrow:arrowGeometry(0xf1e1bc), flame_arrow:arrowGeometry(0xf07b3e),
     venom_arrow:arrowGeometry(0x7dd687),comet_arrow:arrowGeometry(0xf4c65c)};
   private readonly flareCore = new THREE.SphereGeometry(.24,16,10).scale(1.5,1,1);
@@ -316,18 +266,13 @@ export class SkillVfx {
   private readonly shots = new Map<string, ShotVisual>();
   private readonly shotPool: ShotVisual[] = [];
   private frame = 0;
-  /** The active Twin Wing Scissor strike, or null. */
   private shear: { life: number; x: number; y: number; z: number; angle: number; reach: number; crossed: boolean; crossAt: number } | null = null;
-  /** Water trail (index 0, side -1) and flame trail (index 1, side +1). */
   private readonly trails: SwordTrail[] = [];
-  /** This frame's sword pose and the last one the trails sampled (valid while the swords stay drawn). */
   private readonly pose = blankPose();
   private readonly lastPose = blankPose();
   private readonly lerpPose = blankPose();
   private hasLastPose = false;
-  /** Seconds since the renderer started, for trail ages (the caller's `time` is not used, so tests can pass any). */
   private trailClock = 0;
-  /** Slash arcs: water and flame crescents plus the purple crossing crescent and cut, anchored to the strike. */
   private readonly slashGroup = new THREE.Group();
   private readonly waterArc: THREE.Mesh;
   private readonly crossArc: THREE.Mesh;
@@ -354,13 +299,11 @@ export class SkillVfx {
     this.beamBraid.visible=false;
     scene.add(this.beamHalo, this.beamCore,this.beamBraid);
 
-    // The water sword (side -1) and the flame sword (side +1): one build, mirrored placement only.
     this.swords.push(this.buildSword(-1, WATER_BLADE, 0xe0fbff), this.buildSword(1, FLAME_BLADE, 0xfff0a0));
     for (const sword of this.swords) this.wingGroup.add(sword.group);
     this.wingGroup.visible = false;
     scene.add(this.wingGroup);
 
-    // Trails live in world space on the scene root, never under the sword groups.
     this.trails.push(this.buildTrail(WATER_TRAIL, 'wing_trail_water'), this.buildTrail(FLAME_TRAIL, 'wing_trail_flame'));
     const arc = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string, order: number) => {
       const mesh = new THREE.Mesh(geo, mat);
@@ -372,7 +315,8 @@ export class SkillVfx {
     };
     arc(this.slashArcGeo, this.flameArcMat, 'wing_arc_flame', 3);
     this.waterArc = arc(this.slashArcGeo, this.waterArcMat, 'wing_arc_water', 3);
-    this.waterArc.scale.z = -1; // the exact mirror image across the attack line
+    const mirroredAcrossAttackLine = -1;
+    this.waterArc.scale.z = mirroredAcrossAttackLine;
     this.crossArc = arc(this.crossArcGeo, this.crossArcMat, 'wing_arc_cross', 4);
     this.crossCut = arc(this.crossCutGeo, this.crossArcMat, 'wing_cross_cut', 4);
     this.slashGroup.visible = false;
@@ -388,7 +332,6 @@ export class SkillVfx {
           Math.cos(ev.angle) * 3, 1.2, Math.sin(ev.angle) * 3, 0xffffff, 0.2, 4);
         break;
       case 'ember_storm': {
-        // Embers drift up off the cleave's arc: gold, orange and white-hot.
         for (let i = 0; i < 9; i++) {
           const a = ev.angle + (i / 8 - 0.5) * 2.4;
           const r = ev.reach * (0.55 + (i % 3) * 0.17);
@@ -399,11 +342,9 @@ export class SkillVfx {
         break;
       }
       case 'scissor_slash':
-        // The charged wing swords swing forward from either edge of the hit cone and shear shut in front of the hero.
         this.shear = { life: 0, x: ev.x, y: ev.y, z: ev.z, angle: ev.angle, reach: ev.reach, crossed: false, crossAt: 0 };
         break;
       case 'tidal_wave': {
-        // The wall and its foam crest are drawn from the wedge apex with the hit test's own shape (src/sim/tidalWave.ts).
         const ax = ev.x - Math.cos(ev.angle) * TIDAL_APEX_BACK;
         const az = ev.z - Math.sin(ev.angle) * TIDAL_APEX_BACK;
         this.wake.position.set(ev.x,ev.y-.23,ev.z);
@@ -412,11 +353,10 @@ export class SkillVfx {
         const life = TIDAL_WAVE_TIME + 0.14;
         this.addFade('wave', this.waveMat, this.waveGeo, ax, ev.y - 0.24, az, ev.angle, 2.4, 0.96, ev.reach, life);
         const foam = this.addFade('wave', this.foamMat, this.foamGeo, ax, ev.y - 0.24, az, ev.angle, 2.4, 0.99, ev.reach, life);
-        if (foam) foam.done = true; // only the main wall throws the end splash
+        if (foam) foam.done = true;
         break;
       }
       case 'inferno_pulse': {
-        // Fire disc and rims centred exactly on the cast point; the outer rim ends at the hit radius.
         this.addFade('pulse', this.pulseDiscMat, this.pulseDiscGeo, ev.x, ev.y, ev.z, 0, 0.16, ev.radius, ev.radius, 0.6);
         this.addFade('pulse', this.pulseRingMat, this.pulseRingGeo, ev.x, ev.y + 0.02, ev.z, 0, 0.22, ev.radius, ev.radius, 0.5);
         this.addFade('pulse', this.pulseRingMat, this.pulseRingGeo, ev.x, ev.y + 0.03, ev.z, 0, 0.18, ev.radius * 0.6, ev.radius, 0.42);
@@ -431,7 +371,6 @@ export class SkillVfx {
       case 'arrow_ring':
         this.ring(ev.x, ev.y, ev.z, ev.radius, 0xffe066);
         for (let i = 0; i < ARROWS_PER_RING && this.arrows.length < MAX_FALLING_ARROWS; i++) {
-          // Golden-angle scatter fills the disc evenly; the outer ones trace its rim.
           const r = ev.radius * (i < 8 ? 0.95 : Math.sqrt((i - 7) / 7) * 0.8);
           const a = i * 2.39996;
           const mesh = this.arrowPool.pop() ?? new THREE.Mesh(this.fallingArrowGeo, this.arrowMat);
@@ -490,14 +429,10 @@ export class SkillVfx {
     this.updateArrows(dt);
   }
 
-  /** True for projectile styles this class draws (the renderer skips them). */
   static drawsProjectile(style: ProjectileState['style']): style is ShotVisual['kind'] {
     return style==='arrow'||style==='flame_arrow'||style==='venom_arrow'||style==='comet_arrow'||style==='ice_javelin'||style==='arcane_bolt'||style==='fireball';
   }
 
-  // ------------------------------------------------------------------ builders
-
-  /** Adds a black back-face outline `pad` metres thick around a mesh's geometry. */
   private outline(mesh: THREE.Mesh, pad = 0.018, mat: THREE.Material = this.outlineMat): THREE.Mesh {
     const geo = mesh.geometry;
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -529,8 +464,6 @@ export class SkillVfx {
     const coreMat = new THREE.MeshBasicMaterial({ color: coreColor, transparent: true, opacity: 0.95, depthWrite: false });
     const om = this.swordOutlineMat;
     group.name = side < 0 ? 'wing_sword_water' : 'wing_sword_flame';
-    // Everything here is transparent so the swords can fade: fix the draw order so no outline ever paints over a
-    // blade (outlines 0, hilt and blade 1, the glowing core 2), the same for both swords whatever their orientation.
     const grip = this.part(this.gripGeo, this.gripMat, group, 0, 0, 0, true, om);
     const pommel = this.part(this.pommelGeo, this.goldMat, group, 0, 0, 0, true, om);
     const guard = this.part(this.guardGeo, this.goldMat, group, 0, 0, 0, true, om);
@@ -558,14 +491,13 @@ export class SkillVfx {
     color.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', position);
     geo.setAttribute('color', color);
-    // Sample i owns vertices 2i (inner) and 2i+1 (outer); each pair of neighbouring samples makes one quad.
     const index = new Uint16Array((TRAIL_CAP - 1) * 6);
     for (let i = 0; i < TRAIL_CAP - 1; i++) index.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.setDrawRange(0, 0);
     const mesh = new THREE.Mesh(geo, this.trailMat);
     mesh.name = name;
-    mesh.frustumCulled = false; // the buffer moves every frame, so its bounding sphere is never current
+    mesh.frustumCulled = false;
     mesh.renderOrder = 3;
     mesh.visible = false;
     this.scene.add(mesh);
@@ -580,7 +512,6 @@ export class SkillVfx {
     const group = new THREE.Group();
     const body = new THREE.Group();
     group.add(body);
-    // Faces +X. Cuirass, belt and leather-strip skirt fading into a mist tail instead of legs.
     this.part(this.cTorsoGeo, this.iceMat, body, 0, 0, 0);
     this.part(this.cChestGeo, this.icePaleMat, body, 0.12, 0.03, 0);
     this.part(this.cBeltGeo, this.iceDeepMat, body, 0, -0.19, 0);
@@ -588,7 +519,6 @@ export class SkillVfx {
     this.part(this.cMistGeo, this.mistFadeMat, body, 0, -0.64, 0, false);
     this.part(this.cPauldronGeo, this.icePaleMat, body, 0, 0.15, 0.23);
     this.part(this.cPauldronGeo, this.icePaleMat, body, 0, 0.15, -0.23);
-    // Head, crested helmet with cheek guards and glowing eyes.
     this.part(this.cHeadGeo, this.icePaleMat, body, 0.01, 0.28, 0);
     this.part(this.cHelmGeo, this.iceSteelMat, body, -0.005, 0.355, 0);
     this.part(this.cCheekGeo, this.iceSteelMat, body, 0.05, 0.26, 0.09);
@@ -596,7 +526,6 @@ export class SkillVfx {
     this.part(this.cCrestGeo, this.whiteMat, body, -0.01, 0.47, 0);
     this.part(this.cEyeGeo, this.eyeMat, body, 0.09, 0.29, 0.04, false);
     this.part(this.cEyeGeo, this.eyeMat, body, 0.09, 0.29, -0.04, false);
-    // Shield on the left arm, ice spear in the right hand.
     this.part(this.cShieldGeo, this.iceDeepMat, body, 0.12, -0.03, -0.27);
     this.part(this.cBossGeo, this.icePaleMat, body, 0.15, -0.03, -0.27);
     const arm = this.part(this.cArmGeo, this.iceMat, body, 0.02, 0.12, 0.25);
@@ -638,8 +567,6 @@ export class SkillVfx {
     return { group, kind, seen: 0 };
   }
 
-  // ------------------------------------------------------------------ one-shot effects
-
   private addFade(kind: FadeFx['kind'], mat: THREE.MeshBasicMaterial, geo: THREE.BufferGeometry, x: number, y: number, z: number,
     angle: number, from: number, to: number, reach: number, maxLife: number): FadeFx | null {
     if (this.fx.length >= MAX_FADE_FX) return null;
@@ -672,11 +599,9 @@ export class SkillVfx {
       }
       const t = f.life / f.maxLife;
       if (f.kind === 'thrust') {
-        // The blade shoots out to full reach in the first 40% and then fades.
         f.mesh.scale.set(f.reach * Math.min(1, 0.35 + t * 1.6), 1, 1 - t * 0.5);
         mat.opacity = 0.95 * (1 - t);
       } else if (f.kind === 'wave') {
-        // Scale x and z together from the apex, so the wall's sides stay on the wedge the hit test uses.
         const k = tidalFrontFromApex(f.life);
         f.mesh.scale.set(k, f.from * (.35 + .95 * Math.sin(Math.min(1,f.life/TIDAL_WAVE_TIME)*Math.PI*.65)), k);
         const fade = f.life <= TIDAL_WAVE_TIME ? 1 : 1 - (f.life - TIDAL_WAVE_TIME) / (f.maxLife - TIDAL_WAVE_TIME);
@@ -686,7 +611,6 @@ export class SkillVfx {
           this.waveSplash(f);
         }
       } else {
-        // Fire pulse disc and rims: grow to their radius, hold, then fade. Never larger than the hit circle.
         const grow = Math.min(1, f.life / f.from);
         const s = 0.3 + (f.to - 0.3) * (1 - (1 - grow) * (1 - grow));
         f.mesh.scale.setScalar(s);
@@ -695,7 +619,6 @@ export class SkillVfx {
     }
   }
 
-  /** Foam bursting off the wave's front edge where it stops (inside the hit area). */
   private waveSplash(f: FadeFx): void {
     const c = Math.cos(f.angle), s = Math.sin(f.angle);
     const ox = f.baseX + c * TIDAL_APEX_BACK, oz = f.baseZ + s * TIDAL_APEX_BACK;
@@ -726,8 +649,6 @@ export class SkillVfx {
     }
   }
 
-  // ------------------------------------------------------------------ Aether Beam
-
   private updateBeam(player: Readonly<PlayerState>, dt: number, time: number): void {
     const lit = player.className === 'Mage' && player.jobTier === 3 && player.beamTimer > 0 && !player.dead;
     this.beamCore.visible = this.beamHalo.visible = this.beamBraid.visible = lit;
@@ -742,7 +663,6 @@ export class SkillVfx {
     this.beamBraid.rotation.order='YXZ'; this.beamBraid.rotation.set(time*6,-player.beamAngle,0);
     this.placeBeam(this.beamCore, x, y, z, player.beamAngle, 0.075 * pulse);
     this.placeBeam(this.beamHalo, x, y, z, player.beamAngle, 0.21 * pulse);
-    // A thin trickle of sparks along the beam (well under the particle cap).
     if (Math.random() < dt * 24) {
       const d = Math.random() * BEAM_REACH;
       this.spark(x + dx * d, y, z + dz * d, (Math.random() - 0.5) * 0.8, 0.9, (Math.random() - 0.5) * 0.8, 0xd0bfff, 0.3, 1);
@@ -754,8 +674,6 @@ export class SkillVfx {
     mesh.rotation.y = -angle;
     mesh.scale.set(BEAM_REACH, radius, radius);
   }
-
-  // ------------------------------------------------------------------ Twin Wing Scissor
 
   private updateWings(player: Readonly<PlayerState>, dt: number, time: number): void {
     this.trailClock += dt;
@@ -780,11 +698,6 @@ export class SkillVfx {
     this.drawTrails();
   }
 
-  /**
-   * The charge: one full turn round the hero, the two swords counter-rotating as mirror images about the attack line
-   * (so they pass each other in front and behind), easing in and out and coming to rest exactly where the strike
-   * starts, on the cone edges. The attack line is the live aim (player.lastAttackAngle).
-   */
   private chargePose(player: Readonly<PlayerState>, progress: number): void {
     const p = this.pose;
     const turn = progress * progress * (3 - 2 * progress);
@@ -800,7 +713,6 @@ export class SkillVfx {
     p.trailIn = TRAIL_IN_CHARGE;
   }
 
-  /** Places both swords from this.pose. Mirror images: only the polar angle, the yaw and the Z offset flip sign. */
   private applyPose(flash: boolean): void {
     const p = this.pose;
     this.wingGroup.position.set(p.x, p.y, p.z);
@@ -808,8 +720,6 @@ export class SkillVfx {
     for (const sword of this.swords) {
       const a = sword.side * p.theta;
       sword.group.position.set(Math.cos(a) * p.hub, 0, Math.sin(a) * p.hub);
-      // Three's Y rotation by a turns +X toward -Z, so a sword at angle θ off the attack line (toward +Z) has yaw -θ.
-      // The tilt (about the blade's own Z, applied first) raises the tip equally on both swords.
       sword.group.rotation.set(0, -a, p.tilt, 'YZX');
       sword.group.scale.setScalar(p.scale);
       this.setSwordLength(sword, p.blade);
@@ -830,7 +740,6 @@ export class SkillVfx {
     this.wingGroup.visible = true;
     const k = Math.min(1, sh.life / SHEAR_TIME);
     const eased = k * k * (3 - 2 * k);
-    // Each sword sweeps from its edge of the hit cone (±half-arc) to just past the centre line: the tips trace the reach.
     const sweep = WING_HALF_ARC - (WING_HALF_ARC + SHEAR_CROSS) * eased;
     const p = this.pose;
     p.x = sh.x;
@@ -844,7 +753,7 @@ export class SkillVfx {
     p.hub = 0;
     p.trailIn = TRAIL_IN_STRIKE;
     this.applyPose(false);
-    if (sh.life - dt < SHEAR_TIME) this.sampleTrails(dt); // up to and including the frame the shear closes
+    if (sh.life - dt < SHEAR_TIME) this.sampleTrails(dt);
     const fade = sh.life <= SHEAR_TIME + SHEAR_HOLD ? 1 : 1 - (sh.life - SHEAR_TIME - SHEAR_HOLD) / SHEAR_FADE;
     this.setSwordOpacity(fade);
     if (k < 1) this.swordParticles(0.25);
@@ -856,10 +765,6 @@ export class SkillVfx {
     this.updateSlashArcs(sh, eased, fade, total);
   }
 
-  /**
-   * The blue and red crescents grow behind the sweeping tips along the reach; where the blades meet on the attack line a
-   * purple crescent and cut flash out and fade.
-   */
   private updateSlashArcs(sh: NonNullable<SkillVfx['shear']>, eased: number, fade: number, total: number): void {
     const g = this.slashGroup;
     g.visible = true;
@@ -878,11 +783,10 @@ export class SkillVfx {
     this.crossArcMat.opacity = (1 - c) * (1 - c * 0.4);
   }
 
-  /** Records this frame's pose into both trails, filling fast swings with in-between poses so the ribbons stay smooth. */
   private sampleTrails(dt: number): void {
     const p = this.pose;
     if (!this.hasLastPose) {
-      for (const trail of this.trails) trail.count = 0; // a fresh stroke never joins an old one
+      for (const trail of this.trails) trail.count = 0;
       this.pushTrailSample(p, this.trailClock);
     } else {
       const l = this.lastPose;
@@ -909,14 +813,14 @@ export class SkillVfx {
     this.hasLastPose = true;
   }
 
-  /** One ribbon sample per sword: a point partway up the blade and the tip, in world space (same maths as applyPose). */
   private pushTrailSample(p: WingPose, time: number): void {
     const ct = Math.cos(p.tilt), st = Math.sin(p.tilt);
     const tipDist = p.scale * (BLADE_START + p.blade + TIP_REACH);
     const inDist = tipDist * p.trailIn;
     for (let t = 0; t < this.trails.length; t++) {
       const trail = this.trails[t];
-      const psi = p.aim + (t === 0 ? -1 : 1) * p.theta; // trail 0 is the water sword (side -1)
+      const isWaterSword = t === 0;
+      const psi = p.aim + (isWaterSword ? -1 : 1) * p.theta;
       const c = Math.cos(psi), s = Math.sin(psi);
       const hx = p.x + c * p.hub, hz = p.z + s * p.hub;
       const o = trail.head * 6;
@@ -933,7 +837,6 @@ export class SkillVfx {
     }
   }
 
-  /** Rewrites each ribbon in place, newest sample first: it fades to black (additive, so to nothing) and tapers to the tip. */
   private drawTrails(): void {
     const now = this.trailClock;
     for (const trail of this.trails) {
@@ -973,7 +876,6 @@ export class SkillVfx {
     }
   }
 
-  /** Splash, steam and a purple flare where the water and flame blades cross on the attack line. */
   private crossBurst(sh: NonNullable<SkillVfx['shear']>): void {
     const c = Math.cos(sh.angle), s = Math.sin(sh.angle);
     for (let i = 0; i < 15; i++) {
@@ -981,15 +883,14 @@ export class SkillVfx {
       const x = sh.x + c * d, z = sh.z + s * d;
       const side = i % 2 ? 1 : -1;
       if (i % 3 === 0) {
-        this.spark(x, sh.y + 0.1, z, -s * side * 0.5, 1.1, c * side * 0.5, 0xf1f6fa, 0.85, -0.8); // steam
+        this.spark(x, sh.y + 0.1, z, -s * side * 0.5, 1.1, c * side * 0.5, 0xf1f6fa, 0.85, -0.8);
       } else if (i % 3 === 1) {
-        this.spark(x, sh.y, z, -s * side * 2.2, 2.6, c * side * 2.2, 0x74d7ff, 0.5, 7); // water splash
+        this.spark(x, sh.y, z, -s * side * 2.2, 2.6, c * side * 2.2, 0x74d7ff, 0.5, 7);
       } else {
-        this.spark(x, sh.y, z, -s * side * 1.6, 2.2, c * side * 1.6, 0xff922b, 0.5, -1.5); // embers
+        this.spark(x, sh.y, z, -s * side * 1.6, 2.2, c * side * 1.6, 0xff922b, 0.5, -1.5);
       }
     }
     for (let i = 0; i < 6; i++) {
-      // Where the tips meet: water and fire combined, purple.
       const d = sh.reach * (0.7 + i * 0.06);
       const side = i % 2 ? 1 : -1;
       this.spark(sh.x + c * d, sh.y + 0.05, sh.z + s * d, c * 1.5 - s * side * 1.2, 1.6, s * 1.5 + c * side * 1.2,
@@ -1002,7 +903,6 @@ export class SkillVfx {
     this.gripMat.opacity = this.goldMat.opacity = this.swordOutlineMat.opacity = opacity;
   }
 
-  /** Water droplets fall off the water sword and embers rise off the flame sword (capped by the particle pool). */
   private swordParticles(chance: number): void {
     this.wingGroup.updateMatrixWorld(true);
     for (const sword of this.swords) {
@@ -1017,8 +917,6 @@ export class SkillVfx {
     }
   }
 
-  // ------------------------------------------------------------------ Rime Spirit (ice centurion)
-
   private updateCenturions(summons: readonly Readonly<SummonState>[], dt: number, time: number): void {
     for (const s of summons) {
       let rig = this.centurions.get(s.id);
@@ -1029,19 +927,16 @@ export class SkillVfx {
         this.centurions.set(s.id, rig);
       }
       rig.group.position.set(s.x, s.y, s.z);
-      // Turn smoothly toward its aim.
       let turn = s.aimAngle - rig.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       rig.yaw += turn * Math.min(1, dt * 10);
       rig.group.rotation.y = -rig.yaw;
-      // Spear thrust over 0.36 s after each throw: lunge, extend the arm and drive the spear forward.
       const k = s.sinceThrow < 0.36 ? s.sinceThrow / 0.36 : 1;
       const lunge = k < 1 ? Math.sin(k * Math.PI) : 0;
       rig.spear.position.x = 0.12 + lunge * 0.42;
       rig.arm.rotation.z = lunge * 1.2;
       rig.body.rotation.z = -lunge * 0.18 + Math.sin(time * 2.2) * 0.04;
       rig.body.position.y = Math.sin(time * 3.1 + 1) * 0.03;
-      // Fade out over the last second of its life.
       rig.group.scale.setScalar(3 * (s.life < 1 ? 0.4 + s.life * 0.6 : 1));
       if (Math.random() < dt * 10) {
         this.spark(s.x, s.y - 0.7, s.z, (Math.random() - 0.5) * 0.5, -0.5, (Math.random() - 0.5) * 0.5, 0xe0fbff, 0.45, 0.4);
@@ -1055,8 +950,6 @@ export class SkillVfx {
       this.centurionPool.push(rig);
     }
   }
-
-  // ------------------------------------------------------------------ homing comet arrow and ice javelins
 
   private updateShots(projectiles: readonly Readonly<ProjectileState>[], dt: number, time: number): void {
     for (const p of projectiles) {

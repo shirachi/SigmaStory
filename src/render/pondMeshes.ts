@@ -1,4 +1,3 @@
-// Ponds: the layered basin of water, ice or lava, and its drifting surface.
 import { TileTextureSet } from '../assets/tileTextures';
 import { organicOvalRadiusScale } from '../sim/map';
 import { PlayerState, PondDef } from '../sim/types';
@@ -15,7 +14,6 @@ export class PondMeshes {
       const speed = wm.isLava ? 0.045 : 0.065;
       wm.tex.offset.x = (elapsedTime * speed) % 1;
       wm.tex.offset.y = Math.sin(elapsedTime * (wm.isLava ? 0.8 : 1.3) + wm.cx) * 0.08;
-      // Occasional tiny rising lava ember spark when player is near a lava pool
       if (wm.isLava && Math.hypot(player.x - wm.cx, player.z - wm.cz) < 16 && Math.random() < dt * 2.4) {
         this.particles.spawnBurst(
           wm.cx + (Math.random() - 0.5) * 3.0,
@@ -47,7 +45,6 @@ export class PondMeshes {
       return geo;
     };
 
-    // 1. Crisp black pixel ink outline framing the basin
     const ink = new THREE.Mesh(
       makeShape(1.1),
       new THREE.MeshBasicMaterial({ color: 0x12161f, polygonOffset: true, polygonOffsetFactor: -1 }),
@@ -55,7 +52,6 @@ export class PondMeshes {
     ink.position.set(pond.cx, bankY + 0.01, pond.cz);
     parent.add(ink);
 
-    // 2. Textured shoreline bank (sandy dirt, icy snow-crust, or charred volcanic basalt)
     const rimTex = pond.lava
       ? tiles.surfaces.obsidian[0]
       : pond.icy
@@ -74,7 +70,6 @@ export class PondMeshes {
     rim.receiveShadow = true;
     parent.add(rim);
 
-    // 3. Recessed dark inner basin wall shadow (gives clear sunken depth instead of flat sticker)
     const basinWallColor = pond.lava ? 0x3b0e0a : pond.icy ? 0x265b80 : 0x164263;
     const basinWall = new THREE.Mesh(
       makeShape(0.97),
@@ -83,7 +78,6 @@ export class PondMeshes {
     basinWall.position.set(pond.cx, bankY + 0.026, pond.cz);
     parent.add(basinWall);
 
-    // 4. Bright shallow shoreline water / glowing molten lava edge
     const shallowColor = pond.lava ? 0xff7b00 : pond.icy ? 0x8cd7fa : 0x4db5e6;
     const shallow = new THREE.Mesh(
       makeShape(0.935),
@@ -95,7 +89,6 @@ export class PondMeshes {
     shallow.receiveShadow = !pond.lava;
     parent.add(shallow);
 
-    // 5. Animated deep pixel water / flowing magma core
     const baseTex = pond.lava ? tiles.lavaTex : pond.icy ? tiles.iceWater : tiles.surfaces.water[0];
     const tex = baseTex.clone();
     tex.wrapS = THREE.RepeatWrapping;

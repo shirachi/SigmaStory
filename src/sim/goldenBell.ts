@@ -1,12 +1,5 @@
 import type { GameMap, ZoneInfo } from './types';
 
-/**
- * The Dusk Orrery's golden bell: a giant bell rocking under a star-trimmed frame on the island's
- * southern gallery, with the wizard who keeps it. World coordinates; the void starts around z≈89 here,
- * so the frame and the wizard sit a few tiles inside the edge. The renderer rocks the bell
- * (src/render/placeProps.ts) from its shared ambient update.
- */
-
 export const GOLDEN_BELL = { x: 877, z: 83.5 } as const;
 
 export function addGoldenBell(world: GameMap, zoneAt: (x: number, z: number) => ZoneInfo): void {

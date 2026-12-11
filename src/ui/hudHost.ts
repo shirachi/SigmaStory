@@ -1,4 +1,3 @@
-// What the HUD's panels may ask of the HUD they live in. A panel gets a HudHost, never the whole HudController.
 import { AdminPlayerRecord } from '../api/client';
 import { AudioSettings } from '../audio/audioEngine';
 import { KeybindMap } from '../input/keybinds';
@@ -64,7 +63,6 @@ export interface HudHost {
   readonly callbacks: HudCallbacks;
   readonly map: GameMap;
   activeModal(): HudModal;
-  /** Opens one dialog and closes the rest; null closes them all. */
   setModal(next: HudModal): void;
   pushToast(text: string, tone?: 'info' | 'loot' | 'warn' | 'epic', icon?: string): void;
   isAdmin(): boolean;

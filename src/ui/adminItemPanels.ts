@@ -1,4 +1,3 @@
-// The Admin Console's two item lists: the selected player's inventory (the draft being edited) and the give-item picker.
 import { AdminPlayerRecord } from '../api/client';
 import { itemIconHtml } from '../assets/itemIcons';
 import { ITEM_BY_ID, ITEMS } from '../data/items';
@@ -23,7 +22,6 @@ export class AdminItemPanels {
 
   constructor(private readonly adminBody: HTMLElement, private readonly host: Pick<HudHost, 'callbacks'>) {}
 
-  /** One item row (icon, name, level, class, price, stat chips) shared by the give picker and the remove list. */
   private adminItemRowHtml(def: ItemDef, actionsHtml: string, qty?: number, equipped = false): string {
     const meta: string[] = [`Lv.${def.levelReq}`];
     if (def.classReq) meta.push(`<span class="admin-item-class">${def.classReq}</span>`);
@@ -53,7 +51,6 @@ export class AdminItemPanels {
     ).join('');
   }
 
-  /** Re-renders the remove list (tabs, worn strip, rows) for the draft inventory. Runs on tab/qty changes only. */
   private refreshAdminInvPanel(selected: AdminPlayerRecord | null): void {
     const listEl = this.adminBody.querySelector('[data-role="admin-inv-list"]');
     if (!listEl) return;
@@ -103,7 +100,6 @@ export class AdminItemPanels {
     listEl.innerHTML = rows.length > 0 ? rows.join('') : `<div class="admin-empty">${emptyMsg}</div>`;
   }
 
-  /** Re-renders the give-item picker. Runs on tab / search / slot change only (never per frame). */
   private refreshAdminPicker(): void {
     const listEl = this.adminBody.querySelector('[data-role="admin-pick-list"]');
     if (!listEl) return;
@@ -120,7 +116,6 @@ export class AdminItemPanels {
     listEl.innerHTML = matches.length > 0 ? rowsHtml + more : `<div class="admin-empty">No items match.</div>`;
   }
 
-  /** Fills both lists and wires them up, after the console has rendered the editor they sit in. */
   attach(selected: AdminPlayerRecord | null): void {
     this.refreshAdminInvPanel(selected);
     this.refreshAdminPicker();

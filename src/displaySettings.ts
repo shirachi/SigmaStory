@@ -7,7 +7,6 @@ export const BRIGHTNESS_MAX = 150;
 
 export interface DisplaySettings {
   frameCap: FrameCap;
-  /** Percent, 50-150. */
   brightness: number;
 }
 
@@ -29,6 +28,5 @@ export function saveDisplaySettings(settings: DisplaySettings): void {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(settings));
   } catch {
-    // Storage may be unavailable; the setting simply won't persist.
   }
 }

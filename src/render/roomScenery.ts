@@ -52,7 +52,6 @@ export function createRoomScenery(h: House): THREE.Group {
       add(x + 0.5, -0.09, z + 0.5, 0.99, 0.18, 0.99, floors[(x + z * 3 + Math.floor(x / 2)) % 3]);
     }
   }
-  // Cutaway north and west walls keep the exit and all shop counters in view.
   add(h.width / 2, 1.05, 0.96, h.width - 1.8, 2.1, 0.18, plaster);
   add(0.96, 1.05, h.depth / 2, 0.18, 2.1, h.depth - 1.8, plaster);
   for (const y of [0.18, 1.86, 2.14]) {
@@ -110,7 +109,6 @@ export function createRoomScenery(h: House): THREE.Group {
       add(x, 2.14, z, w + 0.1, 0.13, d + 0.12, timber);
       add(x, 0.18, z, w + 0.06, 0.13, d + 0.1, timber);
     } else if (f.type === 'stair') {
-      // A spiral stair round a stone newel, climbing out of sight toward the upper floors.
       add(x, 1.8, z, 0.4, 3.6, 0.4, timber);
       for (let i = 0; i < 12; i++) {
         const a = i * 0.62, sx = Math.cos(a) * f.w * 0.55, sz = Math.sin(a) * f.d * 0.55;
@@ -131,7 +129,6 @@ export function createRoomScenery(h: House): THREE.Group {
     }
   }
   if (ice) {
-    // Frost along the back walls, crystal clusters in the corners and a pale runner up to the altar.
     for (let x = 1.6; x < h.width - 1.4; x += 1.3) add(x, 2.0 - (x * 7 % 3) * 0.12, 1.12, 0.12, 0.3 + (x * 5 % 3) * 0.12, 0.12, '#eef8fc');
     for (let z = 1.6; z < h.depth - 1.4; z += 1.3) add(1.12, 2.0 - (z * 7 % 3) * 0.12, z, 0.12, 0.3 + (z * 5 % 3) * 0.12, 0.12, '#eef8fc');
     for (const [x, z] of [[2, 2], [h.width - 2, 2], [2, h.depth - 2.4], [h.width - 2, h.depth - 2.4]]) {
@@ -141,7 +138,6 @@ export function createRoomScenery(h: House): THREE.Group {
     }
     add(h.width / 2, 0.014, h.depth / 2, 1.6, 0.028, h.depth - 8, '#e6f4fb');
   } else if (tower) {
-    // Iron torch brackets and loose rubble round the foot of the stair.
     for (const [x, z] of [[3, 1.2], [h.width - 3, 1.2], [1.2, 5], [1.2, h.depth - 4]]) {
       add(x, 1.5, z, 0.12, 0.5, 0.12, ink);
       add(x, 1.85, z, 0.22, 0.26, 0.22, '#ffb347');
@@ -149,7 +145,6 @@ export function createRoomScenery(h: House): THREE.Group {
     for (let i = 0; i < 7; i++) add(4 + (i * 37 % 7), 0.1, 9 + (i * 23 % 4), 0.3, 0.2, 0.26, i % 2 ? '#6f675f' : '#8b8278');
   }
   if (h.id === 'marsh_cottage') {
-    // A winding toy railway, an engine with four wheels, and a stack of painted alphabet blocks.
     for(let i=0;i<9;i++){
       const x=2.9+i*.55,z=7.7+.23*Math.cos(i*.7);
       add(x,.045,z,.12,.08,.67,'#655442');
@@ -177,7 +172,6 @@ export function createRoomScenery(h: House): THREE.Group {
   outlines.forEach((matrix,i)=>inkBatch.setMatrixAt(i,matrix));
   group.add(inkBatch);
 
-  // Render the residents in the room.
   for (const npc of houseResidents(h)) {
     const tex = createNpcTexture(npc);
     const w = (npc.child ? .92 : npc.resident==='golem' ? 1.55 : 1.32) * (npc.scale ?? 1);
@@ -187,7 +181,6 @@ export function createRoomScenery(h: House): THREE.Group {
     const npcMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
     npcMesh.position.set(npc.x, 0, npc.z);
     npcMesh.rotation.y = CAMERA_YAW;
-    // Tagged so the scene can show only the residents standing in the room right now (encounters).
     npcMesh.userData.npcId = npc.id;
     group.add(npcMesh);
 
@@ -220,7 +213,6 @@ function poseLimb(bone:THREE.Object3D,a:THREE.Vector3,b:THREE.Vector3){
   bone.quaternion.setFromUnitVectors(up,limbDir.normalize());
 }
 
-/** A spin and a heels-over-head flip, a jog to the rail, six pull-ups and a jog home. */
 export function animateEarth(room: THREE.Group, time: number) {
   const mesh = room.userData.athlete as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   if (!mesh) return;
@@ -245,7 +237,6 @@ export function animateEarth(room: THREE.Group, time: number) {
       earthShoulder.set(x+side*.18,lift+.81,z-side*.12);
       earthHand.set(BAR.x+side*.36,BAR.height,BAR.z);
       earthElbow.copy(earthHand).add(earthShoulder).multiplyScalar(.5);
-      // Elbows fold outward under load while both hands stay on the same rail.
       earthElbow.x+=side*(.06+(lift-.2)*.55);earthElbow.z+=.12;
       poseLimb(arms.children[i*2],earthShoulder,earthElbow);
       poseLimb(arms.children[i*2+1],earthElbow,earthHand);

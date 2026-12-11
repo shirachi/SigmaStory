@@ -1,4 +1,3 @@
-// The world is cut into square chunks, and only the ones around the hero are in the scene.
 import * as THREE from 'three';
 
 export const PROP_CHUNK = 16;
@@ -8,7 +7,6 @@ export class WorldChunks {
   readonly propChunks = new Map<number, THREE.Group>();
   readonly terrainChunks = new Map<number, THREE.Group>();
   readonly terrainRoot = new THREE.Group();
-  /** Landmarks too tall for the chunk window (the Mason's Tower): mounted while within TALL_RANGE. */
   readonly tallLandmarks: THREE.Group[] = [];
   private readonly activeTerrainChunks = new Set<THREE.Group>();
   private readonly activePropChunks = new Set<THREE.Group>();
@@ -37,7 +35,6 @@ export class WorldChunks {
     };
     mountNearby(this.propChunks,this.activePropChunks,this.outdoors,PROP_CHUNK);
     mountNearby(this.terrainChunks,this.activeTerrainChunks,this.terrainRoot,TERRAIN_CHUNK);
-    // A tall tower's top projects far up-screen of its base, so it stays mounted well past the chunk window.
     const TALL_RANGE=64;
     for(const tall of this.tallLandmarks){
       const near=Math.abs(tall.userData.x-qx)<=TALL_RANGE && Math.abs(tall.userData.z-qz)<=TALL_RANGE;

@@ -2,24 +2,12 @@ import { outsideDoor } from './interiors';
 import { PROGRESSION_BY_ID } from './zoneProgression';
 import type { GameMap, NpcDef, PropKind, ZoneInfo } from './types';
 
-/**
- * The few new NPCs of the Path of Sigma main line (src/data/mainQuests.ts): the quiet, plain-cloaked
- * traveller who turns up at key moments of the journey (never named until the last quest), and the
- * spokespeople of groups who believe their own god gives them power: the Ember Covenant of Ignis Rex's flame,
- * the Stormbound of the Stratus Colossus and the Pearl Synod of the Pearl Regent. (Hollowvale's Choir and the
- * Hot Dog court's creed speak through existing NPCs.)
- * Each NPC is placed near a ZONE_PROGRESSION area centre on the nearest free, level, walkable tile
- * to a preferred offset, with the same door, landmark and NPC clearances as the town quest NPCs.
- */
-
 type ZoneLookup = (x: number, z: number) => ZoneInfo;
 type BlockedCheck = (map: GameMap, x: number, z: number, y: number, radius: number) => boolean;
 
 interface Appearance extends Pick<NpcDef, 'name' | 'title' | 'role' | 'shirtColor' | 'accentColor'> {
   id: string;
-  /** ZONE_PROGRESSION area the traveller waits beside. */
   area: string;
-  /** Preferred direction (radians) and distance from the area centre. */
   angle: number;
   dist: number;
   greeting: string;
@@ -91,7 +79,6 @@ export function addMainQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
   const wet = new Set(['water', 'lava', 'river_jade', 'sky_void']);
   const doors = world.houses.map(outsideDoor);
   const interactive: Partial<Record<PropKind, number>> = { healing_shrine: 3.3, treasure_chest: 2.9, signpost: 2.9, bulletin_board: 2.9 };
-  // Boss areas keep their NPCs ~17 tiles out, beyond a boss's 12.5-tile aggro range.
   const maxR = 22;
 
   for (const appearance of MAIN_QUEST_NPCS) {
@@ -100,7 +87,6 @@ export function addMainQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
     const zoneId = zoneAt(area.x, area.z).id;
     const nearbyProps = world.props.filter(p => Math.abs(p.x - area.x) < maxR + 6 && Math.abs(p.z - area.z) < maxR + 6);
 
-    // Tiles a hero can walk to from the area centre without leaving its box.
     const reach = new Set<number>();
     const queue = [Math.floor(area.x) + Math.floor(area.z) * W];
     reach.add(queue[0]);
@@ -133,7 +119,6 @@ export function addMainQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
 
     const px = area.x + Math.cos(appearance.angle) * appearance.dist;
     const pz = area.z + Math.sin(appearance.angle) * appearance.dist;
-    // Candidates on a half-tile grid, nearest to the preferred spot first.
     const candidates: Array<[number, number, number]> = [];
     const gx = Math.floor(px) + 0.5, gz = Math.floor(pz) + 0.5;
     for (let i = -2 * maxR; i <= 2 * maxR; i++) for (let j = -2 * maxR; j <= 2 * maxR; j++) {

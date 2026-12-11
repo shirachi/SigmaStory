@@ -27,7 +27,6 @@ export const HAIR_COLORS = [
   { name: 'Cobalt', hex: '#2f52a3' },
 ];
 
-/** Looks for each equipped slot; ids that are unknown or empty draw the class default. */
 export function gearLooks(equipped?: Readonly<Pick<EquippedGear, CoreSlot>> | null): GearLooks {
   const looks: GearLooks = {};
   if (!equipped) return looks;
@@ -47,7 +46,6 @@ export interface HeroSpriteSheet {
 
 type Artist = ReturnType<typeof makeHeroArtist>;
 
-/** First opaque row of a frame: tall hats and crowns lift the portrait crop by the difference. */
 export function frameTop(data: Uint8ClampedArray, width: number): number {
   for (let i = 3; i < data.length; i += 4) if (data[i]) return Math.floor((i >> 2) / width);
   return 0;
@@ -81,7 +79,6 @@ function framePortrait(cls: PlayerClass, image: HTMLCanvasElement, fullBody: boo
     }
   }
   if (fullBody) ctx.drawImage(image, 15, 9 - Math.min(2, rise), 59, 59, 4, 3, 88, 88);
-  // Tall hats and crowns lift the head crop so they are not cut off.
   else ctx.drawImage(image, 29, 14 - Math.min(6, rise), 31, 31, 1, 1, 62, 62);
   return canvas.toDataURL('image/png');
 }

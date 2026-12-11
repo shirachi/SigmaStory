@@ -106,7 +106,6 @@ export function startFrontierCast(mob: MobState, player: PlayerState, hazards: H
       mark(hazards, player.x, player.z, y, 3.8, 1.8, damage, SEA, 2.2, 0.95);
       break;
     case 'dial_wisp':
-      // The wisp locks its aim before releasing a bolt at the end of its cast.
       break;
     case 'brass_knight':
       mark(hazards, x, z, y, 4.2, 1.05, damage, BRASS, 1.5, 0.9);

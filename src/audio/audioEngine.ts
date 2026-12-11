@@ -1,9 +1,9 @@
 import { noteFrequency, nightInterval, zoneScore, type BgmTheme } from "./zoneMusic";
 
 export interface AudioSettings {
-  master: number; // 0..1
-  bgm: number; // 0..1
-  sfx: number; // 0..1
+  master: number;
+  bgm: number;
+  sfx: number;
   muted: boolean;
 }
 

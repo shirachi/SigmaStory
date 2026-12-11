@@ -14,7 +14,6 @@ export function courtyardPropGeometry(prop: MapProp): THREE.BufferGeometry | und
   const key = [kind, w, d, Math.round(h * 4)].join('-');
   let geo = cache.get(key);
   if (!geo) {
-    // Build via existing cache path
     const tempMesh = courtyardProp(prop);
     if (!tempMesh) return;
     geo = cache.get(key)!;
@@ -50,7 +49,6 @@ export function courtyardProp(prop:MapProp): THREE.Mesh | undefined {
       box(x,y-size*.57,z,size*.09,size*.32,size*.09,'#b83a32');
     }
     function roof(y:number,rx:number,rz:number,rise:number,tint:string) {
-      // Hipped tile courses rise toward the ridge and turn upward at all four eaves.
       const ridge=Math.max(.18,rx-rz*.85);
       function at(side:number,u:number,t:number) {
         const xx=(1-t)*rx+t*ridge, zz=(1-t)*rz;

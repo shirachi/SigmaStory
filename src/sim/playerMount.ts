@@ -1,4 +1,3 @@
-// The giant snail mount.
 import { getMaxJumpsForLevel } from './playerStats';
 import { PlayerState, SimEvent } from './types';
 

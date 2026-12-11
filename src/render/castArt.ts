@@ -27,7 +27,6 @@ const ink: Record<string,Palette> = {
 type Point = readonly [number, number, number];
 const tau=Math.PI*2;
 
-/** Loft a tapered two-colour ribbon along an authored path. Every cast layer shares one draw call. */
 function motif(shape:Shape, base:number, edge:number, tier:number): THREE.BufferGeometry {
   const positions:number[]=[], colors:number[]=[], indices:number[]=[];
   const a = new THREE.Color(base), b = new THREE.Color(edge);
@@ -111,7 +110,6 @@ export class CastArt {
   }
 }
 
-/** Ash shaft, steel broadhead, socket, nock binding and three swept vanes, baked into a single coloured mesh. */
 export function arrowGeometry(plume:number):THREE.BufferGeometry {
   const pieces:THREE.BufferGeometry[]=[];
   const put=(g:THREE.BufferGeometry,tint:number)=>{

@@ -1,13 +1,6 @@
 import { outsideDoor } from './interiors';
 import type { GameMap, NpcDef, PropKind, ResidentKind, ZoneInfo } from './types';
 
-/**
- * Named townsfolk who give the town quest lines in `src/data/townQuests.ts`.
- * Every NPC is placed relative to its settlement's centre (or Havenbrook's waystone),
- * on the nearest free, level, walkable tile to a preferred offset, after padWest() and catalogHouses().
- * NPCs keep clear of doors, shrines, chests and signs so those interactions never shadow them.
- */
-
 type ZoneLookup = (x: number, z: number) => ZoneInfo;
 type BlockedCheck = (map: GameMap, x: number, z: number, y: number, radius: number) => boolean;
 
@@ -16,14 +9,12 @@ interface Folk {
   name: string;
   title: string;
   role: NpcDef['role'];
-  /** Preferred direction (radians) and distance from the town centre. */
   angle: number;
   dist: number;
   shirtColor: string;
   accentColor: string;
   greeting: string;
   lines: string[];
-  /** Hamlet folk wear their household's look unless this is false. */
   household?: false;
   resident?: ResidentKind;
   child?: boolean;
@@ -31,16 +22,13 @@ interface Folk {
 }
 
 interface Town {
-  /** Settlement id, or 'havenbrook-town' (anchored at its waystone). */
   id: string;
-  /** Optional new title and story line for the hamlet's existing host. */
   hostTitle?: string;
   hostLine?: string;
   folk: Folk[];
 }
 
 export const TOWN_FOLK: readonly Town[] = [
-  // ---------------------------------------------------------------- Havenbrook
   {
     id: 'havenbrook-town',
     folk: [
@@ -58,7 +46,6 @@ export const TOWN_FOLK: readonly Town[] = [
         lines: ['My grandmother carried the first lamp down the stairs. She said it never once flickered in the storm.', 'Young people rush up the hill. I prefer to watch the lights climb toward me.'] },
     ],
   },
-  // ---------------------------------------------------------------- Zephira
   {
     id: 'zephira-colony',
     folk: [
@@ -73,7 +60,6 @@ export const TOWN_FOLK: readonly Town[] = [
         lines: ['I was born here. Everyone says “back home” about a place I have only seen in pictures.', 'The space reindeer let me pet them if I hum. Grown-ups do not believe me.'] },
     ],
   },
-  // ---------------------------------------------------------------- Royal Frankfurt
   {
     id: 'frankfurt-city',
     folk: [
@@ -85,7 +71,6 @@ export const TOWN_FOLK: readonly Town[] = [
         lines: ['Every morning I climb Throne Hill, taste the first frank off the grill, and report that it is excellent. It always is.', 'His Majesty used to ask how my family was. Now he only asks if the people are fed.'] },
     ],
   },
-  // ---------------------------------------------------------------- Hamlets
   {
     id: 'wildwood',
     hostTitle: 'Wildwood Elder Goblin',
@@ -271,12 +256,10 @@ export const TOWN_FOLK: readonly Town[] = [
 ];
 
 interface KeepGiver {
-  /** Zone that holds the keep. When a zone has several keeps, the westernmost one gets the giver. */
   zone: string;
   npc: Omit<NpcDef, 'x' | 'z' | 'baseY' | 'facing' | 'dialogueZone'>;
 }
 
-/** Old Keep interiors only hold generic residents, so each keep's giver waits just outside its entrance. */
 export const KEEP_FOLK: readonly KeepGiver[] = [
   { zone: 'whispering-woods', npc: { id: 'npc_keep_woods_squire', name: 'Squire Alder Pike', title: 'Last Squire of the Old Keep', role: 'guard', shirtColor: '#5b4a3a', accentColor: '#b8b2a0',
     greeting: 'Halt! Er. Welcome. Nobody has relieved me yet, so I suppose I am still on duty.',
@@ -286,7 +269,6 @@ export const KEEP_FOLK: readonly KeepGiver[] = [
     lines: ['The keep collected the road toll for two hundred years. Now it collects marten droppings.', 'Bamboo grows a hand a day here. The road vanishes if you look away from it for a season.'] } },
 ];
 
-/** Stands each keep giver on open, reachable ground a few steps from the keep's door, clear of the door itself. */
 function addKeepQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: BlockedCheck): void {
   const W = world.width;
   const tileAt = (x: number, z: number) => {
@@ -304,7 +286,6 @@ function addKeepQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: BlockedCh
     const door = outsideDoor(house);
     const near = world.props.filter(p => Math.abs(p.x - door.x) < 14 && Math.abs(p.z - door.z) < 14);
 
-    // Tiles walkable from the door.
     const reach = new Set<number>();
     const queue = [Math.floor(door.x) + Math.floor(door.z) * W];
     reach.add(queue[0]);
@@ -332,9 +313,9 @@ function addKeepQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: BlockedCh
       if (near.some(p => Math.hypot(p.x - x, p.z - z) < (interactive[p.kind] ?? 0))) return false;
       return !near.some(p => Math.hypot(p.x - x, p.z - z) < Math.max(p.halfWidth, p.halfDepth) + 0.8);
     };
-    // Prefer a spot beside the door, about 4.5 tiles out from the keep's wall.
     const away = Math.atan2(door.z - keep.z, door.x - keep.x);
-    const px = door.x + Math.cos(away + 0.9) * 4.5, pz = door.z + Math.sin(away + 0.9) * 4.5;
+    const besideDoor = away + 0.9, tilesFromDoor = 4.5;
+    const px = door.x + Math.cos(besideDoor) * tilesFromDoor, pz = door.z + Math.sin(besideDoor) * tilesFromDoor;
     let best: [number, number] | undefined, bestD = Infinity;
     for (let i = -16; i <= 16; i++) for (let j = -16; j <= 16; j++) {
       const x = Math.floor(px) + 0.5 + i * 0.5, z = Math.floor(pz) + 0.5 + j * 0.5;
@@ -368,7 +349,6 @@ export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
     if (host && town.hostLine && !host.lines.includes(town.hostLine)) host.lines = [town.hostLine, ...host.lines];
     const nearbyProps = world.props.filter(p => Math.abs(p.x - center.x) < maxR + 6 && Math.abs(p.z - center.z) < maxR + 6);
 
-    // Tiles a hero can walk to from the host (or waystone) without leaving the town's box.
     const reach = new Set<number>();
     const start = host ?? waystone ?? center;
     const box = maxR + 4;
@@ -405,7 +385,6 @@ export function addTownQuestNpcs(world: GameMap, zoneAt: ZoneLookup, blocked: Bl
       if (world.npcs.some(n => n.id === folk.id)) continue;
       const { angle, dist, household, resident, ...def } = folk;
       const px = center.x + Math.cos(angle) * dist, pz = center.z + Math.sin(angle) * dist;
-      // Candidates on a half-tile grid, nearest to the preferred spot first.
       const candidates: Array<[number, number, number]> = [];
       const gx = Math.floor(px) + 0.5, gz = Math.floor(pz) + 0.5;
       for (let i = -2 * maxR; i <= 2 * maxR; i++) for (let j = -2 * maxR; j <= 2 * maxR; j++) {

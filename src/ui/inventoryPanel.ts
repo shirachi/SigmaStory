@@ -1,4 +1,3 @@
-// The inventory dialog: the hero wearing their gear, the bag grid and the item tooltip.
 import { renderCharacterPreviewDataUrl } from '../assets/classSprites';
 import { itemIconHtml } from '../assets/itemIcons';
 import { ITEM_BY_ID } from '../data/items';
@@ -22,14 +21,6 @@ export class InventoryPanel {
     this.invTooltip.classList.add('hidden');
   }
 
-  /**
-   * Revamped Split-Screen Inventory & Equipment UI:
-   * - LEFT SIDE: Full-body Hero picture in current armor set, Helmet/Armor/Boots stacked up & down,
-   *   Weapon on the left, Accessory on the right, and complete live stats underneath.
-   * - RIGHT SIDE: 1x1 square icon-only slots (no names/stats inside squares) for every held item;
-   *   hovering shows the full Tooltip (Top: Icon + Name + Description; Bottom-Left: Stat List;
-   *   Bottom-Right: Before -> After current stats comparison!).
-   */
   render(player: Readonly<PlayerState>): void {
     this.invTooltip.classList.add('hidden');
     const tabs: Array<{ id: 'all' | InventoryTab; label: string }> = [
@@ -215,7 +206,6 @@ export class InventoryPanel {
       });
     });
 
-    // Click bag slot -> equip / unequip / use
     this.invBody.querySelectorAll<HTMLButtonElement>('[data-bag-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const itemId = btn.getAttribute('data-bag-item');
@@ -232,7 +222,6 @@ export class InventoryPanel {
       });
     });
 
-    // Click paperdoll slot -> unequip
     this.invBody.querySelectorAll<HTMLButtonElement>('[data-paperdoll-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const slot = btn.getAttribute('data-paperdoll-slot') as EquipSlot;
@@ -242,7 +231,6 @@ export class InventoryPanel {
       });
     });
 
-    // Hover / focus any item slot -> show Name, Picture, Description, Stat List + Before -> After comparison!
     this.invBody.querySelectorAll<HTMLElement>('[data-hover-item]').forEach((el) => {
       const showTooltip = (clientX: number, clientY: number) => {
         const itemId = el.getAttribute('data-hover-item');

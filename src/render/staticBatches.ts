@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-// Matching geometry and material can share one draw call without copying vertices.
 export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void {
   const batches=new Map<string,{source:THREE.Mesh; matrices:THREE.Matrix4[]; meshes:THREE.Mesh[]}>();
   for(const root of roots){
@@ -14,7 +13,6 @@ export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void
       batch.meshes.push(node);
     });
   }
-  // Keep hierarchy links until all transforms have been read. Mesh children can be outlines.
   for(const {source,matrices,meshes} of batches.values()){
     if(matrices.length===1 || meshes.some(mesh=>mesh.children.some(child=>!(child instanceof THREE.Mesh))))continue;
     const instances=new THREE.InstancedMesh(source.geometry,source.material,matrices.length);
@@ -24,8 +22,6 @@ export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void
     instances.castShadow=source.castShadow;
     instances.receiveShadow=source.receiveShadow;
     chunk.add(instances);
-    // An original parent with an unbatched child stays in the graph so that child
-    // keeps its inherited transforms. A zero-count draw range would affect all instances.
     for (const mesh of meshes) {
       const anchor=new THREE.Object3D();
       anchor.position.copy(mesh.position);
@@ -37,7 +33,6 @@ export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void
     }
   }
   for(const root of roots){
-    // Remove empty transform nodes left by objects whose entire model was instanced.
     const levels:THREE.Object3D[]=[];
     root.traverse(n=>levels.push(n));
     for(let i=levels.length-1;i>=0;i--){

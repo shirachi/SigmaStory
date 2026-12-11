@@ -1,11 +1,5 @@
 import type { CoreSlot, ItemDef, ItemRarity, ItemStats, MobKind, PlayerClass } from '../sim/types';
 
-/**
- * Gear expansion: seven class sets that fill the level gaps (19–39 on the Silk Road, 61–69 between Dusk Orrery and
- * the Xenon Expanse, 78–81 inside the Expanse), thirty universal rings for the five ring holders, and the pizza
- * outpost rewards. Every item's source is listed here: mob drops, shop stock, quest rewards and boss drops.
- */
-
 type SetSlot = Exclude<CoreSlot, 'accessory'>;
 type Source = 'drop' | 'quest' | 'boss' | 'shop';
 type ClassPieces = Record<SetSlot, [name: string, stats: ItemStats]>;
@@ -13,7 +7,6 @@ type ClassPieces = Record<SetSlot, [name: string, stats: ItemStats]>;
 interface ExpansionSet {
   id: string;
   name: string;
-  /** Required level of the boots; armor +1, helmet +2, weapon +3. */
   level: number;
   area: string;
   source: Source;
@@ -30,7 +23,6 @@ const PIECE_ICON: Record<PlayerClass, Record<SetSlot, string>> = {
   Archer: { weapon: '🏹', helmet: '🧢', armor: '🧥', boots: '👢' },
 };
 
-/** Stats follow the existing curve per class and slot (see the gap map in the report). */
 export const EXPANSION_SETS: ExpansionSet[] = [
   {
     id: 'kingfisher', name: 'Kingfisher', level: 21, area: 'Kingfisher Grove', source: 'drop', rarity: 'epic', weaponRarity: 'epic',
@@ -209,12 +201,6 @@ const SET_ITEMS: ItemDef[] = EXPANSION_SETS.flatMap(set => (Object.keys(set.piec
     };
   })));
 
-// =========================================================================== RINGS
-// Ring budget (five holders): each ring is a fifth to a third of a same-level accessory, spent on one or two stats.
-// Per level L: ATK 2+0.1L · DEF 1+0.12L · HP 6+1.6L · MP 6+1.8L · Crit 1.5%+0.03%·L · Speed 0.08+0.0025L.
-// Two-stat rings take 70% of each; quest rings ×1.15 and boss/legendary rings ×1.4, so a rare ring never loses its
-// main stat to a nearby common one. Five regular rings add about 2–7% skill damage (measured with getScaledSkillDamage).
-
 type RingStat = 'atk' | 'def' | 'hp' | 'mp' | 'crit' | 'speed';
 
 export function ringStats(level: number, kinds: readonly RingStat[], mult = 1): ItemStats {
@@ -237,7 +223,6 @@ interface RingSpec {
   level: number;
   kinds: RingStat[];
   source: Source;
-  /** Mob (drop or boss) or quest id that hands the ring out. */
   from: string;
   rarity: ItemRarity;
   chance?: number;
@@ -248,7 +233,6 @@ const ring = (id: string, name: string, level: number, kinds: RingStat[], source
   ({ id, name, level, kinds, source, from, rarity, description, chance });
 
 export const RING_SPECS: RingSpec[] = [
-  // Mob drops (3%, rare ones 1.5%).
   ring('ring_wolfsfang', 'Wolfsfang Ring', 10, ['atk'], 'drop', 'frost_wolf', 'uncommon', 'A frost wolf’s fang set in a plain iron band.'),
   ring('ring_crypt_bone', 'Crypt Bone Signet', 10, ['def'], 'drop', 'skeleton', 'uncommon', 'Carved from the knuckle of an old keep guard.'),
   ring('ring_magma_heart', 'Magma Heart Coil', 13, ['hp'], 'drop', 'magma_golem', 'uncommon', 'Still warm from the golem’s core.'),
@@ -269,15 +253,12 @@ export const RING_SPECS: RingSpec[] = [
   ring('ring_toasted_bun', 'Toasted Bun Loop', 86, ['hp'], 'drop', 'hotdog_dog', 'epic', 'Crunchy, golden and somehow load-bearing.'),
   ring('ring_royal_frank', 'Royal Frank Crest', 90, ['def', 'atk'], 'drop', 'hotdog_knight', 'epic', 'Worn by the Elite Knights on their lance hand.'),
   ring('ring_relish_dragon', 'Relish Dragon Solitaire', 94, ['atk', 'crit'], 'drop', 'hotdog_dragon', 'legendary', 'One perfect relish-green dragon scale.', 0.015),
-  // Sold by the Dusk Orrery Clockwork Foundry (fills the Lv.60s, where no zone exists yet).
   ring('ring_foundry_brass', 'Foundry Brass Loop', 65, ['speed', 'def'], 'shop', 'orrery-smithy', 'epic', 'Two foundry dial rings that tick against each other.'),
-  // Quest rewards only (never dropped or sold).
   ring('ring_toll_warden', 'Toll-Warden’s Steel Signet', 25, ['def', 'hp'], 'quest', 'q_town_grovekeep_5', 'epic', 'Haru’s old toll signet, given for reopening the Kingfisher road.'),
   ring('ring_clay_row', 'Clay Row Copper Band', 34, ['atk', 'def'], 'quest', 'q_town_clay_6', 'epic', 'Every household on Clay Row chipped in for the copper.'),
   ring('ring_salt_quay', 'Salt Quay Pearl Loop', 48, ['hp', 'mp'], 'quest', 'q_town_saltquay_7', 'epic', 'The Salt Quay’s thanks for the Regent’s tribute.'),
   ring('ring_star_catalogue', 'Catalogued Star Coil', 58, ['mp', 'crit'], 'quest', 'q_town_starhouses_6', 'epic', 'Wound from chart wire; a star now carries your name.'),
   ring('ring_homeward', 'Homeward Zephira Crest', 84, ['atk', 'hp'], 'quest', 'q_town_zephira_13', 'legendary', 'Zephira’s crest, for helping the colony call this place home.'),
-  // Boss drops only.
   ring('ring_kilnmaster', 'Kilnmaster’s Molten Signet', 35, ['atk', 'crit'], 'boss', 'kilnmaster', 'legendary', 'Kilnmaster Su’s own seal, cracked in the endless firing.', 0.2),
   ring('ring_ninth_bell', 'Ninth Bell Golden Ring', 40, ['def', 'hp'], 'boss', 'bell_keeper', 'legendary', 'Cast from the clapper of the silent ninth bell.', 0.2),
   ring('ring_regent_pearl', 'Regent’s Pearl Solitaire', 50, ['mp', 'crit'], 'boss', 'pearl_regent', 'legendary', 'The Pearl Regent’s crown pearl on a coral claw.', 0.18),
@@ -293,8 +274,6 @@ const RING_ITEMS: ItemDef[] = RING_SPECS.map(spec => {
   };
 });
 
-// =========================================================================== PIZZA OUTPOST REWARDS
-// Quest-only (wired to the pizza outpost questline). Stronger in every stat than the Lv.89 hot dog accessories.
 export const PIZZA_REWARD_IDS = ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm'] as const;
 
 const PIZZA_ITEMS: ItemDef[] = [
@@ -309,7 +288,6 @@ const PIZZA_ITEMS: ItemDef[] = [
 
 export const EXPANSION_ITEMS: ItemDef[] = [...SET_ITEMS, ...RING_ITEMS, ...PIZZA_ITEMS];
 
-// =========================================================================== SOURCES
 const pieces = (set: string, classes: readonly PlayerClass[] = ['Warrior', 'Mage', 'Archer'], slots: readonly SetSlot[] = ['weapon', 'helmet', 'armor', 'boots']) =>
   classes.flatMap(cls => slots.map(slot => setPieceId(set, cls, slot)));
 const drops = (ids: string[], chance: number) => ids.map(itemId => ({ itemId, chance }));
@@ -320,7 +298,6 @@ for (const spec of RING_SPECS) {
   (ringDrops[spec.from as MobKind] ??= []).push({ itemId: spec.id, chance: spec.chance ?? 0.03 });
 }
 
-/** Extra drops merged into MOB_LOOT_TABLES. Set pieces drop at 2–6% each; boss sets only from the boss. */
 export const EXPANSION_LOOT: Partial<Record<MobKind, Array<{ itemId: string; chance: number }>>> = { ...ringDrops };
 const addLoot = (kind: MobKind, list: Array<{ itemId: string; chance: number }>) => { EXPANSION_LOOT[kind] = [...(EXPANSION_LOOT[kind] ?? []), ...list]; };
 addLoot('bamboo_marten', drops(pieces('kingfisher'), 0.02));
@@ -329,26 +306,21 @@ addLoot('last_astronomer', drops(pieces('zenith'), 0.06));
 addLoot('clown_astronaut', drops(pieces('nebula', undefined, ['weapon', 'armor']), 0.025));
 addLoot('space_reindeer', drops(pieces('nebula', undefined, ['helmet', 'boots']), 0.025));
 
-/** Stock added to the Dusk Orrery Clockwork Foundry (the only seller of the Lv.66–69 set). */
 export const FOUNDRY_SHOP_ITEMS: string[] = [...pieces('foundry'), ...RING_SPECS.filter(r => r.source === 'shop').map(r => r.id)];
 
-/** Class sets handed out one piece per quest: [set id, quest id per slot]. */
 export const SET_QUEST_REWARDS: Record<string, Record<SetSlot, string>> = {
   cloudstep: { boots: 'q_town_teacourt_2', armor: 'q_town_teacourt_3', helmet: 'q_town_teacourt_4', weapon: 'q_town_teacourt_5' },
   ninefold: { boots: 'q_town_bell_2', armor: 'q_town_bell_3', helmet: 'q_town_bell_4', weapon: 'q_town_bell_5' },
 };
 
-/** Quest-reward-only gear: never in a loot table or shop. Pizza rewards are wired by the pizza outpost questline. */
 export const QUEST_ONLY_GEAR: string[] = [
   ...pieces('cloudstep'), ...pieces('ninefold'),
   ...RING_SPECS.filter(r => r.source === 'quest').map(r => r.id),
   ...PIZZA_REWARD_IDS,
 ];
 
-/** Boss-only gear: only in boss loot tables, never sold or given by quests. */
 export const BOSS_ONLY_GEAR: string[] = [...pieces('zenith'), ...RING_SPECS.filter(r => r.source === 'boss').map(r => r.id)];
 
-/** The quest that grants each quest-only ring (universal, so it goes in rewardItems). */
 export const RING_QUEST_REWARDS: Record<string, string> = Object.fromEntries(
   RING_SPECS.filter(r => r.source === 'quest').map(r => [r.from, r.id]),
 );

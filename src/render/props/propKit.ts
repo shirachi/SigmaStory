@@ -1,4 +1,3 @@
-// Materials and shapes shared by every prop of a kind, so hundreds of props cost a handful of GPU resources.
 import { TileTextureSet } from '../../assets/tileTextures';
 import { SKY_Z } from '../../sim/map';
 import { MapProp } from '../../sim/types';
@@ -9,7 +8,6 @@ import { GateVisuals } from '../gateVisuals';
 import { TrainingDummies } from '../trainingDummies';
 import * as THREE from 'three';
 
-/** What a prop builder may touch besides the prop it draws. */
 export interface PropWorld {
   readonly tiles: TileTextureSet;
   readonly ambience: Ambience;
@@ -20,7 +18,6 @@ export interface PropWorld {
 export type PropKit = ReturnType<typeof createPropKit>;
 
 export function createPropKit(tiles: TileTextureSet) {
-  // Shared materials (zero redundant GPU shader clones across hundreds of props!)
   const crateMat = new THREE.MeshLambertMaterial({ map: tiles.crate });
   const barrelMats = [
     new THREE.MeshLambertMaterial({ map: tiles.barrelSide }),
@@ -73,7 +70,6 @@ export function createPropKit(tiles: TileTextureSet) {
   const sailMat = new THREE.MeshLambertMaterial({ color: '#f5ebd6' });
   const brassMat = new THREE.MeshLambertMaterial({ color: '#d4a348' });
   const ironBandMat = new THREE.MeshLambertMaterial({ color: '#3d4554' });
-  // Training-ground armory: polished plate, bronze and a leather jerkin for the armor stands.
   const plateMats = [
     new THREE.MeshLambertMaterial({ color: '#aab4c3', emissive: '#262d38' }),
     new THREE.MeshLambertMaterial({ color: '#b07a3b', emissive: '#2e1c0c' }),
@@ -104,7 +100,6 @@ export function createPropKit(tiles: TileTextureSet) {
     new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   ];
 
-  // Shared geometries (massive draw/memory optimization for dense 3×3 zones!)
   const shadowGeo = new THREE.CircleGeometry(0.45, 12);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b121c, transparent: true, opacity: 0.28, depthWrite: false });

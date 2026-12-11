@@ -2,6 +2,10 @@ import { getPropWorldHalfExtents } from '../sim/map';
 import { getNpcQuestMarker } from '../sim/player';
 import { GameMap, MobState, PlayerState, SurfaceType, WorldDrop } from '../sim/types';
 
+const EXPANDED_PIXELS_PER_TILE = 3.1;
+const SMALL_PIXELS_PER_TILE = 4.45;
+const MARKER_REFRESH_SECONDS = 0.25;
+
 const INV_SQRT2 = Math.SQRT1_2;
 
 const SURFACE_COLORS: Record<SurfaceType, string> = {
@@ -40,10 +44,6 @@ const SURFACE_COLORS: Record<SurfaceType, string> = {
   alien_crater: '#c74dff',
 };
 
-/**
- * Local 45°-rotated Diagonal Square (Diamond) Mini-Map centered on the player.
- * Directions align 1:1 with the 45° isometric camera and WASD screen movement.
- */
 export class MinimapController {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -52,7 +52,6 @@ export class MinimapController {
   private readonly cacheScale = 2;
   private readonly size = 264;
   private expanded = false;
-  // Quest markers are refreshed a few times a second, never per frame.
   private readonly npcMarkers = new Map<string, 'ready' | 'available'>();
   private markerStamp = -1;
   private markerLevel = -1;
@@ -107,7 +106,6 @@ export class MinimapController {
       ctx.fillRect(tile.tx*s,tile.tz*s,s,s);
     }
 
-    // Crisp roofs for Town buildings, ruined castles/huts, alien monoliths, trees, fountains & giant rocks
     for (const p of this.map.props) {
       if (
         p.kind === 'xenon_home' || p.kind === 'xenon_castle' || p.kind === 'house' ||
@@ -221,21 +219,17 @@ export class MinimapController {
     const ctx = this.ctx;
     const half = this.size / 2;
     const pad = 6;
-    // Local scouting radius only — never the full 120×44 world!
-    const pxPerTile = this.expanded ? 3.1 : 4.45;
+    const pxPerTile = this.expanded ? EXPANDED_PIXELS_PER_TILE : SMALL_PIXELS_PER_TILE;
 
     ctx.clearRect(0, 0, this.size, this.size);
 
-    // Clip all map content strictly inside the diagonal square (diamond)
     ctx.save();
     this.traceDiamond(ctx, pad);
     ctx.clip();
 
-    // Deep slate void outside world edges
     ctx.fillStyle = '#0f1624';
     ctx.fillRect(0, 0, this.size, this.size);
 
-    // Rotate terrain by +45° around player so Up/Down/Left/Right matches the 45° isometric camera 1:1
     ctx.save();
     ctx.translate(half, half);
     ctx.rotate(Math.PI / 4);
@@ -257,7 +251,6 @@ export class MinimapController {
       ];
     };
 
-    // Uncollected item drops nearby (glowing cyan/violet glints)
     for (const d of drops) {
       if (d.kind !== 'item') continue;
       const [sx, sy] = toLocal(d.x, d.z);
@@ -266,8 +259,7 @@ export class MinimapController {
       ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
     }
 
-    // Nearby Town NPCs (2x golden markers with dark outline) + quest "!" / "?" above them
-    if (this.markerMap !== this.map || this.markerLevel !== player.level || time - this.markerStamp > 0.25 || time < this.markerStamp) {
+    if (this.markerMap !== this.map || this.markerLevel !== player.level || time - this.markerStamp > MARKER_REFRESH_SECONDS || time < this.markerStamp) {
       this.markerMap = this.map;
       this.markerLevel = player.level;
       this.markerStamp = time;
@@ -301,7 +293,6 @@ export class MinimapController {
       }
     }
 
-    // Nearby alive mobs (crimson dots) & Area Bosses (pulsing beacons) with fast range skip
     for (const mob of mobs) {
       if (!mob.alive) continue;
       if (Math.abs(mob.x - player.x) > 48 || Math.abs(mob.z - player.z) > 48) continue;
@@ -347,7 +338,6 @@ export class MinimapController {
       ctx.restore();
     }
 
-    // Player always dead-center of the local diamond radar + camera-aligned facing arrow
     const fx = Math.cos(player.facingAngle);
     const fz = Math.sin(player.facingAngle);
     const aimScreenX = (fx - fz) * INV_SQRT2;

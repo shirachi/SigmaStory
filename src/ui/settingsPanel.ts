@@ -1,4 +1,3 @@
-// The settings dialog: game menu, key bindings, audio and video.
 import { AudioSettings } from '../audio/audioEngine';
 import { clampBrightness, loadDisplaySettings } from '../displaySettings';
 import { DEFAULT_KEYBINDS, formatKeyCode, KEYBIND_META, KeybindAction, KeybindMap } from '../input/keybinds';
@@ -11,7 +10,6 @@ export interface SettingsHooks {
 }
 
 export class SettingsPanel {
-  /** Closing the dialog goes back to the title menu instead of the game. */
   returnToMenuFromSettings = false;
   keybinds: KeybindMap;
   currentPixelScale = 2.0;
@@ -260,7 +258,6 @@ export class SettingsPanel {
       this.settingsTab = 'menu';
       this.applySettingsTab();
       this.host.setModal('settings');
-      // Refresh keybinds view cleanly
       this.renderKeybindsPane();
     }
   }

@@ -77,7 +77,6 @@ function paintFrame(kind: FrontierKind, pose: Pose) {
       px(ctx, 32 + dir * 6, 36, 3, 2, INK);
     }
     if (royal) {
-      // The tall scallop fan frames a pearl set in a three-point crown.
       for (let i = -3; i <= 3; i++) {
         const x = 32 + i * 4, y = 10 + i * i;
         oval(x, y + 4, 5, 6, INK);

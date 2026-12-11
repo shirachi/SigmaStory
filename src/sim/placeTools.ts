@@ -1,12 +1,7 @@
 import type { GameMap, MapProp, MapTile, NpcDef, PropKind } from './types';
 
-// Shared helpers for the landmark place modules (iceShrine, cinderTower, saltwatch). They run after
-// padWest, in F3 world coordinates, once every older prop has its id: removing props never renumbers
-// ids that saves refer to. These modules import types only, so map.ts and frontierMap.ts can use them.
-
 export interface Rect { minX: number; maxX: number; minZ: number; maxZ: number }
 
-/** Natural clutter that a place may clear from its footprint (never chests, shrines, signs or buildings). */
 const WILD = new Set<PropKind>([
   'tree', 'tree_pine', 'tree_snow_pine', 'tree_dead', 'plum_tree', 'bush', 'flower_bed', 'rock', 'boulder_large',
   'rock_spire', 'reeds', 'ice_crystal', 'obsidian_crystal', 'magma_vent', 'brazier', 'bounce_shroom', 'cloud_puff',
@@ -22,10 +17,6 @@ export function tileAt(world: Pick<GameMap, 'width' | 'depth' | 'tiles'>, x: num
 export const inRect = (r: Rect, x: number, z: number, margin = 0): boolean =>
   x >= r.minX - margin && x <= r.maxX + margin && z >= r.minZ - margin && z <= r.maxZ + margin;
 
-/**
- * Clears wild props whose footprint touches the rect. Regional scenery keeps its per-region count, so it
- * steps off onto open ground of the same surface instead of vanishing.
- */
 export function clearFootprint(world: GameMap, rect: Rect): void {
   const touches = (p: MapProp) =>
     p.x + p.halfWidth >= rect.minX && p.x - p.halfWidth <= rect.maxX &&
@@ -49,7 +40,6 @@ export function clearFootprint(world: GameMap, rect: Rect): void {
   }
 }
 
-/** Places a prop on the tile height under it. Ids are prefixed so they stay stable and unique. */
 export function placeProp(world: GameMap, prefix: string, id: string, kind: PropKind, x: number, z: number,
   size: readonly [number, number, number], extra: Partial<MapProp> = {}): MapProp | undefined {
   const t = tileAt(world, x, z);
@@ -60,7 +50,6 @@ export function placeProp(world: GameMap, prefix: string, id: string, kind: Prop
   return prop;
 }
 
-/** Stands an NPC on the tile under it. Dialogue zones are set by the caller (the build's dialogue pass already ran). */
 export function placeNpc(world: GameMap, npc: Omit<NpcDef, 'baseY'>, dialogueZone: string): NpcDef {
   const placed: NpcDef = { ...npc, baseY: tileAt(world, npc.x, npc.z)?.height ?? 0, dialogueZone };
   world.npcs.push(placed);

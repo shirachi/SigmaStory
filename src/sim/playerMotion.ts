@@ -1,5 +1,3 @@
-// How the hero moves: speeds, gravity, jumps.
-
 export const BASE_MOVE_SPEED = 5.4;
 export const GROUND_ACCEL = 52;
 export const GROUND_DECEL = 58;

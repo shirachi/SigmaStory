@@ -1,4 +1,3 @@
-// A cast skill going off: works out the shared facts of the cast and hands it to the hero's class.
 import {
   GameMap,
   MobState,
@@ -25,7 +24,6 @@ export interface SkillCast {
   strike: NonNullable<PlayerState['pendingStrike']>;
   events: SimEvent[];
   skill: SkillDef;
-  /** Cast from job tier 2 or 3. */
   evolved: boolean;
   hitLines: number;
   min: number;

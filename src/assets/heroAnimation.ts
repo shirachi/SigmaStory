@@ -18,12 +18,10 @@ export const DIRECTIONS: Record<Direction8, [number, boolean]> = {
 export function currentHeroPose(player: Readonly<PlayerState>, landing: number, reduceMotion: boolean): number {
   if (player.attackAnimTimer > 0) {
     const elapsed = player.attackAnimDuration - player.attackAnimTimer;
-    // Warrior pulse skills replay the swing per pulse: triple cleaves (tier 2 and 3) and Tempest Thrust (tier 3).
     const warrior = player.className === 'Warrior';
     const triple = warrior && player.jobTier >= 2 && player.lastSkillSlot === 1;
     const thrust = warrior && player.jobTier === 3 && player.lastSkillSlot === 0;
     const period = triple ? .115 : thrust ? .08 : 0;
-    // Twin Wing Scissor holds the wind-up (phases 0-1) through the whole charge, then swings 2-4 as the swords shear.
     const wing = warrior && player.jobTier === 3 && player.lastSkillSlot === 3 && player.attackAnimDuration > WING_CHARGE_TIME;
     const swing = player.attackAnimDuration - WING_CHARGE_TIME;
     const progress = wing
@@ -47,8 +45,6 @@ export function currentHeroPose(player: Readonly<PlayerState>, landing: number, 
   return beat > 3.64 ? 2 : beat % 1.8 < 0.9 ? 0 : 1;
 }
 
-// Poses in the character's local profile: body lean and dip, weapon hand, free hand,
-// weapon angle (zero points forward) and bowstring draw.
 type Gesture = readonly [number, number, number, number, number, number, number, number];
 type Clip = readonly [Gesture, Gesture, Gesture, Gesture, Gesture];
 const gestures: Record<PlayerClass, readonly [Clip, Clip, Clip, Clip]> = {
@@ -108,7 +104,6 @@ export function heroPose(cls: PlayerClass, frame: number): HeroPose {
     pose.angle += near[0] * 2;
     pose.cloth = -3 - (i % 4);
   } else if (frame < attackStart) {
-    // Takeoff, rise, apex, descent, boost launch, boost trail, landing, stand, flinch.
     const movement = [
       [1,-1,4,-2,-4,0,2,-2,-2], [2,-1,6,-7,-5,-3,2,-5,-5],
       [1,0,6,-8,-5,-6,0,-6,-7], [-1,0,4,-1,-5,-4,2,-3,-6],

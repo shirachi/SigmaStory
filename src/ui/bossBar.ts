@@ -1,4 +1,3 @@
-// The boss health bar, its phase label and the two full-screen boss banners.
 import { bossPhaseMarks, bossPhaseName, isBossShielded } from '../sim/bossPhases';
 import { MobState } from '../sim/types';
 import { TextCache } from './textCache';
@@ -31,7 +30,6 @@ export class BossBar {
     this.bossCataclysmBanner = container.querySelector('[data-role="boss-cataclysm-banner"]')!;
   }
 
-  /** Shows the bar for the boss being fought, or hides it. */
   update(activeBoss: Readonly<MobState> | null, mobs: readonly Readonly<MobState>[]): void {
     if (activeBoss) {
       this.bossWrap.classList.remove('hidden');
@@ -44,9 +42,7 @@ export class BossBar {
     }
   }
 
-  /** Counts the banners down and hides them when their time is up. */
   tickBanners(dt: number): void {
-    // Tick Boss Fullscreen Cataclysm Alert Overlay
     if (this.bossFlashTimer > 0) {
       this.bossFlashTimer = Math.max(0, this.bossFlashTimer - dt);
       if (this.bossFlashTimer === 0) {
@@ -59,7 +55,6 @@ export class BossBar {
     }
   }
 
-  /** Phase label, 70/50/30% tick marks and the enrage pulse; every DOM write is diffed. */
   private updateBossPhaseBar(boss: Readonly<MobState>): void {
     const phaseIndex = boss.phaseIndex ?? 0;
     const enraged = Boolean(boss.enraged);

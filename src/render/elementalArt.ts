@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { TIDAL_SPREAD, TIDAL_WAVE_DEPTH } from '../data/items';
 
-/** The same fan as the hit test, with a scooped face, overhanging lip and a different breaker height along its length. */
 export function breaker(foam:boolean):THREE.BufferGeometry {
   const rows=foam?5:15, cols=56, pos:number[]=[], rgb:number[]=[], index:number[]=[];
   const color=new THREE.Color(), deep=new THREE.Color(0x105778), face=new THREE.Color(0x36b6be), white=new THREE.Color(0xf2ffef);
@@ -23,8 +22,6 @@ export function breaker(foam:boolean):THREE.BufferGeometry {
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.setIndex(index);return g;
 }
 
-/** Water pouring out from the wand follows the same moving front as the breaker.
- * The wider far edge dissolves into streaks behind the crest as the pressure subsides. */
 export function tidalWake() {
   const mat=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false,
     uniforms:{run:{value:.01},spread:{value:TIDAL_SPREAD},age:{value:0},alpha:{value:1}},

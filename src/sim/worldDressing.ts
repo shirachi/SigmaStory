@@ -1,14 +1,5 @@
 import type { GameMap, MapProp, MapTile, NpcDef, PropKind, SurfaceType, ZoneInfo } from './types';
 
-/**
- * World dressing pass: forest groves, rocky plateaus with cliff sides, abandoned hamlets and
- * the people who drift between towns. Runs in the legacy 854-wide build space, before padWest().
- *
- * Every site is chosen by a seeded search that keeps clear of roads, water, settlements,
- * waystones, NPCs and existing props, so routes, towns and landmarks are untouched.
- * The Xenon Expanse, the sky islands, the boss arenas and the towns are never dressed.
- */
-
 type Style = { tree: readonly PropKind[]; groves: number; plateaus: number; rim: SurfaceType };
 const STYLES: Record<string, Style> = {
   'east-wilds': { tree: ['tree', 'tree', 'bush', 'tree_pine'], groves: 3, plateaus: 2, rim: 'mountain_rock' },
@@ -60,7 +51,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
   const clearOfProps = (x: number, z: number, gap: number) =>
     !props.some(p => Math.abs(p.x - x) < p.halfWidth + gap && Math.abs(p.z - z) < p.halfDepth + gap);
 
-  /** True when a disc of `radius` is open, level wilderness in `zone` with nothing important nearby. */
   const siteOpen = (cx: number, cz: number, radius: number, zone: string, flatness: number): boolean => {
     const center = tileAt(cx, cz);
     if (!center?.walkable || zoneAt(cx, cz).id !== zone) return false;
@@ -78,7 +68,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     return true;
   };
 
-  /** Seeded candidate sites across a zone, best (emptiest) first. */
   const findSites = (zone: string, radius: number, count: number, flatness: number, seed: number, maxProps: number): Array<{ x: number; z: number }> => {
     const found: Array<{ x: number; z: number; score: number }> = [];
     for (let k = 0; k < 9000 && found.length < count * 3; k++) {
@@ -92,7 +81,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     return found.sort((a, b) => a.score - b.score).slice(0, count);
   };
 
-  /** Removes trees, rocks and scenery (never buildings, chests or signs) from a disc. */
   const clearNatural = (cx: number, cz: number, r: number) => {
     for (let i = props.length - 1; i >= 0; i--) {
       if (NATURAL.has(props[i].kind) && Math.hypot(props[i].x - cx, props[i].z - cz) < r) props.splice(i, 1);
@@ -101,7 +89,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
   const used: Array<{ x: number; z: number; r: number }> = [];
   const free = (x: number, z: number, r: number) => !used.some(u => Math.hypot(u.x - x, u.z - z) < u.r + r + 6);
 
-  // 1. Rocky plateaus: a raised table of land with cliff sides on most of its edge and one ramp.
   let plateauSeed = 1;
   for (const [zone, style] of Object.entries(STYLES)) {
     if (!style.plateaus) continue;
@@ -111,8 +98,8 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
       clearNatural(site.x, site.z, 13);
       const radius = 5 + hash(site.x, site.z, 3) * 2;
       const rise = 1.1 + hash(site.z, site.x, 5) * 0.4;
-      // The ramp runs outward from the plateau edge at a walkable 0.2 per tile, so the top is flat.
-      const ramp = rise / 0.2;
+      const walkableRisePerTile = 0.2;
+      const ramp = rise / walkableRisePerTile;
       const gap = hash(site.x, 7, site.z) * Math.PI * 2;
       const base = tileAt(site.x, site.z)!.height;
       const reach = radius * 1.12 + ramp + 1;
@@ -126,14 +113,12 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
         while (da > Math.PI) da -= Math.PI * 2;
         while (da < -Math.PI) da += Math.PI * 2;
         const inRamp = Math.abs(da) < 0.42;
-        // Inside the ramp sector the edge is round, so the ramp meets the top without a lip.
         const edge = inRamp ? radius * 0.82 : radius * (0.82 + 0.3 * hash(Math.round(Math.cos(a) * 6), Math.round(Math.sin(a) * 6), Math.floor(site.x)));
         const lift = r <= edge ? rise : inRamp ? rise * Math.max(0, 1 - (r - edge) / ramp) : 0;
         if (lift <= 0) continue;
         t.height = Math.max(t.height, Math.round((base + lift) * 100) / 100);
         if (r > edge - 1.4 && r <= edge && !inRamp) t.surface = style.rim;
       }
-      // Climbable rocks on top and a weathered marker stone.
       for (let k = 0; k < 4; k++) {
         const a = hash(k, site.x, 9) * Math.PI * 2, r = 1.5 + hash(site.z, k, 4) * (radius - 3);
         const x = site.x + Math.cos(a) * r, z = site.z + Math.sin(a) * r;
@@ -144,7 +129,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     }
   }
 
-  // 2. Abandoned hamlets with a squatter by the fire.
   for (const [i, ruin] of ABANDONED.entries()) {
     const [site] = findSites(ruin.zone, 11, 3, 1.1, 500 + i, 80).filter(s => free(s.x, s.z, 12));
     if (!site) continue;
@@ -169,11 +153,9 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     place('signpost', site.x + 3.5, site.z + 3.2, 0.3, 0.3, 1.6, { solid: false, signTitle: ruin.name, signLines: [...ruin.lines] });
     place('campfire', site.x - 3, site.z + 2.5, 0.65, 0.65, 0.55, { solid: false });
     place('crate', site.x - 4.6, site.z + 3.8, 0.42, 0.42, 0.74, { standable: true });
-    // Beside the fire and the fountain, well inside the ring of houses so no door interaction shadows the squatter's quests.
     world.npcs.push(drifter(`npc_drifter_${ruin.id}`, site.x - 2.0, site.z + 0.9, y, i));
   }
 
-  // 3. Forest groves: dense, natural clusters with bushes at the fringe.
   let groveSeed = 1;
   for (const [zone, style] of Object.entries(STYLES)) {
     for (const site of findSites(zone, 8, style.groves, 0.8, 900 + groveSeed++, 14)) {
@@ -195,7 +177,6 @@ export function dressWorld(world: GameMap, zoneAt: (x: number, z: number) => Zon
     }
   }
 
-  // 4. Drifters on the roads near the towns.
   const towns = [...world.settlements].sort((a, b) => a.id.localeCompare(b.id));
   let drifters = 0;
   for (const [i, town] of towns.entries()) {

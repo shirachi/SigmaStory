@@ -4,10 +4,10 @@ import { BASE_FRUSTUM_HEIGHT, CAMERA_OFFSET_XYZ } from '../sim/viewMetrics';
 
 export type CameraMode = 'follow' | 'skill_locked' | 'skill_catchup';
 
-// True 45-degree isometric camera offset (equal +X and +Z -> entire world is rotated 45° diagonally!)
 const CAMERA_OFFSET = new THREE.Vector3(...CAMERA_OFFSET_XYZ);
 const FOLLOW_SMOOTHING = 9.0;
 const CATCHUP_SMOOTHING = 6.5;
+const CLIMB_FOLLOW_FRACTION = 0.96;
 
 export class CameraController {
   readonly camera: THREE.OrthographicCamera;
@@ -47,17 +47,10 @@ export class CameraController {
     this.camera.updateProjectionMatrix();
   }
 
-  /**
-   * Anti-dizzy camera hook for movement-attack skills:
-   * keeps the camera anchored while the character dashes/blinks.
-   */
   lockForMovementSkill(): void {
     this.mode = 'skill_locked';
   }
 
-  /**
-   * Smoothly eases the camera from its anchored spot to the character's end location.
-   */
   releaseMovementSkillLock(): void {
     if (this.mode === 'skill_locked') {
       this.mode = 'skill_catchup';
@@ -73,13 +66,11 @@ export class CameraController {
       return;
     }
 
-    // Clamp softly to map bounds so viewport stays framed over the 45-degree world & floating sky island
     const marginX = 4.0;
     const marginZ = 2.0;
     const clampedX = THREE.MathUtils.clamp(targetX, marginX, this.map.width - marginX);
     const clampedZ = THREE.MathUtils.clamp(targetZ, marginZ, this.map.depth - marginZ);
-    // Track elevation smoothly so climbing mountains & the high twisting sky staircase frames cleanly
-    const clampedY = targetY * 0.96;
+    const clampedY = targetY * CLIMB_FOLLOW_FRACTION;
 
     this.desiredTarget.set(clampedX, clampedY, clampedZ);
 
@@ -94,10 +85,6 @@ export class CameraController {
     this.applyCameraTransform();
   }
 
-  /**
-   * Projects a normalized device coordinate (-1..1) onto a horizontal plane at `planeY`
-   * for future 360-degree mouse-aimed skills.
-   */
   screenToWorldOnPlane(ndcX: number, ndcY: number, planeY = 0): { x: number; z: number } | null {
     this.groundPlane.constant = -planeY;
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);

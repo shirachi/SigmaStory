@@ -1,18 +1,10 @@
-// What stands everywhere else: landmarks, ruins, courtyards, scattered nature and the Xenon border wall.
 import { furnishFrontiers } from './frontierMap';
 import { PropPlacer } from './propPlacer';
 import { furnishRoad } from './silkRoad';
 import { ALIEN_Z, MAP_DEPTH, MAP_WIDTH, OZ, SKY_Z, TMX, TMZ, XENON_GATE_X, XENON_WALL_Z } from './worldBands';
 
-/** Landmarks and chests across the regions. */
 export function furnishOutskirts(placer: PropPlacer): void {
   const { addProp } = placer;
-  // =========================================================================
-  // INTERACTIVE RPG LANDMARKS ACROSS EVERY REGION (7/10+ LIVING WORLD!)
-  // Healing Shrines, Hidden Treasure Chests, Bounce Shrooms, Campfires,
-  // Ice Crystals, Magma Vents, Windmill, Fishing Pier, Statues & Alien Beacons!
-  // =========================================================================
-  // Training Meadow extra interactive fun
   addProp('windmill', 186.0, 224.0, { halfWidth: 1.75, halfDepth: 1.75, height: 6.4, standable: false, solid: true });
   addProp('hay_bale', 191.5, 225.5, { halfWidth: 0.65, halfDepth: 0.55, height: 0.72, standable: true, solid: true });
   addProp('healing_shrine', 207.5, 241.5, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
@@ -22,7 +14,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   addProp('campfire', 226.0, 252.0, { halfWidth: 0.65, halfDepth: 0.65, height: 0.55, standable: false, solid: false });
   addProp('treasure_chest', 184.0, 221.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Meadow Bluff Chest', chestGold: 120, chestItemId: 'hp_pot_m' });
 
-  // East Wilds landmarks
   addProp('healing_shrine', 318.0, 244.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('campfire', 290.0, 244.0, { halfWidth: 0.65, halfDepth: 0.65, height: 0.55, standable: false, solid: false });
   addProp('bounce_shroom', 306.0, 256.0, { halfWidth: 0.75, halfDepth: 0.75, height: 0.65, standable: false, solid: false });
@@ -31,7 +22,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   addProp('treasure_chest', 338.0, 222.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'East Wilds Sanctum Chest', chestGold: 220, chestItemId: 'exp_coupon_2x' });
   addProp('treasure_chest', 362.0, 272.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Glade Explorer Chest', chestGold: 260, chestItemId: 'warrior_tonic' });
 
-  // Whispering Woods landmarks
   addProp('healing_shrine', 420.0, 246.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('campfire', 412.0, 242.0, { halfWidth: 0.65, halfDepth: 0.65, height: 0.55, standable: false, solid: false });
   addProp('bounce_shroom', 432.0, 252.0, { halfWidth: 0.75, halfDepth: 0.75, height: 0.65, standable: false, solid: false });
@@ -39,7 +29,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   addProp('treasure_chest', 460.0, 222.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Haunted Woods Coffer', chestGold: 380, chestItemId: 'weapon_scroll_70' });
   addProp('treasure_chest', 454.0, 270.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Moonlit Shrine Chest', chestGold: 420, chestItemId: 'sigma_trace' });
 
-  // Frostpeak Mountains & Glacier Ridge landmarks (Glowing Ice Crystals, Mountain Campfires, Chests!)
   addProp('healing_shrine', 112.0, 246.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('healing_shrine', 84.0, 158.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('campfire', 103.0, 246.0, { halfWidth: 0.65, halfDepth: 0.65, height: 0.55, standable: false, solid: false });
@@ -54,7 +43,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   addProp('treasure_chest', 32.0, 236.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Frostpeak Summit Chest', chestGold: 520, chestItemId: 'hot_cocoa' });
   addProp('treasure_chest', 46.0, 146.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Glacier Ridge Vault', chestGold: 600, chestItemId: 'sigma_trace' });
 
-  // Obsidian Cinderlands & Caldera landmarks (Smoldering Magma Vents, Statues, Chests!)
   addProp('healing_shrine', 310.0, 158.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('campfire', 318.0, 158.0, { halfWidth: 0.65, halfDepth: 0.65, height: 0.55, standable: false, solid: false });
   addProp('statue', 426.0, 158.0, { halfWidth: 0.85, halfDepth: 0.85, height: 2.6, standable: true, solid: true });
@@ -64,7 +52,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   addProp('treasure_chest', 352.0, 126.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Obsidian Ember Chest', chestGold: 760, chestItemId: 'golden_elixir' });
   addProp('treasure_chest', 474.0, 134.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Caldera Warchest', chestGold: 980, chestItemId: 'power_elixir' });
 
-  // Aethermoor Ruins & Storm Sanctuary landmarks (Crystal Lamps, Sky Statues, Bounce Pad, Chests!)
   addProp('healing_shrine', 246.0, 62.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   addProp('bounce_shroom', 206.0, 48.0, { halfWidth: 0.75, halfDepth: 0.75, height: 0.65, standable: false, solid: false });
   addProp('statue', 219.0, 34.0, { halfWidth: 0.85, halfDepth: 0.85, height: 2.6, standable: true, solid: true });
@@ -73,7 +60,6 @@ export function furnishOutskirts(placer: PropPlacer): void {
   }
   addProp('treasure_chest', 184.0, 34.0, { halfWidth: 0.52, halfDepth: 0.42, height: 0.72, standable: true, solid: true, chestTitle: 'Aethermoor Relic Chest', chestGold: 1050, chestItemId: 'sigma_trace' });
 
-  // Xenon Expanse landmarks (Glowing Alien Beacons, Rift Healing Core & High-Tier Chests!)
   addProp('healing_shrine', XENON_GATE_X + 6.0, ALIEN_Z + 18.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, standable: false, solid: true });
   for (const [ax, az] of [[136, ALIEN_Z + 32], [254, ALIEN_Z + 46], [374, ALIEN_Z + 34], [186, ALIEN_Z + 66], [326, ALIEN_Z + 66]]) {
     addProp('alien_beacon', ax, az, { halfWidth: 0.75, halfDepth: 0.75, height: 3.4, standable: false, solid: true });
@@ -100,12 +86,8 @@ export function furnishOutskirts(placer: PropPlacer): void {
   }
 }
 
-/** Aethermoor Ruins and Storm Sanctuary. */
 export function furnishSkyTown(placer: PropPlacer): void {
   const { newPropId, props, addProp } = placer;
-  // =========================================================================
-  // 3. CLEAN, SPACIOUS FLOATING SKY TOWN (AETHERMOOR RUINS & STORM SANCTUARY)
-  // =========================================================================
   const ruinedHouses: Array<[number, number, number]> = [
     [182, 28, 0.08], [214, 22, 0.05], [248, 26, -0.14],
     [178, 48, Math.PI / 2], [192, 66, Math.PI], [234, 66, Math.PI],
@@ -132,7 +114,6 @@ export function furnishSkyTown(placer: PropPlacer): void {
   for (const [x, z] of [[168, 26], [294, 22], [338, 62]]) {
     addProp('rock_spire', x, z, { halfWidth: 1.05, halfDepth: 1.0, height: 2.1, standable: true, solid: true });
   }
-  // Floating cloud banks framing the Twisting Staircase & Sky Archipelago
   for (const [x, z, yOff] of [
     [248, 108, 1.5], [262, 106, 2.4], [264, 98, 3.8], [276, 96, 4.8], [264, 86, 6.2], [248, 84, 6.8],
     [156, 36, 7.1], [156, 56, 7.0], [200, 10, 7.2], [244, 10, 7.2],
@@ -153,13 +134,8 @@ export function furnishSkyTown(placer: PropPlacer): void {
   }
 }
 
-/** Decorated courtyards in every region. */
 export function furnishCourtyards(placer: PropPlacer): void {
   const { addProp, furnishCourtyard } = placer;
-  // =========================================================================
-  // 4. COHESIVE DECORATED COURTYARDS ACROSS EVERY REGION (SE Meadow Ruins style!)
-  // =========================================================================
-  // Training Meadow SE Ancient Ruins (preserved 1:1!)
   for (const [x, z] of [[152 + TMX, 186 + TMZ], [170 + TMX, 186 + TMZ], [152 + TMX, 200 + TMZ], [170 + TMX, 200 + TMZ]]) {
     addProp('pillar', x, z, { halfWidth: 0.34, halfDepth: 0.34, height: 1.8, standable: true, solid: true });
   }
@@ -176,7 +152,6 @@ export function furnishCourtyards(placer: PropPlacer): void {
     addProp('flower_bed', fx + TMX, fz + TMZ, { halfWidth: 0.3, halfDepth: 0.3, height: 0.25, standable: false, solid: false });
   }
 
-  // Cohesive decorated sanctuaries across East Wilds, Whispering Woods, Frostpeak, Glacier Ridge & Cinderlands!
   furnishCourtyard(338, 226, 16, 12, 'meadow');
   furnishCourtyard(348, 266, 15, 11, 'meadow');
   furnishCourtyard(430, 224, 15, 10, 'haunted');
@@ -185,7 +160,6 @@ export function furnishCourtyards(placer: PropPlacer): void {
   furnishCourtyard(112, SKY_Z + 66, 13, 10, 'frost');
   furnishCourtyard(342, SKY_Z + 48, 12, 10, 'volcanic');
 
-  // Havenbrook Perimeter Trees, Crates, Barrels, Lanterns, Braziers, Pillars, Dummies & Signposts
   for (const [x, z] of [
     [160, 136], [160, 174], [278, 130], [278, 174],
     [194, 118], [242, 118], [194, 196], [246, 196],
@@ -235,13 +209,11 @@ export function furnishCourtyards(placer: PropPlacer): void {
     addProp('pillar', x, z, { halfWidth: 0.34, halfDepth: 0.34, height: 1.8, standable: true, solid: true });
   }
 
-  // Training Dummies
   addProp('dummy', 141.5 + TMX, 173.8 + TMZ, { halfWidth: 0.3, halfDepth: 0.3, height: 1.45, standable: false, solid: true });
   addProp('dummy', 141.5 + TMX, 176.2 + TMZ, { halfWidth: 0.3, halfDepth: 0.3, height: 1.45, standable: false, solid: true });
   addProp('dummy', 160.5 + TMX, 194.2 + TMZ, { halfWidth: 0.3, halfDepth: 0.3, height: 1.45, standable: false, solid: true });
   addProp('dummy', 162.4 + TMX, 153.4 + TMZ, { halfWidth: 0.3, halfDepth: 0.3, height: 1.45, standable: false, solid: true });
 
-  // Road Signposts
   addProp('signpost', 263, 242, { halfWidth: 0.24, halfDepth: 0.24, height: 1.2, standable: false, solid: true });
   addProp('signpost', 166, 242, { halfWidth: 0.24, halfDepth: 0.24, height: 1.2, standable: false, solid: true });
   addProp('signpost', 286, SKY_Z + 42, { halfWidth: 0.24, halfDepth: 0.24, height: 1.2, standable: false, solid: true });
@@ -261,12 +233,8 @@ export function furnishCourtyards(placer: PropPlacer): void {
   });
 }
 
-/** Trees, rocks and ruins scattered by region. */
 export function scatterWilderness(placer: PropPlacer): void {
   const { scatterRegion } = placer;
-  // =========================================================================
-  // 5. BALANCED BIOME SCATTER ACROSS THE 2× EXPANDED WORLD (High-FPS Density!)
-  // =========================================================================
   scatterRegion(174, 212, 256, 276, [
     { kind: 'boulder_large', count: 10, clearR: 1.6 },
     { kind: 'rock_spire', count: 4, clearR: 1.5 },
@@ -343,7 +311,6 @@ export function scatterWilderness(placer: PropPlacer): void {
     { kind: 'obsidian_crystal', count: 14, clearR: 1.0 },
   ]);
 
-  // Aethermoor Ruins (Clean & decluttered!)
   scatterRegion(168, 20, 268, 72, [
     { kind: 'ruined_castle', count: 1, clearR: 3.4 },
     { kind: 'ruined_hut', count: 1, clearR: 2.0 },
@@ -355,14 +322,9 @@ export function scatterWilderness(placer: PropPlacer): void {
   ]);
 }
 
-/** The containment wall, its gate and guards, the Xenon props, the frontiers and the Silk Road. */
 export function furnishXenonBorder(placer: PropPlacer): void {
   const { addProp, scatterRegion } = placer;
-  // =========================================================================
-  // XENON EXPANSE CONTAINMENT BORDER WALL, GRAND RIFT GATE & ALIEN LASER GUARDS!
-  // =========================================================================
   for (let wx = 18; wx <= MAP_WIDTH - 18; wx += 8) {
-    // Leave clean 10-tile central bay at x = 249..259 for the Grand Detailed Xenon Rift Gate!
     if (Math.abs(wx - XENON_GATE_X) < 8) continue;
     addProp('alien_wall', wx, XENON_WALL_Z, {
       halfWidth: 4.0,
@@ -372,8 +334,6 @@ export function furnishXenonBorder(placer: PropPlacer): void {
       solid: true,
     });
   }
-  // Grand Detailed Xenon Rift Gate (twin colossal pylons + archway + glowing unlockable laser seal!)
-  // Solid pylon-connector wall shoulders sealing tightly to the main border wall on both sides
   addProp('alien_wall', XENON_GATE_X - 6.8, XENON_WALL_Z, { halfWidth: 2.6, halfDepth: 1.15, height: 4.8, standable: false, solid: true });
   addProp('alien_wall', XENON_GATE_X + 6.8, XENON_WALL_Z, { halfWidth: 2.6, halfDepth: 1.15, height: 4.8, standable: false, solid: true });
   addProp('alien_gate', XENON_GATE_X, XENON_WALL_Z, {
@@ -388,9 +348,8 @@ export function furnishXenonBorder(placer: PropPlacer): void {
     halfDepth: 0.7,
     height: 5.2,
     standable: false,
-    solid: true, // Dynamically toggled to false once q_xenon_gate_3 is completed!
+    solid: true,
   });
-  // Perched Alien Laser Guards along the wall + twin elite gate sentinels!
   for (let gx = 24; gx <= MAP_WIDTH - 24; gx += 16) {
     if (Math.abs(gx - XENON_GATE_X) < 10) continue;
     addProp('alien_guard', gx, XENON_WALL_Z, { halfWidth: 0.5, halfDepth: 0.5, height: 1.6, standable: false, solid: false });
@@ -398,7 +357,6 @@ export function furnishXenonBorder(placer: PropPlacer): void {
   addProp('alien_guard', XENON_GATE_X - 6.5, XENON_WALL_Z, { halfWidth: 0.5, halfDepth: 0.5, height: 1.6, standable: false, solid: false });
   addProp('alien_guard', XENON_GATE_X + 6.5, XENON_WALL_Z, { halfWidth: 0.5, halfDepth: 0.5, height: 1.6, standable: false, solid: false });
 
-  // Region 5: Xenon Expanse Alien Props
   scatterRegion(62, ALIEN_Z + 10, 450, MAP_DEPTH - 10, [
     { kind: 'alien_pod', count: 12, clearR: 2.2 },
     { kind: 'alien_spire', count: 44, clearR: 1.4 },

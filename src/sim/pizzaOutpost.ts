@@ -1,15 +1,5 @@
 import type { GameMap, MapProp, NpcDef, PizzaLook, PropKind, ZoneInfo } from './types';
 
-/**
- * The Pizza Outpost: the last survivors of the latest hot dog attack, camped on the south-east rim of
- * the Hot Dog Kingdom, a long way from the pizza world. Pizza-themed huts, broken tents, a camp post,
- * an archers' lookout and bandaged pizza-slice folk. It is a settlement, so hot dog monsters neither
- * spawn, enter nor attack inside it (see `inSettlement`), but it stays part of the kingdom's zone.
- *
- * Post-pass in world coordinates, run after buildHotDogKingdom() and before NPC placement.
- * Prop ids are stable (`pizza-*`), and wild trees, rocks and thickets on the footprint are cleared.
- */
-
 export const PIZZA_OUTPOST_ID = 'pizza-outpost';
 export const PIZZA_OUTPOST = { x: 127, z: 377, radius: 13 } as const;
 
@@ -99,7 +89,6 @@ export function buildPizzaOutpost(world: GameMap, zoneAt: (x: number, z: number)
   };
   const inCamp = (x: number, z: number, margin = 0) => Math.hypot(x - C.x, z - C.z) < C.radius + margin;
 
-  // 1. Clear the footprint: wild props go, themed region scenery steps outside.
   world.props = world.props.filter(p => !(inCamp(p.x, p.z, 1.5) && (WILD.has(p.kind) || p.id.startsWith('thicket-'))));
   for (const p of world.props) {
     if (!p.id.startsWith('scenery-') || !inCamp(p.x, p.z, 1.5)) continue;
@@ -112,7 +101,6 @@ export function buildPizzaOutpost(world: GameMap, zoneAt: (x: number, z: number)
     }
   }
 
-  // 2. Level the camp with a feathered rim and trample dirt paths through the grass.
   const campY = tileAt(C.x, C.z)?.height ?? 0.12;
   for (let z = Math.floor(C.z - C.radius - 4); z <= C.z + C.radius + 4; z++) for (let x = Math.floor(C.x - C.radius - 4); x <= C.x + C.radius + 4; x++) {
     const t = tileAt(x, z);
@@ -135,10 +123,8 @@ export function buildPizzaOutpost(world: GameMap, zoneAt: (x: number, z: number)
     world.props.push({ id: `pizza-${id}`, kind, x, z, baseY: t.height, halfWidth: size[0], halfDepth: size[1], height: size[2],
       standable: false, solid: true, ...extra });
   };
-  // Three pizza huts: the only buildings of the settlement.
   ([[-8.2, -6.0], [-8.8, 6.2], [-1.6, 9.6]] as const).forEach(([dx, dz], i) =>
     place(`hut-${i}`, 'pizza_hut', dx, dz, [1.3, 1.3, 3.2], { rotationY: Math.atan2(-dx, -dz), settlementId: PIZZA_OUTPOST_ID }));
-  // Seven torn tents in a ring around the east and south.
   ([[4.6, -5.6], [9.2, -2.8], [10.0, 2.6], [8.4, 7.4], [3.8, 10.2], [-4.6, -9.4], [0.4, -6.6]] as const).forEach(([dx, dz], i) =>
     place(`tent-${i}`, 'pizza_tent', dx, dz, [1.15, 0.95, 1.7], { rotationY: Math.atan2(-dx, -dz) + (hash(i, 7) - 0.5) * 0.6 }));
   place('camp-post', 'pizza_camp_post', -2.6, -2.6, [0.3, 0.3, 4.2]);
@@ -154,13 +140,11 @@ export function buildPizzaOutpost(world: GameMap, zoneAt: (x: number, z: number)
       'Lost in the attack: one rolling pin, three cousins, all our ovens. Found: each other.',
     ],
   });
-  // Supplies (climbable) and a broken palisade with gaps for the gates.
   ([[-5.6, 7.8, 'crate'], [-6.4, 8.6, 'barrel'], [2.0, -8.4, 'crate'], [11.0, -0.2, 'barrel'], [6.6, 3.8, 'crate'], [-9.6, -2.4, 'barrel']] as const)
     .forEach(([dx, dz, kind], i) => place(`supply-${i}`, kind, dx, dz, kind === 'crate' ? [0.42, 0.42, 0.74] : [0.34, 0.34, 0.76], { standable: true }));
   for (let k = 0; k < 18; k++) {
     const a = k * (Math.PI * 2 / 18) + 0.09;
     const dx = Math.cos(a) * (C.radius - 0.4), dz = Math.sin(a) * (C.radius - 0.4);
-    // Gates face north (the lookout road), west and south-west; several posts were knocked flat in the attack.
     const gate = Math.abs(Math.atan2(dz, dx) + Math.PI / 2) < 0.3 || Math.abs(Math.abs(Math.atan2(dz, dx)) - Math.PI) < 0.3;
     if (gate || hash(k, 3) < 0.28) continue;
     const alongX = Math.abs(Math.sin(a)) > Math.abs(Math.cos(a));
@@ -171,7 +155,6 @@ export function buildPizzaOutpost(world: GameMap, zoneAt: (x: number, z: number)
 
   world.settlements.push({ id: PIZZA_OUTPOST_ID, x: C.x, z: C.z, radius: C.radius + 3, household: 'human' });
 
-  // 3. The survivors. Archers stand on the lookout deck.
   const lookout = world.props.find(p => p.id === 'pizza-lookout');
   for (const { dx, dz, look, deck, facing, ...def } of FOLK) {
     const x = C.x + dx, z = C.z + dz;

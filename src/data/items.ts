@@ -4,12 +4,7 @@ import { FRONTIER_ITEMS, FRONTIER_LOOT } from './frontierGear';
 import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
 import { EXPANSION_ITEMS, EXPANSION_LOOT } from './gearExpansion';
 
-// ============================================================================
-// ARCH SIGMA SKILLS (1st Tier Lv.1/4/7/10 + 2nd Evolved Tier Unlocked at Lv.15!)
-// 4th Ultimate skills have 15s CD, massive visuals & multi-line damage hits!
-// ============================================================================
 export const SECOND_JOB_LEVEL = 15;
-/** 3rd Arch Sigma Skills unlock here (MapleStory-style third advancement). */
 export const THIRD_JOB_LEVEL = 30;
 
 export const CLASS_SKILLS: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
@@ -228,7 +223,6 @@ export const CLASS_SKILLS: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, Sk
   ],
 };
 
-// 2nd Arch Sigma Skills — Evolved, Bigger & Flashier Upgrades Unlocked at Level 15!
 export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
     {
@@ -451,74 +445,38 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
   ],
 };
 
-// 3rd Arch Sigma Skills — unlocked at Level 30 (THIRD_JOB_LEVEL).
-// Every tier-3 skill deals exactly TIER3_DAMAGE_MULT × the tier-2 skill in the same slot, counting hit lines and shots:
-// getScaledSkillDamage derives tier-3 damage from the tier-2 counterpart, so baseMinDmg/baseMaxDmg below mirror tier 2
-// and are not read for tier 3.
 export const TIER3_DAMAGE_MULT = 2;
-/** Warrior Iron Bastion: +50% DEF and +50% max HP for this many seconds, plus a full heal on cast. */
 export const IRON_BASTION_DURATION = 12;
 export const IRON_BASTION_BONUS = 0.5;
-/** Archer Venom Volley poison: 3% max HP per second for 5 s and a 50% slow. Bosses take 0.5% per second (2.5% per cast). */
 export const VENOM_DURATION = 5;
 export const VENOM_HP_PER_SEC = 0.03;
 export const VENOM_BOSS_HP_PER_SEC = 0.005;
 export const VENOM_SLOW_FACTOR = 0.5;
-/**
- * Archer Skyfall Arrow Ring. The leap peaks SKYFALL_JUMP_HEIGHT above the ground (3× the old ~0.71 m hop), hovers
- * there for SKYFALL_HOVER_TIME, then glides down no faster than SKYFALL_GLIDE_SPEED. From the peak the ring rains
- * SKYFALL_WAVES waves of arrows SKYFALL_WAVE_INTERVAL apart (2.4 s of rain, 2 s longer than the old single volley);
- * each wave is one hit line, so the skill's hitLines equals SKYFALL_WAVES and the cast total stays 2× tier 2.
- */
-// Launch height for v = sqrt(2gh); the 60 Hz integration peaks ~0.09 m lower, at ~2.14 m (3 × 0.71 m).
 export const SKYFALL_JUMP_HEIGHT = 2.23;
 export const SKYFALL_HOVER_TIME = 1.2;
 export const SKYFALL_GLIDE_SPEED = 6;
 export const SKYFALL_WAVES = 6;
 export const SKYFALL_WAVE_INTERVAL = 0.4;
 export const SKYFALL_RADIUS = 3.5;
-/** Archer Ricochet Comet Arrow: ricochets to fresh enemies after the first hit (6 enemies per cast). */
 export const RICOCHET_BOUNCES = 5;
-/** The comet arrow's flight speed and homing: it turns at most this many rad/s, rising the longer a leg lasts. */
 export const RICOCHET_SPEED = 18;
 export const RICOCHET_TURN_RATE = 7;
 export const RICOCHET_TURN_ACCEL = 16;
-/** Seconds one leg may last before the arrow gives up, and how far it looks for its next target after a hit. */
 export const RICOCHET_LEG_TIME = 1.6;
 export const RICOCHET_SEEK_RANGE = 9;
-/** Mage Aether Beam: MP drained per second while the beam is held. At 0 MP the Mage casts Astral Lance instead. */
 export const AETHER_BEAM_MP_PER_SEC = 6;
-/**
- * The beam pulses this many times as often as the slot's cast cooldown (twice per Astral Lance cast). Each enemy is hit
- * the moment the beam touches it, then once per pulse interval while it stays in the beam.
- */
 export const AETHER_BEAM_PULSE_SPEEDUP = 2;
-/** Mage Tidal Surge knockback distance (metres). */
 export const TIDAL_PUSH_DISTANCE = 2;
-/**
- * Mage Tidal Surge wave shape, shared by the hit test (src/sim/tidalWave.ts) and the wave VFX. The wave is a wedge
- * whose sides meet TIDAL_APEX_BACK metres behind the caster: at `along` metres ahead it is
- * TIDAL_SPREAD × (along + TIDAL_APEX_BACK) wide on each side, out to TIDAL_REACH (1.8 m half-width at the hero,
- * 7.2 m at full reach). It contains both the old 7 m, 42° hit cone and the old drawn wall (0.6 + 0.75 m per metre). The drawn wall travels out over TIDAL_WAVE_TIME and is TIDAL_WAVE_DEPTH of its apex distance deep.
- */
 export const TIDAL_REACH = 9;
 export const TIDAL_APEX_BACK = 3;
 export const TIDAL_SPREAD = 0.6;
 export const TIDAL_WAVE_TIME = 0.42;
 export const TIDAL_WAVE_DEPTH = 0.09;
-/** Mage Rime Spirit: lifetime and seconds between frost bolts. */
 export const ICE_SPIRIT_LIFETIME = 12;
 export const ICE_SPIRIT_ATTACK_INTERVAL = 1.2;
-/** Share of Rime Spirit's cast damage carried by each frost bolt (one bolt = one Glacial Rift Blink cast). */
 export const ICE_SPIRIT_BOLT_SHARE = 0.5;
-/**
- * Mage Inferno Pulse radius: 25% wider than a circle covering 70% of the default 16:9 camera view (≈11.55 m).
- * Its ground ellipse now spans past every screen edge and covers ~93% of the view; only the corners stay clear.
- */
 export const INFERNO_PULSE_RADIUS = Number((screenCoverRadius(0.7) * 1.25).toFixed(2));
-/** Warrior Twin Wing Scissor: seconds the wing swords charge before they shear forward. */
 export const WING_CHARGE_TIME = 1.4;
-/** Twin Wing Scissor reach and cone half-arc (degrees): 25% beyond 1.2× Inferno Triple Cleave (5.95 m, 68°, +15%). */
 export const WING_SCISSOR_REACH = Number((5.95 * 1.15 * 1.2 * 1.25).toFixed(4));
 export const WING_SCISSOR_HALF_ARC_DEG = Number((68 * 1.15 * 1.2 * 1.25).toFixed(2));
 
@@ -743,7 +701,6 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
   ],
 };
 
-/** Damage instances a single target takes from one cast: hit lines × converging shots. */
 export function skillStrikes(skill: Readonly<SkillDef>): number {
   return (skill.hitLines ?? 1) * (skill.shots ?? 1);
 }
@@ -759,9 +716,6 @@ export function getActiveClassSkills(
       : CLASS_SKILLS[className];
 }
 
-// ============================================================================
-// SOCIAL HIERARCHY RANKS
-// ============================================================================
 export const SOCIAL_RANKS: Array<{ name: string; minLevel: number; minBossKills: number; bonusAtk: number }> = [
   { name: 'Wanderer', minLevel: 1, minBossKills: 0, bonusAtk: 0 },
   { name: 'Pathfinder', minLevel: 5, minBossKills: 0, bonusAtk: 2 },
@@ -784,16 +738,10 @@ export function computeSocialRank(level: number, bossKills: number): { name: str
   return best;
 }
 
-// ============================================================================
-// 125+ CLASS-EXCLUSIVE EQUIPMENT, CONSUMABLES, MOB DROPS & QUEST ITEMS
-// Every equipment item is strictly class-exclusive (`classReq`).
-// Only the rare `Sigma Trace` contains the word "Sigma".
-// ============================================================================
 export const ITEMS: ItemDef[] = [
   ...FRONTIER_ITEMS,
   ...HOT_DOG_ITEMS,
   ...EXPANSION_ITEMS,
-  // --- STARTER TORN RAG CLOTHES (EVERY NEW CHARACTER STARTS IN TORN RAGS!) ---
   { id: 'warrior_rags', name: 'Torn Burlap Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Frayed, torn-up Warrior starter rags.', stats: { def: 1, maxHp: 2 } },
   { id: 'mage_rags', name: 'Torn Linen Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Patched, torn-up Mage starter rags.', stats: { def: 1, maxMp: 4 } },
   { id: 'archer_rags', name: 'Torn Travel Rags', icon: '🧶', category: 'equipment', slot: 'armor', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 8, sellValue: 2, description: 'Shredded, torn-up Archer starter rags.', stats: { def: 1, critChance: 0.01 } },
@@ -801,8 +749,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'mage_rag_wraps', name: 'Worn Cloth Wraps', icon: '🩹', category: 'equipment', slot: 'boots', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 6, sellValue: 2, description: 'Tattered Mage foot wraps.', stats: { moveSpeed: 0.08, maxMp: 2 } },
   { id: 'archer_rag_wraps', name: 'Torn Trail Wraps', icon: '🩹', category: 'equipment', slot: 'boots', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 6, sellValue: 2, description: 'Worn-out scout foot bindings.', stats: { moveSpeed: 0.1 } },
 
-  // --- DIVERSE CLASS-EXCLUSIVE MONSTER & QUEST POOL EXPANSION (21 NEW ITEMS!) ---
-  // Warrior additions (7)
   { id: 'slime_guard_helm', name: 'Gel-Tempered Cap', icon: '🟢', category: 'equipment', slot: 'helmet', classReq: 'Warrior', rarity: 'uncommon', levelReq: 2, price: 90, sellValue: 36, description: 'Rare Green Slime Warrior helmet.', stats: { def: 2, maxHp: 12 }, exclusiveFrom: 'slime' },
   { id: 'spore_buckler_ring', name: 'Mycelium Iron Ring', icon: '🍄', category: 'equipment', slot: 'accessory', classReq: 'Warrior', rarity: 'uncommon', levelReq: 3, price: 135, sellValue: 54, description: 'Rare Forest Mushroom Warrior ring.', stats: { atk: 3, maxHp: 14 }, exclusiveFrom: 'mushroom' },
   { id: 'frost_vanguard_plate', name: 'Glacier Vanguard Plate', icon: '❄', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'rare', levelReq: 6, price: 310, sellValue: 124, description: 'Rare Frost Wolf Warrior breastplate.', stats: { def: 6, maxHp: 30, atk: 3 }, exclusiveFrom: 'frost_wolf' },
@@ -811,7 +757,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'sky_paladin_plate', name: 'Aethermoor Skyplate', icon: '🛡', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'epic', levelReq: 14, price: 760, sellValue: 305, description: 'Rare Cloud Zombie floating-town plate.', stats: { def: 11, maxHp: 56, atk: 5 }, exclusiveFrom: 'cloud_zombie' },
   { id: 'storm_titan_ring', name: 'Thunderhead Signet', icon: '⛈', category: 'equipment', slot: 'accessory', classReq: 'Warrior', rarity: 'legendary', levelReq: 15, price: 1450, sellValue: 580, description: 'Rare Winged Cloud Slime Warrior relic.', stats: { atk: 15, def: 6, maxHp: 46, critChance: 0.1 }, exclusiveFrom: 'cloud_slime' },
 
-  // Mage additions (7)
   { id: 'goblin_totem_wand', name: 'Goblin Hex Rod', icon: '🪄', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'uncommon', levelReq: 2, price: 95, sellValue: 38, description: 'Rare Baby Goblin Mage wand.', stats: { atk: 5, maxMp: 16, critChance: 0.03 }, exclusiveFrom: 'goblin' },
   { id: 'slime_mana_slippers', name: 'Dewdrop Slippers', icon: '🟢', category: 'equipment', slot: 'boots', classReq: 'Mage', rarity: 'uncommon', levelReq: 2, price: 95, sellValue: 38, description: 'Rare Green Slime Mage footwear.', stats: { def: 1, maxMp: 16, moveSpeed: 0.35 }, exclusiveFrom: 'slime' },
   { id: 'frost_sage_diadem', name: 'Glacier Sage Circlet', icon: '❄', category: 'equipment', slot: 'helmet', classReq: 'Mage', rarity: 'rare', levelReq: 5, price: 230, sellValue: 92, description: 'Rare Snow Slime Mage circlet.', stats: { def: 3, maxMp: 28, atk: 3 }, exclusiveFrom: 'snow_slime' },
@@ -820,7 +765,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'cloud_mystic_crown', name: 'Nimbus Mystic Hat', icon: '☁', category: 'equipment', slot: 'helmet', classReq: 'Mage', rarity: 'epic', levelReq: 14, price: 720, sellValue: 288, description: 'Rare Winged Cloud Slime Mage hat.', stats: { def: 6, maxMp: 48, atk: 8, critChance: 0.08 }, exclusiveFrom: 'cloud_slime' },
   { id: 'zephyr_spell_ring', name: 'Aether Gale Band', icon: '💨', category: 'equipment', slot: 'accessory', classReq: 'Mage', rarity: 'legendary', levelReq: 15, price: 1420, sellValue: 568, description: 'Rare Cloud Zombie arcane ring.', stats: { atk: 16, maxMp: 60, critChance: 0.13 }, exclusiveFrom: 'cloud_zombie' },
 
-  // Archer additions (7)
   { id: 'goblin_slingshot_bow', name: 'Scrapwood Shortbow', icon: '🏹', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'uncommon', levelReq: 2, price: 95, sellValue: 38, description: 'Rare Baby Goblin recurve bow.', stats: { atk: 5, critChance: 0.07 }, exclusiveFrom: 'goblin' },
   { id: 'spore_stalker_hood', name: 'Sporecap Ranger Hood', icon: '🍄', category: 'equipment', slot: 'helmet', classReq: 'Archer', rarity: 'uncommon', levelReq: 3, price: 125, sellValue: 50, description: 'Rare Forest Mushroom Archer hood.', stats: { def: 2, critChance: 0.06, moveSpeed: 0.25 }, exclusiveFrom: 'mushroom' },
   { id: 'dusk_feather_bow', name: 'Nightwing Longbow', icon: '🦇', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'rare', levelReq: 6, price: 270, sellValue: 108, description: 'Rare Shadow Bat Archer longbow.', stats: { atk: 13, critChance: 0.12 }, exclusiveFrom: 'bat' },
@@ -829,7 +773,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'cloud_ranger_coat', name: 'Stratus Ranger Coat', icon: '🌫', category: 'equipment', slot: 'armor', classReq: 'Archer', rarity: 'epic', levelReq: 14, price: 740, sellValue: 296, description: 'Rare Cloud Zombie Archer trenchcoat.', stats: { def: 8, maxHp: 38, critChance: 0.12, moveSpeed: 0.4 }, exclusiveFrom: 'cloud_zombie' },
   { id: 'sky_hawk_ring', name: 'Skyhawk Precision Band', icon: '🦅', category: 'equipment', slot: 'accessory', classReq: 'Archer', rarity: 'legendary', levelReq: 15, price: 1440, sellValue: 576, description: 'Rare Winged Cloud Slime Archer ring.', stats: { atk: 15, critChance: 0.16, moveSpeed: 0.45 }, exclusiveFrom: 'cloud_slime' },
 
-  // --- WEAPONS: WARRIOR EXCLUSIVE (11) ---
   { id: 'rusty_blade', name: 'Rusty Shortsword', icon: '🗡', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 25, sellValue: 10, description: 'Well-worn Warrior training steel.', stats: { atk: 2 } },
   { id: 'iron_broadsword', name: 'Iron Broadsword', icon: '⚔', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'common', levelReq: 2, price: 65, sellValue: 26, description: 'Balanced forged iron blade.', stats: { atk: 4 } },
   { id: 'goblin_club', name: 'Spiked Goblin Club', icon: '🏏', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'uncommon', levelReq: 2, price: 85, sellValue: 34, description: 'Exclusive Baby Goblin drop.', stats: { atk: 5, critChance: 0.04 }, exclusiveFrom: 'goblin' },
@@ -842,7 +785,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'inferno_greatsword', name: 'Ignis Greatsword', icon: '🔥', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'legendary', levelReq: 12, price: 1200, sellValue: 500, description: 'Boss relic forged in the heart of Ignis Rex.', stats: { atk: 30, critChance: 0.14, maxHp: 25 }, exclusiveFrom: 'ignis_rex' },
   { id: 'sovereign_blade', name: 'Sovereign Warblade', icon: '👑', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'legendary', levelReq: 18, price: 1800, sellValue: 750, description: 'Pinnacle steel forged for grand champions.', stats: { atk: 38, def: 5, critChance: 0.16 } },
 
-  // --- WEAPONS: MAGE EXCLUSIVE (10) ---
   { id: 'oak_wand', name: 'Apprentice Oak Wand', icon: '🪄', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 25, sellValue: 10, description: 'Channels starter arcane sparks.', stats: { atk: 2, maxMp: 8 } },
   { id: 'sapphire_staff', name: 'Sapphire Staff', icon: '🔮', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'common', levelReq: 2, price: 70, sellValue: 28, description: 'Polished blue focus crystal.', stats: { atk: 4, maxMp: 14 } },
   { id: 'spore_staff', name: 'Sporebloom Rod', icon: '🍄', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'uncommon', levelReq: 3, price: 120, sellValue: 48, description: 'Exclusive Forest Mushroom drop.', stats: { atk: 6, maxMp: 18 }, exclusiveFrom: 'mushroom' },
@@ -854,7 +796,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'phoenix_staff', name: 'Phoenix Archstaff', icon: '🔥', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'legendary', levelReq: 12, price: 1200, sellValue: 500, description: 'Ignis Rex boss drop pulsing with flame.', stats: { atk: 31, maxMp: 60, critChance: 0.14 }, exclusiveFrom: 'ignis_rex' },
   { id: 'astral_scepter', name: 'Astral Sovereign Scepter', icon: '✨', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'legendary', levelReq: 18, price: 1800, sellValue: 750, description: 'Commands pure starlight.', stats: { atk: 39, maxMp: 80, critChance: 0.16 } },
 
-  // --- WEAPONS: ARCHER EXCLUSIVE (10) ---
   { id: 'hunting_bow', name: 'Meadow Shortbow', icon: '🏹', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 25, sellValue: 10, description: 'Light ash wood starter bow.', stats: { atk: 2, critChance: 0.04 } },
   { id: 'ash_recurve', name: 'Ash Recurve Bow', icon: '🏹', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'common', levelReq: 2, price: 70, sellValue: 28, description: 'Snappy recurve limbs for faster draw.', stats: { atk: 4, critChance: 0.06 } },
   { id: 'hunter_longbow', name: 'Highland Longbow', icon: '🏹', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'uncommon', levelReq: 4, price: 150, sellValue: 60, description: 'Long-range scout bow.', stats: { atk: 7, critChance: 0.08 } },
@@ -866,7 +807,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'sunfire_longbow', name: 'Sunfire Greatbow', icon: '☀', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'legendary', levelReq: 12, price: 1200, sellValue: 500, description: 'Ignis Rex boss relic bow.', stats: { atk: 30, critChance: 0.18, moveSpeed: 0.4 }, exclusiveFrom: 'ignis_rex' },
   { id: 'horizon_greatbow', name: 'Horizon Greatbow', icon: '👑', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'legendary', levelReq: 18, price: 1800, sellValue: 750, description: 'Never misses its mark.', stats: { atk: 37, critChance: 0.22, moveSpeed: 0.55 } },
 
-  // --- HELMETS: CLASS-EXCLUSIVE (14) ---
   { id: 'red_bandana', name: 'Crimson Fighter Bandana', icon: '🎀', category: 'equipment', slot: 'helmet', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 45, sellValue: 18, description: 'Classic Warrior training headband.', stats: { atk: 1, def: 1, maxHp: 6 } },
   { id: 'blue_bandana', name: 'Sapphire Mystic Headband', icon: '🎀', category: 'equipment', slot: 'helmet', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 45, sellValue: 18, description: 'Arcane focus band for novice Mages.', stats: { def: 1, maxMp: 12 } },
   { id: 'green_bandana', name: 'Maple Green Bandana', icon: '🎀', category: 'equipment', slot: 'helmet', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 45, sellValue: 18, description: 'Iconic Archer scout headband.', stats: { def: 1, maxHp: 5, moveSpeed: 0.18 } },
@@ -882,7 +822,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'cinder_mask', name: 'Cinderstalker Visor', icon: '🦅', category: 'equipment', slot: 'helmet', classReq: 'Archer', rarity: 'epic', levelReq: 11, price: 490, sellValue: 196, description: 'Volcanic marksman optics.', stats: { def: 5, atk: 6, critChance: 0.1, moveSpeed: 0.25 } },
   { id: 'ignis_crown', name: 'Crown of Ignis Rex', icon: '👑', category: 'equipment', slot: 'helmet', classReq: 'Warrior', rarity: 'legendary', levelReq: 12, price: 1100, sellValue: 440, description: 'Boss exclusive Warrior crown radiating aura.', stats: { def: 9, atk: 7, maxHp: 38 }, exclusiveFrom: 'ignis_rex' },
 
-  // --- CHEST ARMOR: CLASS-EXCLUSIVE (14) ---
   { id: 'warrior_tunic', name: 'Squire Iron Tunic', icon: '🛡', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 35, sellValue: 14, description: 'Padded Warrior starter vest.', stats: { def: 2, maxHp: 8 } },
   { id: 'apprentice_robe', name: 'Apprentice Silk Robe', icon: '👘', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 35, sellValue: 14, description: 'Light Mage starter robe.', stats: { def: 1, maxHp: 4, maxMp: 12 } },
   { id: 'cloth_tunic', name: 'Scout Traveler Tunic', icon: '👕', category: 'equipment', slot: 'armor', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 35, sellValue: 14, description: 'Nimble Archer starter tunic.', stats: { def: 1, maxHp: 6, critChance: 0.02 } },
@@ -898,7 +837,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'ember_archrobe', name: 'Ember Archmage Robe', icon: '🔥', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'epic', levelReq: 11, price: 540, sellValue: 215, description: 'Channeling robe woven in caldera heat.', stats: { def: 6, maxMp: 55, atk: 7, critChance: 0.08 } },
   { id: 'aegis_mail', name: 'Aegis Sovereign Mail', icon: '👑', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'legendary', levelReq: 15, price: 1400, sellValue: 560, description: 'Peerless golden-navy Warrior armor.', stats: { def: 13, maxHp: 68, atk: 6 } },
 
-  // --- BOOTS: CLASS-EXCLUSIVE (11) ---
   { id: 'warrior_boots', name: 'Soldier Iron Boots', icon: '🥾', category: 'equipment', slot: 'boots', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 30, sellValue: 12, description: 'Sturdy Warrior starter boots.', stats: { def: 1, maxHp: 4, moveSpeed: 0.15 } },
   { id: 'mage_slippers', name: 'Arcane Silk Slippers', icon: '🥿', category: 'equipment', slot: 'boots', classReq: 'Mage', rarity: 'common', levelReq: 1, price: 30, sellValue: 12, description: 'Featherlight Mage footwear.', stats: { def: 1, maxMp: 8, moveSpeed: 0.2 } },
   { id: 'leather_boots', name: 'Trailblazer Boots', icon: '🥾', category: 'equipment', slot: 'boots', classReq: 'Archer', rarity: 'common', levelReq: 1, price: 30, sellValue: 12, description: 'Nimble Archer starter boots.', stats: { def: 1, moveSpeed: 0.25 } },
@@ -911,7 +849,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'obsidian_greaves', name: 'Obsidian Greaves', icon: '🌋', category: 'equipment', slot: 'boots', classReq: 'Warrior', rarity: 'epic', levelReq: 11, price: 460, sellValue: 184, description: 'Exclusive Magma Golem Warrior greaves.', stats: { def: 6, maxHp: 26, moveSpeed: 0.35 }, exclusiveFrom: 'magma_golem' },
   { id: 'sovereign_treads', name: 'Sovereign War Treads', icon: '👑', category: 'equipment', slot: 'boots', classReq: 'Warrior', rarity: 'legendary', levelReq: 15, price: 1050, sellValue: 420, description: 'Unmatched Warrior speed & stability.', stats: { def: 8, maxHp: 32, moveSpeed: 0.95 } },
 
-  // --- ACCESSORIES: CLASS-EXCLUSIVE (12) ---
   { id: 'copper_ring', name: 'Warrior Copper Band', icon: '💍', category: 'equipment', slot: 'accessory', classReq: 'Warrior', rarity: 'common', levelReq: 1, price: 40, sellValue: 16, description: 'Forged iron-copper fighter ring.', stats: { atk: 2, maxHp: 6 } },
   { id: 'mana_charm', name: 'Azure Mana Charm', icon: '📿', category: 'equipment', slot: 'accessory', classReq: 'Mage', rarity: 'uncommon', levelReq: 2, price: 90, sellValue: 36, description: 'Expands Mage mana pool.', stats: { maxMp: 22, atk: 2 } },
   { id: 'silver_earrings', name: 'Hunter Silver Earring', icon: '💎', category: 'equipment', slot: 'accessory', classReq: 'Archer', rarity: 'uncommon', levelReq: 2, price: 95, sellValue: 38, description: 'Adds crisp Archer precision & crit.', stats: { atk: 3, critChance: 0.05 } },
@@ -925,7 +862,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'sovereign_ring', name: 'Inferno Sovereign Ring', icon: '👑', category: 'equipment', slot: 'accessory', classReq: 'Warrior', rarity: 'legendary', levelReq: 12, price: 1300, sellValue: 520, description: 'Ultimate Ignis Rex Warrior drop.', stats: { atk: 14, def: 6, maxHp: 40, critChance: 0.12 }, exclusiveFrom: 'ignis_rex' },
   { id: 'horntail_neck', name: 'Cinder Dragon Pendant', icon: '🐉', category: 'equipment', slot: 'accessory', classReq: 'Mage', rarity: 'legendary', levelReq: 14, price: 1450, sellValue: 580, description: 'Radiant boss pendant for master Mages.', stats: { atk: 16, def: 5, maxMp: 55, critChance: 0.12 } },
 
-  // --- CONSUMABLES & MAPLESTORY UTILITY ITEMS (20) ---
   { id: 'hp_pot_s', name: 'Red Potion', icon: '🧪', category: 'consumable', rarity: 'common', levelReq: 1, price: 15, sellValue: 6, description: 'Restores 20 HP instantly. [Q]', stats: { healHp: 20 } },
   { id: 'mp_pot_s', name: 'Blue Potion', icon: '💧', category: 'consumable', rarity: 'common', levelReq: 1, price: 18, sellValue: 7, description: 'Restores 25 MP instantly. [R]', stats: { healMp: 25 } },
   { id: 'hp_pot_m', name: 'Crimson Potion', icon: '🧪', category: 'consumable', rarity: 'uncommon', levelReq: 3, price: 40, sellValue: 16, description: 'Restores 55 HP instantly. [Q]', stats: { healHp: 55 } },
@@ -949,7 +885,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'power_elixir', name: 'Power Elixir', icon: '🔮', category: 'consumable', rarity: 'legendary', levelReq: 1, price: 320, sellValue: 130, description: 'Restores 500 HP & 500 MP instantly!', stats: { healHp: 500, healMp: 500 } },
   { id: 'hot_cocoa', name: 'Frostpeak Hot Cocoa', icon: '☕', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 48, sellValue: 19, description: 'Warms the soul: +45 HP & +35 MP.', stats: { healHp: 45, healMp: 35 } },
 
-  // --- MOB-EXCLUSIVE MATERIALS & THE RARE SIGMA TRACE (11) ---
   { id: 'sigma_trace', name: 'Sigma Trace', icon: '💠', category: 'material', rarity: 'rare', levelReq: 1, price: 450, sellValue: 240, description: 'A rare radiant shard humming with a faint trace of the ancient Sigma Core.' },
   { id: 'slime_gel', name: 'Green Slime Gel', icon: '🟢', category: 'material', rarity: 'common', levelReq: 1, price: 16, sellValue: 12, description: 'Jiggly gel exclusive to Green Slimes.', exclusiveFrom: 'slime' },
   { id: 'goblin_ear', name: 'Baby Goblin Ear', icon: '👂', category: 'material', rarity: 'common', levelReq: 1, price: 20, sellValue: 15, description: 'Proof of a defeated Baby Goblin.', exclusiveFrom: 'goblin' },
@@ -965,7 +900,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'winged_gel', name: 'Winged Cloud Gel', icon: '🪽', category: 'material', rarity: 'rare', levelReq: 1, price: 90, sellValue: 66, description: 'Featherlight sky gel from Winged Cloud Slimes.', exclusiveFrom: 'cloud_slime' },
   { id: 'stormheart_core', name: 'Stormheart Core', icon: '⛈', category: 'material', rarity: 'legendary', levelReq: 1, price: 480, sellValue: 350, description: 'Crackling trophy heart of Stratus Colossus!', exclusiveFrom: 'cloud_colossus' },
 
-  // --- FLOATING SKY ISLAND CLASS-EXCLUSIVE GEAR (6) ---
   { id: 'cloudplate_helm', name: 'Cloudguard Helm', icon: '🪖', category: 'equipment', slot: 'helmet', classReq: 'Warrior', rarity: 'epic', levelReq: 13, price: 680, sellValue: 270, description: 'Sky-marble Warrior helm dropped by Cloud Zombies.', stats: { def: 8, atk: 5, maxHp: 36 }, exclusiveFrom: 'cloud_zombie' },
   { id: 'aether_veil', name: 'Aethermoor Silk Mantle', icon: '👘', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'epic', levelReq: 13, price: 680, sellValue: 270, description: 'Ancient Mage mantle woven from cloud mist.', stats: { def: 6, atk: 8, maxMp: 64, critChance: 0.08 }, exclusiveFrom: 'cloud_zombie' },
   { id: 'skyfeather_boots', name: 'Skyfeather Boots', icon: '🪽', category: 'equipment', slot: 'boots', classReq: 'Archer', rarity: 'epic', levelReq: 13, price: 640, sellValue: 255, description: 'Winged Cloud Slime Archer boots for soaring speed.', stats: { def: 5, moveSpeed: 1.05, critChance: 0.08 }, exclusiveFrom: 'cloud_slime' },
@@ -973,7 +907,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'nimbus_archstaff', name: 'Nimbus Archstaff', icon: '🌩', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'legendary', levelReq: 16, price: 1600, sellValue: 640, description: 'Stratus Colossus Mage relic channeling storm lightning.', stats: { atk: 37, maxMp: 75, critChance: 0.16 }, exclusiveFrom: 'cloud_colossus' },
   { id: 'galewing_bow', name: 'Galewing Skybow', icon: '🏹', category: 'equipment', slot: 'weapon', classReq: 'Archer', rarity: 'legendary', levelReq: 16, price: 1600, sellValue: 640, description: 'Stratus Colossus Archer relic firing wind-charged arrows.', stats: { atk: 35, critChance: 0.22, moveSpeed: 0.55 }, exclusiveFrom: 'cloud_colossus' },
 
-  // --- TOWN-EXCLUSIVE BLACKSMITH ARMORS (12 — 3 per Town Area!) ---
   { id: 'hb_citadel_plate', name: 'Havenbrook Citadel Plate', icon: '🛡', category: 'equipment', slot: 'armor', classReq: 'Warrior', rarity: 'rare', levelReq: 8, price: 420, sellValue: 168, description: 'Havenbrook Forge exclusive heavy vanguard cuirass.', stats: { def: 11, maxHp: 45, atk: 4 } },
   { id: 'hb_spire_vestment', name: 'Havenbrook Spire Vestment', icon: '👘', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'rare', levelReq: 8, price: 420, sellValue: 168, description: 'Havenbrook Forge exclusive woven arcane vestment.', stats: { def: 8, maxMp: 50, atk: 6 } },
   { id: 'hb_ward_tunic', name: 'Havenbrook Ward Tunic', icon: '🧥', category: 'equipment', slot: 'armor', classReq: 'Archer', rarity: 'rare', levelReq: 8, price: 420, sellValue: 168, description: 'Havenbrook Forge exclusive ranger leather tunic.', stats: { def: 9, critChance: 0.07, moveSpeed: 0.4, atk: 5 } },
@@ -987,7 +920,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'orrery_star_mantle', name: 'Astral Pendulum Mantle', icon: '👘', category: 'equipment', slot: 'armor', classReq: 'Mage', rarity: 'legendary', levelReq: 52, price: 5400, sellValue: 2160, description: 'Dusk Orrery exclusive starlight observatory mantle.', stats: { def: 36, maxMp: 320, atk: 42, critChance: 0.1 } },
   { id: 'orrery_eclipse_coat', name: 'Eclipse Horizon Coat', icon: '🧥', category: 'equipment', slot: 'armor', classReq: 'Archer', rarity: 'legendary', levelReq: 52, price: 5400, sellValue: 2160, description: 'Dusk Orrery exclusive dusk-forged sharpshooter coat.', stats: { def: 38, critChance: 0.16, moveSpeed: 0.75, atk: 39 } },
 
-  // --- LV.70+ ALIEN EXPANSE MATERIALS & CLASS-EXCLUSIVE GEAR (12) ---
   { id: 'plasma_cell', name: 'Crackling Plasma Cell', icon: '⚡', category: 'material', rarity: 'epic', levelReq: 1, price: 320, sellValue: 210, description: 'Unstable neon core dropped by Plasma Monsters.', exclusiveFrom: 'plasma_fiend' },
   { id: 'star_antler_shard', name: 'Cosmic Antler Shard', icon: '🦌', category: 'material', rarity: 'epic', levelReq: 1, price: 360, sellValue: 240, description: 'Starlight horn fragment from Space Reindeer.', exclusiveFrom: 'space_reindeer' },
   { id: 'jester_visor', name: 'Clown Astro Visor', icon: '🤡', category: 'material', rarity: 'legendary', levelReq: 1, price: 420, sellValue: 280, description: 'Iridescent cracked visor from Clown Astronauts.', exclusiveFrom: 'clown_astronaut' },
@@ -1002,7 +934,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'xenon_halo_crown', name: 'Astral Halo Diadem', icon: '👑', category: 'equipment', slot: 'helmet', classReq: 'Mage', rarity: 'legendary', levelReq: 70, price: 6200, sellValue: 2480, description: 'Hovering plasma crown for archmages.', stats: { def: 28, maxMp: 200, atk: 28, critChance: 0.1 }, exclusiveFrom: 'clown_astronaut' },
   { id: 'xenon_comet_hood', name: 'Comet Antler Hood', icon: '🎩', category: 'equipment', slot: 'helmet', classReq: 'Archer', rarity: 'legendary', levelReq: 70, price: 6200, sellValue: 2480, description: 'Star-tracked ranger cowl from Space Reindeer.', stats: { def: 30, critChance: 0.14, atk: 26, moveSpeed: 0.4 }, exclusiveFrom: 'space_reindeer' },
 
-  // --- QUEST ITEMS (12) ---
   { id: 'q_elder_seal', name: 'Elder Marcus Seal', icon: '📜', category: 'quest', rarity: 'uncommon', levelReq: 1, price: 0, sellValue: 0, description: 'Official Havenbrook novice seal.' },
   { id: 'q_training_emblem', name: 'Training Grounds Emblem', icon: '🔰', category: 'quest', rarity: 'common', levelReq: 1, price: 0, sellValue: 0, description: 'Proof of completing your first mentor quest.' },
   { id: 'q_pure_slime_drop', name: 'Pure Slime Essence', icon: '💧', category: 'quest', rarity: 'uncommon', levelReq: 1, price: 0, sellValue: 0, description: 'Condensed essence from Green Slimes.' },
@@ -1017,20 +948,17 @@ export const ITEMS: ItemDef[] = [
   { id: 'q_overlord_crest', name: 'Overlord Victory Crest', icon: '👑', category: 'quest', rarity: 'legendary', levelReq: 1, price: 0, sellValue: 0, description: 'Eternal mark of defeating Ignis Rex!' },
   { id: 'q_xenon_gate_key', name: 'Xenon Rift Passkey', icon: '🗝', category: 'quest', rarity: 'legendary', levelReq: 1, price: 0, sellValue: 0, description: 'Tempered in Vermilion Kilns and attuned on Cloudstep Terraces. Unseals the grand Xenon Rift Gate!' },
 
-  // --- RARE STORYLINE RELICS (Subtle hints to the True Source of Sigma) ---
   { id: 'shepherd_cedar_token', name: "Shepherd's Cedar Token", icon: '🪵', category: 'equipment', slot: 'accessory', rarity: 'uncommon', levelReq: 5, price: 180, sellValue: 75, description: 'A humble carved cedar charm etched with a crook. "He leads beside still waters."', stats: { def: 3, maxHp: 28, maxMp: 16 } },
   { id: 'mustard_seed_pendant', name: 'Mustard Seed Pendant', icon: '🌱', category: 'equipment', slot: 'accessory', rarity: 'rare', levelReq: 20, price: 650, sellValue: 260, description: 'A tiny golden seed held in clear glass. "Even the smallest faith can move a mountain."', stats: { atk: 10, def: 8, maxHp: 65, critChance: 0.06 } },
   { id: 'living_water_phial', name: 'Living Water Phial', icon: '💧', category: 'consumable', rarity: 'epic', levelReq: 1, price: 320, sellValue: 120, description: 'Crystal-clear spring water restoring full HP & MP. "Whoever drinks shall never thirst again."', stats: { healHpFraction: 1.0, healMpFraction: 1.0 } },
   { id: 'carpenter_oak_shard', name: "Carpenter's Oak Shard", icon: '✨', category: 'material', rarity: 'rare', levelReq: 1, price: 240, sellValue: 110, description: 'Smooth hand-planed oak radiating a quiet, warm Trace of Sigma.' },
 
-  // --- HOLLOWVALE CULT 8-QUEST STORYLINE ITEMS & REWARDS ---
   { id: 'q_cult_pamphlet', name: 'False Sermon Pamphlet', icon: '📄', category: 'quest', rarity: 'uncommon', levelReq: 1, price: 0, sellValue: 0, description: 'Deceptive cult pamphlet promising fake "shortcut power" in Hollowvale.' },
   { id: 'q_cellar_key', name: 'Hollowvale Cellar Key', icon: '🗝', category: 'quest', rarity: 'rare', levelReq: 1, price: 0, sellValue: 0, description: 'Heavy iron key unlocking the hidden hostage basement in Hollowvale Hamlet.' },
   { id: 'q_true_sigma_essence', name: 'True Sigma Trace Essence', icon: '🌟', category: 'quest', rarity: 'legendary', levelReq: 1, price: 0, sellValue: 0, description: 'Pure radiant light of the True Master Sigma capable of breaking counterfeit curses and restoring captive villagers!' },
   { id: 'hollow_goblin_mask', name: 'Cracked Cultist Mask', icon: '🎭', category: 'material', rarity: 'uncommon', levelReq: 1, price: 65, sellValue: 45, description: 'Shattered porcelain mask dropped by Cursed Hollow Goblins.', exclusiveFrom: 'hollow_goblin' },
   { id: 'hollowvale_liberator_band', name: 'Band of True Light', icon: '💍', category: 'equipment', slot: 'accessory', rarity: 'epic', levelReq: 8, price: 680, sellValue: 270, description: 'Awarded for breaking the Hollowvale cult curse and freeing all 8 villagers.', stats: { atk: 9, def: 6, maxHp: 48, critChance: 0.07 } },
 
-  // --- XENON OCTOPUS OVERLORD BOSS DROPS & FRIENDLY ALIEN CIVILIZATION UNIQUE WARES ---
   { id: 'xenon_octopus_ink', name: 'Cosmic Nebula Ink', icon: '🐙', category: 'material', rarity: 'legendary', levelReq: 1, price: 950, sellValue: 640, description: 'Iridescent star-ink dropped by the Xenon Octopus Overlord!', exclusiveFrom: 'xenon_octopus' },
   { id: 'xenon_tentacle_blade', name: 'Abyssal Rift Greatsword', icon: '⚔', category: 'equipment', slot: 'weapon', classReq: 'Warrior', rarity: 'legendary', levelReq: 82, price: 11200, sellValue: 4480, description: 'Xenon Octopus Overlord boss relic forged from condensed starlight.', stats: { atk: 128, maxHp: 280, critChance: 0.22 }, exclusiveFrom: 'xenon_octopus' },
   { id: 'xenon_astral_codex', name: 'Astral Cephalopod Staff', icon: '🔮', category: 'equipment', slot: 'weapon', classReq: 'Mage', rarity: 'legendary', levelReq: 82, price: 11200, sellValue: 4480, description: 'Xenon Octopus Overlord boss relic resonating with cosmic waves.', stats: { atk: 132, maxMp: 340, critChance: 0.22 }, exclusiveFrom: 'xenon_octopus' },
@@ -1045,7 +973,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'xenon_halo_ring_w', name: 'Zephira Titan Signet', icon: '💍', category: 'equipment', slot: 'accessory', classReq: 'Warrior', rarity: 'legendary', levelReq: 76, price: 7400, sellValue: 2960, description: 'Zephira Colony exclusive Warrior star-alloy ring.', stats: { atk: 44, def: 20, maxHp: 260, critChance: 0.12 } },
   { id: 'xenon_halo_ring_m', name: 'Zephira Pulsar Band', icon: '💍', category: 'equipment', slot: 'accessory', classReq: 'Mage', rarity: 'legendary', levelReq: 76, price: 7400, sellValue: 2960, description: 'Zephira Colony exclusive Mage cosmic focus band.', stats: { atk: 48, maxMp: 280, critChance: 0.14 } },
   { id: 'xenon_halo_ring_a', name: 'Zephira Horizon Loop', icon: '💍', category: 'equipment', slot: 'accessory', classReq: 'Archer', rarity: 'legendary', levelReq: 76, price: 7400, sellValue: 2960, description: 'Zephira Colony exclusive Archer targeting loop.', stats: { atk: 45, critChance: 0.2, moveSpeed: 0.6 } },
-  // Unique consumables so every single shop NPC sells distinct wares!
   { id: 'bao_skewer', name: "Chef Bao's Flame Skewer", icon: '🍢', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 32, sellValue: 13, description: 'Charcoal-grilled Havenbrook street skewer (+75 HP & +25 MP).', stats: { healHp: 75, healMp: 25 } },
   { id: 'bao_dumpling', name: 'Steamed Bao Dumpling', icon: '🥟', category: 'consumable', rarity: 'common', levelReq: 1, price: 22, sellValue: 9, description: 'Fluffy hot bao restoring 45 HP & 30 MP.', stats: { healHp: 45, healMp: 30 } },
   { id: 'bao_noodle_bowl', name: 'Havenbrook Dragon Noodles', icon: '🍜', category: 'consumable', rarity: 'rare', levelReq: 1, price: 85, sellValue: 34, description: 'Spicy market noodle bowl: +160 HP, +110 MP!', stats: { healHp: 160, healMp: 110 } },
@@ -1059,10 +986,9 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 
 export interface MobDropRule {
   itemId: string;
-  chance: number; // 0..1
+  chance: number;
 }
 
-// Rare ~5% equipment drop chances across regular monsters so collecting gear feels exciting!
 export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
   healing_pillar: [],
   ...FRONTIER_LOOT,
@@ -1130,7 +1056,6 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
     { itemId: 'frost_vanguard_plate', chance: 0.05 },
     { itemId: 'sigma_trace', chance: 0.05 },
   ],
-  // One fight per hero, so the shrine's mini-boss pays out generously.
   rimebound_yaroslav: [
     { itemId: 'frost_jelly', chance: 1 },
     { itemId: 'hp_pot_m', chance: 1 },
@@ -1242,7 +1167,6 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
   ],
 };
 
-// Gear expansion drops (sets, rings, boss-only pieces) join each monster's table.
 for (const [kind, extra] of Object.entries(EXPANSION_LOOT) as Array<[MobKind, MobDropRule[]]>) {
   MOB_LOOT_TABLES[kind] = [...MOB_LOOT_TABLES[kind], ...extra];
 }

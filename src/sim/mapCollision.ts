@@ -1,4 +1,3 @@
-// What is where on the map: tiles, props and ponds, what you stand on and what blocks you.
 import { GameMap, MapProp, MapTile, PondDef, PropKind, SurfaceType } from './types';
 
 export const BUILDING_KINDS = new Set<PropKind>([
@@ -13,15 +12,10 @@ export const BUILDING_KINDS = new Set<PropKind>([
   'ruined_house',
   'ruined_castle',
   'ruined_hut',
-  // Landmark places with hand-built rooms (src/sim/placeHouses.ts).
   'ice_shrine',
   'cobble_tower', 'espresso_keep', 'crane_pagoda', 'marsh_cottage', 'sand_keep',
 ]);
 
-/**
- * Computes exact world-space half extents for ANY rotated prop so players NEVER
- * phase through rotated cottages, inns, forges, libraries, or ruins!
- */
 export function getPropWorldHalfExtents(prop: MapProp): { hw: number; hd: number } {
   const pad = BUILDING_KINDS.has(prop.kind) ? 0.14 : 0;
   const hw0 = prop.halfWidth + pad;
@@ -36,7 +30,6 @@ export function getPropWorldHalfExtents(prop: MapProp): { hw: number; hd: number
   };
 }
 
-// World-space bounds are for indexing. Movement tests the actual rotated walls.
 const propAxes = new WeakMap<MapProp,readonly [number,number]>();
 
 function localPropAxes(prop:MapProp):readonly [number,number] {
@@ -49,7 +42,6 @@ function localPropAxes(prop:MapProp):readonly [number,number] {
   return axes;
 }
 
-// Fast spatial hash for O(1) prop queries across the 512×476 world!
 const PROP_CELL = 10;
 
 const trainingDummies = new WeakMap<GameMap, MapProp[]>();
@@ -58,7 +50,6 @@ const spawnSurveyProps = new WeakMap<GameMap, MapProp[]>();
 
 const spawnSurveys = new WeakMap<GameMap, GameMap>();
 
-/** The world before the landmark places were built: what monster spawn sampling tests footing against. */
 export function spawnSurvey(map: GameMap): GameMap {
   const props = spawnSurveyProps.get(map);
   if (!props) return map;
@@ -79,12 +70,10 @@ export function getTrainingDummies(map: GameMap): MapProp[] {
   return dummies;
 }
 
-/** Records the props standing now as what spawnSurvey() reports from here on. */
 export function markSpawnSurvey(map: GameMap): void {
   spawnSurveyProps.set(map, map.props.slice());
 }
 
-/** Call after moving or adding props: lookups made earlier in the build are out of date. */
 export function forgetPropCaches(map: GameMap): void {
   propGridCache.delete(map);
   trainingDummies.delete(map);
@@ -225,7 +214,6 @@ export function isPositionBlocked(
     return true;
   }
 
-  // Smooth step-out tolerance when walking from water/river (y = -0.16) onto shoreline banks!
   const effStepTol = allowSwim && playerY < 0 ? stepUpTolerance + 0.2 : stepUpTolerance;
 
   const minTx = Math.floor(x - radius);
@@ -266,10 +254,6 @@ export function isPositionBlocked(
   return false;
 }
 
-/**
- * Bulletproof anti-stuck circle-vs-AABB slide & depenetration solver!
- * Handles rotated building extents AND smooth river/pond swimming with zero snagging!
- */
 export function resolveEntityPosition(
   map: GameMap,
   x: number,

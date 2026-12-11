@@ -1,4 +1,3 @@
-// A new hero, or one rebuilt from a save: starting gear and every field set.
 import { restoreJournal } from './fieldJournal';
 import { emptyGear } from './gearSlots';
 import { syncMainLine } from './mainLine';
@@ -7,7 +6,6 @@ import { recalcPlayerDerivedStats } from './playerStats';
 import { levelBudget, MAX_LEVEL, starterSkillTree, startingStats, xpForNextLevel } from './progression';
 import { CharacterAppearance, DEFAULT_APPEARANCE, direction8ToAngle, GameMap, PlayerClass, PlayerState } from './types';
 
-/** The gear a new hero of each class starts with (also previewed at character creation). */
 export function starterEquipment(className: PlayerClass): { weapon: string; helmet: null; armor: string; boots: string; accessory: null } {
   return {
     weapon: className === 'Warrior' ? 'rusty_blade' : className === 'Mage' ? 'oak_wand' : 'hunting_bow',
@@ -42,7 +40,6 @@ export function createInitialPlayer(
     xpToNext: xpForNextLevel(1),
     ap,
     stats: startingStats(className),
-    // The Lv.1 SP is already in the basic attack, so a new hero can fight at once.
     skillRanks,
     tierSp,
     jobTier: 1,
@@ -129,7 +126,6 @@ export function createInitialPlayer(
     equipped: { ...emptyGear(), weapon: starterWeapon, armor: starterRags, boots: starterWraps },
     quests: [{ questId: 'q_first_steps', status: 'active', count: 1 }],
   };
-  // The Path of Sigma starts the moment a new hero spawns.
   syncMainLine(player, []);
   recalcPlayerDerivedStats(player);
   player.hp = player.maxHp;

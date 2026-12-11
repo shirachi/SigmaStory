@@ -1,4 +1,3 @@
-// Trees, rocks, flowers and other things that grow or lie about.
 import { MapProp } from '../../sim/types';
 import { addBlackOutline } from '../outline';
 import { PropKit, PropWorld } from './propKit';
@@ -186,7 +185,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'boulder_large': {
-      // Massive multi-tiered pixelated boulder formation (2.5× larger than regular rocks!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? ((pi * 0.85) % 6.28);
@@ -213,7 +211,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'rock_spire': {
-      // Towering jagged biome-tinted rock megalith / mountain crag!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? ((pi * 1.15) % 6.28);
@@ -240,7 +237,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'bounce_shroom': {
-      // Giant Glowing Purple Spring Mushroom Launch Pad!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.58, 8), parchmentMat);
@@ -265,7 +261,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'ice_crystal': {
-      // Clustered Translucent Glacier Ice Crystal Spires!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? (pi * 0.9);
@@ -285,7 +280,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'magma_vent': {
-      // Smoking Basalt Volcanic Magma Vent with glowing molten core!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.05, 0.85, 7), volcanicRockMat);
@@ -304,7 +298,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'coral_arch': {
-      // Brineglass Coastal Reef Coral Archway!
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? 0;
@@ -323,7 +316,6 @@ export function buildNatureProp(prop: MapProp, propsGroup: THREE.Group, kit: Pro
       break;
     }
     case 'hay_bale': {
-      // Strapped Golden Farm Hay Bale (Climbable!)
       const g = new THREE.Group();
       g.position.set(prop.x, prop.baseY, prop.z);
       g.rotation.y = prop.rotationY ?? (pi * 0.5);

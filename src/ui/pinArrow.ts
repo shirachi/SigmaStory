@@ -1,4 +1,3 @@
-// The navigation arrow over the hero's head, pointing at the waypoint or map pin they set.
 import { GameMap, PlayerState } from '../sim/types';
 import { TextCache } from './textCache';
 
@@ -40,7 +39,6 @@ export class PinArrow {
     const pinLabel = pinTarget ? `➤ ${pinTarget.name} · ${pinDist} m` : '';
     this.text.set(this.pinStatus, pinLabel);
 
-    // Floating Direction Arrow ABOVE the player pointing straight toward the pinned map destination or custom pin!
     if (pinTarget && !dialogOpen && pinDist > 2) {
       const dx = pinTarget.x - player.x;
       const dz = pinTarget.z - player.z;
@@ -57,7 +55,6 @@ export class PinArrow {
         this.pinArrowDeg = snappedDeg;
         this.playerPinChevron.style.transform = `rotate(${snappedDeg}deg)`;
       }
-      // Distance text refreshes ~4x/s; text.set skips unchanged values.
       this.pinTextTimer += dt;
       if (this.pinTextTimer >= 0.25) {
         this.pinTextTimer = 0;
@@ -71,7 +68,6 @@ export class PinArrow {
     }
   }
 
-  /** Follows the interpolated hero position every rendered frame; DOM write only when the pixel changes. */
   placePinArrow(at: { x: number; y: number; z: number }, project: (x: number, y: number, z: number) => { x: number; y: number }): void {
     if (!this.pinArrowActive) return;
     const head = project(at.x, at.y + 2.38, at.z);

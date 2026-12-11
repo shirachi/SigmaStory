@@ -29,7 +29,7 @@ Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/
 
 ## 2. Move, do not rewrite
 
-- Cut the code and paste it. Keep names, order, comments and formatting, so the diff reads as a move.
+- Cut the code and paste it. Keep names, order and formatting, so the diff reads as a move.
 - Keep the exact call order and timing: the same `update` cadence, the same DOM write points, the same draw order. A HUD panel that diffed its DOM writes still diffs them.
 - Tests import by path. If a test imports a moved symbol, re-export it from the old file or update the test's import, and nothing else in the test.
 - Layer rule: a module under `src/sim/` or `src/data/` never imports `src/render/`, `src/ui/`, `src/assets/`, `src/audio/`, `src/input/` or `three`. Shared numbers go in a pure `src/sim/` module the way `tidalWave.ts` and `viewMetrics.ts` do.

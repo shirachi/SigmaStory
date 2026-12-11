@@ -72,7 +72,6 @@ export function regionalBuildingGeometry(prop:MapProp):THREE.BufferGeometry|unde
           box(sign*(w+.26)/2,top+.315+Math.sin(slope)*span*.46,0,span*.96,.075,d*2+.22,trim,0,-sign*slope);
           for(let i=0;i<4;i++)box(sign*(w+.22)/2,top+.363+Math.sin(slope)*span*.46,-d+.38+i*d*.50,span*.98,.05,.042,roof,0,-sign*slope);
         }
-        // The timber-and-plaster gable closes the front beneath the peak.
         for(let i=0;i<4;i++)box(0,top+.066+i*.16,d-.025,Math.max(.35,w*(1.83-i*.43)),.17,.16,snow?wall:frame);
       }else{
         box(0,top+.24,0,w*2+.45,.22,d*2+.46,roof,slope);
@@ -129,7 +128,6 @@ export function regionalBuildingGeometry(prop:MapProp):THREE.BufferGeometry|unde
         box(0,h*.98,0,w*.84*ratio,.17,d*.89*ratio,trim);
       }
     }
-    // The entrance always faces local +Z, matching the collision and the interact marker.
     const entryH=Math.min(1.60,a.form==='pod'?1.08:h*.58);
     box(0,entryH/2+.22,d+.045,.91,entryH,.13,frame);
     box(0,entryH/2+.22,d+.122,.67,entryH*.94,.06,alien?roof:frame);

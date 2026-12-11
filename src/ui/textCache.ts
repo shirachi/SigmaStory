@@ -1,4 +1,3 @@
-/** Remembers the last text written to each element, so an unchanged value costs no DOM write. */
 export class TextCache {
   private readonly last = new Map<HTMLElement, string>();
 

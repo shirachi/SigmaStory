@@ -79,7 +79,6 @@ export class GameRenderer {
   private readonly shots: ProjectileVisuals;
   private readonly mobs: MobVisuals;
   private readonly dummies = new TrainingDummies();
-  /** Which residents of the shown room are standing (an encounter swaps them), as an id list. */
   private lastRoomNpcs = '';
   private shadowAnchorX = Infinity;
   private shadowAnchorY = Infinity;
@@ -195,7 +194,6 @@ export class GameRenderer {
     this.syncPlayerVisual(cls, this.activeAppearance ?? DEFAULT_APPEARANCE, this.activeGear);
   }
 
-  /** Runs every frame: compares class, look and the five gear ids, and rebakes the atlas only when one changes. */
   syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, equipped: Readonly<Pick<EquippedGear, CoreSlot>>): void {
     const gear = this.activeGear, prev = this.activeAppearance;
     if (this.activeClass === cls && prev && prev.skinColor === appearance.skinColor && prev.hairStyle === appearance.hairStyle &&
@@ -303,7 +301,6 @@ export class GameRenderer {
       this.handleEvent(ev);
     }
 
-    // Anti-dizzy movement-skill camera lock release timer
     if (this.cameraLockTimer > 0) {
       this.cameraLockTimer -= dt;
       if (this.cameraLockTimer <= 0) {
@@ -356,7 +353,6 @@ export class GameRenderer {
 
     this.npcs.update(player, Boolean(roomId), this.elapsedTime);
 
-    // Move directional sun shadow frustum smoothly with player across the 360x210 world & high floating island!
     this.weather.update(snapshot.time,this.elapsedTime,player.x,player.y,player.z,Boolean(snapshot.room),
       this.reducedMotion.matches,this.scene.background as THREE.Color,this.ambient,this.sun);
     if(this.renderer.shadowMap.needsUpdate ||
@@ -376,7 +372,6 @@ export class GameRenderer {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       camX += (Math.random() - 0.5) * this.shakeIntensity;
       camZ += (Math.random() - 0.5) * this.shakeIntensity;
-      // Let the next shake start fresh instead of inheriting the strongest one ever triggered.
       if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
@@ -465,7 +460,6 @@ export class GameRenderer {
         this.particles.spawnBurst(ev.x, ev.y + 0.2, ev.z, 24, ev.color);
         break;
       case 'boss_phase': {
-        // Phase roar: big shake, double shock ring and a capped burst (spawnBurst respects the cap).
         const color = ev.enraged ? 0xff4a1a : 0xffd166;
         this.triggerShake(ev.enraged ? 0.62 : 0.42, ev.final ? 1.15 : 0.9);
         this.effects.spawnRingVfx(ev.x, ev.y + 0.12, ev.z, ev.final ? 7 : 5.5, color);

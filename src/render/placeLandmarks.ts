@@ -2,11 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapProp, PropKind } from '../sim/types';
 
-// Vertex-coloured, merged models for the landmark places (ice shrine, Mason's Tower, Saltwatch).
-// Like courtyardArt and regionalBuildings, each prop becomes one geometry that the scene merges into its
-// prop chunk with a black outline shell, so a place costs no extra materials or draw calls.
-// The tower is the exception: it is too tall for the chunk window, so scene.ts mounts it on its own.
-
 const SUPPORTED = new Set<PropKind>(['ice_shrine', 'cobble_tower', 'watchtower', 'outpost_tent', 'espresso_keep', 'sand_keep', 'marsh_cottage', 'crane_pagoda']);
 const cache = new Map<string, THREE.BufferGeometry>();
 
@@ -30,14 +25,11 @@ function painter(parts: Parts) {
       add(new THREE.CylinderGeometry(top, bottom, h, sides), x, y, z, c),
     cone: (x: number, y: number, z: number, r: number, h: number, c: string, sides = 6, flip = false, rotY = 0) =>
       add(new THREE.ConeGeometry(r, h, sides), x, y, z, c, flip ? Math.PI : 0, 0, rotY),
-    /** A solid gable: triangle `2*halfW` wide and `rise` tall (base at y), running `length` along Z. */
     gable: (x: number, y: number, z: number, halfW: number, rise: number, length: number, c: string, rotY = 0) =>
       add(gableGeometry(halfW, rise, length), x, y, z, c, 0, 0, rotY),
   };
 }
 
-// Thin sloped slabs vanish under the merged outline shell (it is scaled about the model's centre), so
-// roofs are solid prisms.
 function gableGeometry(halfW: number, rise: number, length: number): THREE.BufferGeometry {
   const f = length / 2;
   const v = (x: number, y: number, z: number) => [x, y, z];
@@ -50,7 +42,6 @@ function gableGeometry(halfW: number, rise: number, length: number): THREE.Buffe
   return geo;
 }
 
-/** A modest pillared temple of pale ice-stone: a gabled hall facing +Z with a crystal finial. */
 function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: number): void {
   const { box, round, cone, gable } = p;
   const stone = '#93abbd', ice = '#d3e9f4', pale = '#eef8fc', trim = '#a8cde2', deep = '#3e6a8a', glow = '#9be7ff';
@@ -59,7 +50,6 @@ function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: numbe
   box(0, 0.36, d + 0.5, 3.0, 0.22, 0.7, trim);
   const wallH = h * 0.56;
   box(0, 0.5 + wallH / 2, -0.2, w * 2 - 0.9, wallH, d * 2 - 1.1, ice);
-  // Portico: four columns under an architrave, with a dark doorway between the middle pair.
   for (const x of [-(w - 0.65), -w * 0.34, w * 0.34, w - 0.65]) {
     round(x, 0.5 + wallH / 2, d - 0.42, 0.27, 0.32, wallH, pale, 8);
     box(x, 0.58, d - 0.42, 0.78, 0.16, 0.78, trim);
@@ -69,12 +59,10 @@ function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: numbe
   box(0, 0.5 + wallH * 0.42, d - 0.7, 1.5, wallH * 0.84, 0.12, deep);
   box(0, 0.5 + wallH * 0.86, d - 0.66, 1.8, 0.16, 0.16, pale);
   for (const x of [-0.82, 0.82]) box(x, 0.5 + wallH * 0.43, d - 0.66, 0.14, wallH * 0.86, 0.16, pale);
-  // Side windows of frosted glass.
   for (const side of [-1, 1]) for (const z of [-d * 0.45, d * 0.15]) {
     box(side * (w - 0.44), 0.5 + wallH * 0.58, z, 0.1, 0.9, 0.7, glow);
     box(side * (w - 0.42), 0.5 + wallH * 0.58, z, 0.1, 1.05, 0.12, pale);
   }
-  // Gabled roof, ridge running front to back, with an ice pediment and a glowing oculus over the portico.
   const top = 0.5 + wallH + 0.4, rise = h - top - 0.2;
   box(0, top - 0.06, 0, w * 2 + 0.5, 0.16, d * 2 + 0.5, trim);
   gable(0, top, 0, w + 0.35, rise, d * 2 + 0.6, pale);
@@ -84,11 +72,9 @@ function iceShrine(p: ReturnType<typeof painter>, w: number, d: number, h: numbe
   const peak = top + rise;
   cone(0, peak + 0.9, d * 0.55, 0.42, 1.7, glow, 5);
   cone(0, peak + 0.25, d * 0.55, 0.62, 0.6, trim, 5);
-  // Icicles along the architrave.
   for (let i = 0; i < 7; i++) cone(-w + 0.7 + i * (w * 2 - 1.4) / 6, 0.5 + wallH - 0.1 - (i % 3) * 0.05, d - 0.02, 0.11, 0.42 + (i % 3) * 0.12, pale, 4, true);
 }
 
-/** A cobblestone tower about six storeys of houses tall, banded every few metres, with a crenellated top. */
 function cobbleTower(p: ReturnType<typeof painter>, w: number, h: number): void {
   const { box, round, cone } = p;
   const stones = ['#80776e', '#8b8278', '#776e66'], band = '#5a524b', dark = '#24201f', roof = '#7a3b2e', lit = '#ffcf6b';
@@ -100,21 +86,18 @@ function cobbleTower(p: ReturnType<typeof painter>, w: number, h: number): void 
     const r0 = w - (i / segments) * 0.45, r1 = w - ((i + 1) / segments) * 0.45;
     round(0, 0.6 + segH * (i + 0.5), 0, r1, r0, segH, stones[i % 3], 10);
     if (i % 3 === 2) round(0, 0.6 + segH * (i + 1), 0, r1 + 0.16, r1 + 0.16, 0.24, band, 10);
-    // Arrow slits on alternating faces, a few of them lit from within.
     const a = (i % 4) * (Math.PI / 2) + (i % 2) * Math.PI / 4;
     const rr = (r0 + r1) / 2 - 0.02;
-    box(Math.sin(a) * rr, 0.6 + segH * (i + 0.5), Math.cos(a) * rr, 0.34, 0.8, 0.12, i % 5 === 3 ? lit : dark, 0, 0, a);    // Proud cobbles break up each course so the shaft reads as stacked fieldstone.
+    box(Math.sin(a) * rr, 0.6 + segH * (i + 0.5), Math.cos(a) * rr, 0.34, 0.8, 0.12, i % 5 === 3 ? lit : dark, 0, 0, a);
     for (let k = 0; k < 5; k++) {
       const b = a + 0.9 + k * 1.13 + (i % 3) * 0.4;
       const y = 0.6 + segH * (i + 0.2 + ((k * 37) % 7) / 10);
       box(Math.sin(b) * (rr + 0.04), y, Math.cos(b) * (rr + 0.04), 0.58, 0.3, 0.1, stones[(i + k + 1) % 3], 0, 0, b);
     }
   }
-  // Door with a stone lintel, facing +Z.
   box(0, 1.35, w - 0.02, 1.2, 1.9, 0.2, dark);
   box(0, 2.42, w + 0.04, 1.6, 0.26, 0.26, band);
   for (const x of [-0.72, 0.72]) box(x, 1.35, w + 0.02, 0.22, 2.0, 0.24, band);
-  // Parapet, merlons, a conical cap and a pennant.
   const topR = w - 0.45;
   round(0, shaftTop + 0.3, 0, topR + 0.45, topR + 0.2, 0.6, band, 10);
   for (let i = 0; i < 10; i++) {
@@ -128,7 +111,6 @@ function cobbleTower(p: ReturnType<typeof painter>, w: number, h: number): void 
   box(0.36, h - 0.25, 0, 0.62, 0.34, 0.04, '#c8433a');
 }
 
-/** A timber watchtower: splayed legs, cross braces, a ladder, a railed platform and a lamp under the roof. */
 function watchtower(p: ReturnType<typeof painter>, w: number, h: number): void {
   const { box, cone } = p;
   const timber = '#6e4d34', dark = '#4a3322', plank = '#9a7650', roof = '#33566b', lamp = '#ffe39a', salt = '#d9e8e1';
@@ -143,10 +125,8 @@ function watchtower(p: ReturnType<typeof painter>, w: number, h: number): void {
   }
   for (const sz of [-1, 1]) box(0, deck * 0.48, sz * leg, leg * 2.6, 0.14, 0.12, dark, 0, 0.6);
   for (const sx of [-1, 1]) box(sx * leg, deck * 0.48, 0, 0.12, 0.14, leg * 2.6, dark, 0.6);
-  // Ladder up the front (+Z) face.
   for (const x of [-0.32, 0.32]) box(x, deck / 2, leg + 0.32, 0.1, deck, 0.1, timber);
   for (let y = 0.5; y < deck; y += 0.55) box(0, y, leg + 0.32, 0.64, 0.07, 0.08, plank);
-  // Platform, railings and a pyramid roof over a signal lamp.
   box(0, deck, 0, w * 2 + 0.5, 0.26, w * 2 + 0.5, plank);
   for (const s of [-1, 1]) {
     box(0, deck + 0.55, s * (w + 0.2), w * 2 + 0.5, 0.1, 0.1, timber);
@@ -159,7 +139,6 @@ function watchtower(p: ReturnType<typeof painter>, w: number, h: number): void {
   box(0, h - 0.1, 0, 0.12, 0.6, 0.12, dark);
 }
 
-/** A canvas A-frame tent, ridge along local X, with a striped hem and an open dark flap. */
 function tent(p: ReturnType<typeof painter>, w: number, d: number, h: number): void {
   const { box, gable } = p;
   const canvas = '#d9c9a3', stripe = '#33566b', pole = '#5a3f2a';
@@ -201,7 +180,6 @@ function travellerFacade(p: ReturnType<typeof painter>, kind: PropKind, w: numbe
       const z=-d+i*(2*d/12);
       for(const s of [-1,1]) box(s*w*.56,2.93,z,.14,Math.hypot(w,h-2.1),.13,i%3?'#8a9151':'#b29d58',0,s*.99);
     }
-    // Shingled reed bundles catch the light individually across both roof pitches.
     for(let row=0;row<3;row++)for(let col=0;col<9;col++)for(const s of [-1,1]){
       const u=.24+row*.29+(col%2)*.035;
       box(s*u*w*1.08,2.22+(1-u)*(h-2.1)+.055,(col-4)*d*.22,.07,.48,.11,
@@ -233,7 +211,6 @@ function travellerFacade(p: ReturnType<typeof painter>, kind: PropKind, w: numbe
   box(0,1.05,d+.065,1.36,2.1,.16,shade);
   for(const x of [-.78,.78])box(x,1.05,d+.13,.18,2.1,.19,trim);
   box(0,2.17,d+.13,1.66,.24,.2,accent);
-  // A little rooftop keep breaks up the silhouette behind the battlements.
   round(-w*.13,h*.68,-d*.30,w*.37,w*.46,h*.34,sand?wall:shade,8);
   cone(-w*.13,h*.91,-d*.30,w*.49,h*.25,sand?trim:'#543f47',8);
   for(let i=0;i<4;i++){
@@ -242,7 +219,6 @@ function travellerFacade(p: ReturnType<typeof painter>, kind: PropKind, w: numbe
     box(w+.069,h*.36,z,.035,.36,.085,accent);
   }
   if(!sand){
-    // A copper cup sign on the eastern tower and a bed of glowing coals under its brazier.
     round(w*.89,h*.93,d*.86,.46,.30,.38,'#ad6b43',10);
     cone(w*.89,h*1.01,d*.86,.24,.5,'#ffae52');
     for(let i=0;i<4;i++)box(-w*.65+i*.44,h*.38,d+.095,.24,.09,.08,'#ba704e');
@@ -270,5 +246,4 @@ export function placeLandmarkGeometry(prop: MapProp): THREE.BufferGeometry | und
   return model.clone().rotateY(prop.rotationY ?? 0).translate(prop.x, prop.baseY, prop.z);
 }
 
-/** Props too tall for the 16×16 chunk window: the scene mounts them in their own frustum-culled group. */
 export const isTallLandmark = (prop: MapProp): boolean => prop.kind === 'cobble_tower';

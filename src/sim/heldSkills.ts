@@ -1,4 +1,3 @@
-// Skills that keep going after the cast: the Archer's Skyfall and the Mage's Aether Beam.
 import {
   AETHER_BEAM_MP_PER_SEC,
   AETHER_BEAM_PULSE_SPEEDUP,
@@ -12,16 +11,10 @@ import { getEffectiveSkillCooldown, getScaledSkillDamage, isSkillUnlocked, skill
 import { applyCircleHit, hitDummyLines, hitMobLines } from './skillHits';
 import { GameMap, InputState, MobState, PlayerState, SimEvent, WorldDrop } from './types';
 
-/** The beam stays lit this long after the last held frame, so multi-tick frames never flicker it. */
 const BEAM_GRACE = 0.12;
 
-/** Longest the Skyfall rise may take before the hover and the rain start anyway (blocked by a ledge, say). */
 const SKYFALL_MAX_RISE = 1.0;
 
-/**
- * Ticks the Archer's Skyfall: once the leap peaks (or SKYFALL_MAX_RISE passes) the rain starts, one wave every
- * SKYFALL_WAVE_INTERVAL until all `lines` waves have fallen; the hover clock runs from the peak too.
- */
 export function stepSkyVolley(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], dt: number, events: SimEvent[]): void {
   const sky = player.skyVolley;
   if (!sky) return;
@@ -29,7 +22,6 @@ export function stepSkyVolley(player: PlayerState, map: GameMap, mobs: MobState[
   if (!sky.peaked) {
     if (player.vy > 0 && sky.elapsed < SKYFALL_MAX_RISE) return;
     sky.peaked = true;
-    // The ring lands on the ground at the target point (below the hover height, wherever the hero drifts).
     const ground = sampleSupportHeight(map, sky.x, sky.z, 0.3, player.y + 1.5, true);
     sky.y = ground > -100 ? ground : player.groundY;
   } else {
@@ -47,20 +39,14 @@ export function stepSkyVolley(player: PlayerState, map: GameMap, mobs: MobState[
   if (sky.waves >= sky.lines && sky.hover <= 0) player.skyVolley = null;
 }
 
-/** Simulation clock for the Aether Beam's per-target pulses (advances every hero tick), and when each monster or dummy may be hit again. */
 let beamClock = 0;
 
 const beamReadyAt = new Map<string, number>();
 
-/**
- * One tick of the lit Aether Beam: every monster or dummy inside the beam whose pulse is ready takes the beam's hit
- * lines now, then waits one pulse interval (half the slot's cast cooldown). A monster that enters the beam is hit on
- * the tick it is touched.
- */
 function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], dt: number, events: SimEvent[]): void {
   const skill = getActiveClassSkills(player.className, 3)[0];
-  // Half a tick of slack rounds the interval to the nearest 60 Hz tick instead of always up.
-  const now = beamClock + dt * 0.5;
+  const halfTickToRoundNotCeil = dt * 0.5;
+  const now = beamClock + halfTickToRoundNotCeil;
   const angle = player.beamAngle;
   const dirX = Math.cos(angle);
   const dirZ = Math.sin(angle);
@@ -103,16 +89,15 @@ function pulseAetherBeam(player: PlayerState, map: GameMap, mobs: MobState[], dr
   }
 }
 
-/** Mage Aether Beam: keeps the beam lit while slot 0 is held, draining MP and burning what it touches; at 0 MP it goes dark. */
 export function stepAetherBeam(player: PlayerState, input: InputState, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   dt: number, events: SimEvent[]): void {
-  // The pulse clock runs every tick, lit or not, so a re-pressed beam hits a waiting foe at once.
   beamClock += dt;
   const beamSkill = player.className === 'Mage' && player.jobTier === 3;
   if (beamSkill && input.skillSlotPressed === 0 && !isMountCombatLocked(player) && isSkillUnlocked(player, 0)) {
-    // Relighting needs a second of MP so a hero at 0 MP does not flicker the beam on every regen tick.
     const lit = player.beamTimer > 0;
-    if (lit ? player.mp > 0 : player.mp >= AETHER_BEAM_MP_PER_SEC) {
+    const hasMpToKeepLit = player.mp > 0;
+    const hasMpToRelightWithoutFlicker = player.mp >= AETHER_BEAM_MP_PER_SEC;
+    if (lit ? hasMpToKeepLit : hasMpToRelightWithoutFlicker) {
       player.beamTimer = BEAM_GRACE;
       const aim = input.aimWorld;
       if (aim && Math.hypot(aim.x - player.x, aim.z - player.z) > 0.05) player.beamAngle = Math.atan2(aim.z - player.z, aim.x - player.x);

@@ -1,4 +1,3 @@
-// Small square particles (sparks, embers, dust, drifting petals), capped at about 90 alive.
 import * as THREE from 'three';
 
 interface DustParticle {
@@ -22,7 +21,6 @@ export class ParticlePool {
     return this.particles.length;
   }
 
-  /** One particle with an explicit velocity (skill embers, beam sparks); respects the 90-particle combat cap. */
   spawnSpark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life: number, gravity: number): void {
     if (this.particles.length >= 90) return;
     const mat = this.particleMat.clone();
@@ -33,7 +31,6 @@ export class ParticlePool {
     this.particles.push({ mesh, vx, vy, vz, life: 0, maxLife: life, gravity });
   }
 
-  /** A particle that is not in the world yet: callers check `count`, place it, then launch it. */
   make(color: number): THREE.Mesh {
     const mat = this.particleMat.clone();
     mat.color.setHex(color);

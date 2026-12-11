@@ -32,24 +32,16 @@ export interface House {
   residents?: NpcDef[];
   door?: Vec3;
   facade?: Vec3;
-  /** Hand-built interiors drawn by src/render/placeInteriors.ts instead of the generic cottage room. */
   style?: 'ice_shrine' | 'cobble_tower';
-  /** A room that hosts a one-time fight. Only rooms with an encounter ever step mobs. */
   encounter?: RoomEncounter;
 }
 
-/**
- * A resident who turns into a boss when spoken to. Winning saves `boss` in journal.clearedEncounters,
- * after which the resident's freed form stands in the room for good. Leaving mid-fight resets it.
- */
 export interface RoomEncounter {
   boss: MobKind;
   triggerNpcId: string;
   freedNpcId: string;
-  /** Room coordinates. */
   spawn: { x: number; z: number };
   arena: RoamBounds;
-  /** Seconds between the plea and the transformation (the sim is paused while the dialogue is open). */
   wakeDelay: number;
   wakeText: string;
   winText: string;
@@ -58,7 +50,6 @@ export interface RoomEncounter {
 const fixture = (type: Furnishing, x: number, z: number, w: number, d: number): Fixture => ({ type, x, z, w, d });
 
 export const houses: House[] = [
-  // --- HAVENBROOK TOWN (4 enterable buildings!) ---
   {
     id: 'willow-inn',
     name: 'Willow Lantern Inn',
@@ -166,7 +157,6 @@ export const houses: House[] = [
     note: 'A rubbing of the monastery bells shows three ripples. Read the gaps before the second peal.',
   },
 
-  // --- REED LANTERN FERRY TOWN (Southern Silk Road — Merchant + Exclusive Blacksmith!) ---
   {
     id: 'reed-apothecary',
     name: 'Lantern Pier Apothecary',
@@ -236,7 +226,6 @@ export const houses: House[] = [
     },
   },
 
-  // --- BRINEGLASS REACH TOWN OUTPOST (Region 4 Lv.40–50 — Merchant + Exclusive Blacksmith!) ---
   {
     id: 'brine-apothecary',
     name: 'Saltmist Apothecary',
@@ -307,7 +296,6 @@ export const houses: House[] = [
     },
   },
 
-  // --- DUSK ORRERY TOWN OUTPOST (Region 4 Lv.50–60 — Merchant + Exclusive Blacksmith!) ---
   {
     id: 'orrery-apothecary',
     name: 'Starlight Elixir House',
@@ -395,7 +383,6 @@ export const insideDoor = (h: House): Vec3 => ({
   z: h.depth - 2,
 });
 
-/** `settled`: the room's encounter was won, so it is an ordinary safe interior again. */
 export const roomZone = (h: House, settled = false): ZoneInfo => {
   const wild = Boolean(h.encounter) && !settled;
   return {
@@ -408,7 +395,6 @@ export const roomZone = (h: House, settled = false): ZoneInfo => {
   };
 };
 
-/** Residents standing in the room right now: an encounter swaps its trigger for the freed form once won. */
 export function presentResidents(h: House, journal: Pick<FieldJournal, 'clearedEncounters'>, fighting = false): NpcDef[] {
   const all = houseResidents(h);
   const e = h.encounter;
@@ -527,14 +513,12 @@ export function catalogHouses(map:GameMap):House[] {
     return {...h,...doorFor(prop,map)};
   });
   const generated:House[]=[];
-  // Landmark places (ice shrine, cinder tower) bring their own rooms and stay out of the occupancy quota.
   const places:House[]=[];
   for(const prop of buildings){
     if(assigned.has(prop.id))continue;
     const place=placeHouse(prop);
     if(place){places.push({...place,...doorFor(prop,map)});continue;}
     if(prop.id==='hollowvale-cult-basement-house'){
-      // SECRET HOLLOWVALE CULT BASEMENT — Holding the 8 villagers tricked & cursed into Hollow Goblins!
       const captiveNames = [
         'Captive Mara (1/8)', 'Captive Rowan (2/8)', 'Captive Clara (3/8)', 'Captive Gideon (4/8)',
         'Captive Tessa (5/8)', 'Captive Orson (6/8)', 'Captive Sylvie (7/8)', 'Captive Bram (8/8)',
@@ -614,7 +598,6 @@ export function catalogHouses(map:GameMap):House[] {
   }
   const vendors=originals.filter(h=>h.interiorNpc).length;
   const occupied=Math.round((originals.length+generated.length)*.75)-vendors;
-  // Ruins in abandoned villages stay empty; the remaining homes share the occupancy target.
   const deserted=(h:House)=>/^interior-(abandoned-|stale-bun-hollow-)/.test(h.id);
   for(const h of generated)if(deserted(h)){h.residents=[];h.note='Dust, cold ashes and a door that no longer shuts.';}
   const lived=generated.filter(h=>!deserted(h));

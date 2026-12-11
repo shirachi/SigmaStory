@@ -1,9 +1,9 @@
-// The HUD's short-lived messages: toasts, the pickup feed, floating damage numbers and the DPS meter they feed.
 import { itemIconUrl } from '../assets/itemIcons';
 import { skillIconHtml } from '../assets/skillIcons';
 import { MAIN_LINE_LABEL } from '../sim/mainLine';
 import { TextCache } from './textCache';
 
+const MAX_FLOATING_NUMBERS = 64;
 
 export class CombatFeed {
   private damageWindow: Array<{ time: number; dmg: number }> = [];
@@ -49,7 +49,6 @@ export class CombatFeed {
   }
 
   updateDps(): void {
-    // Live 5-Second Rolling DPS Meter at Top Right of Mini-Map!
     const nowMs = performance.now();
     const cutoff = nowMs - 5000;
     while (this.damageWindow.length > 0 && this.damageWindow[0].time < cutoff) {
@@ -64,9 +63,7 @@ export class CombatFeed {
   pushToast(text: string, tone: 'info' | 'loot' | 'warn' | 'epic' = 'info', icon?: string): void {
     const el = document.createElement('div');
     el.className = `pixel-panel toast-item ${tone}`;
-    // Skill toasts lead with the skill's pixel icon.
     if (icon) el.insertAdjacentHTML('afterbegin', skillIconHtml(icon, 16, 'toast-skill-icon'));
-    // Main-line toasts carry a red "Path of Sigma" label; the rest of the text stays plain text.
     text.split(MAIN_LINE_LABEL).forEach((part, i) => {
       if (i > 0) {
         const label = document.createElement('span');
@@ -83,8 +80,7 @@ export class CombatFeed {
   }
 
   spawnFloatingText(screenX: number, screenY: number, text: string, cssClass = ''): void {
-    // Cap live numbers so a screen-wide multi-hit (Inferno Pulse, Twin Wing Scissor) cannot flood the DOM.
-    if (this.damageLayer.childElementCount >= 64) return;
+    if (this.damageLayer.childElementCount >= MAX_FLOATING_NUMBERS) return;
     const el = document.createElement('div');
     el.className = `damage-number ${cssClass}`.trim();
     if (cssClass.includes('crit-hit')) {

@@ -40,7 +40,6 @@ export class WorldWeather {
     this.rain.visible=time.raining&&!inside&&!reducedMotion;
     if(!this.rain.visible) return;
 
-    // A single dynamic draw call. Recycle each strand at the edge of the local view.
     const floorX=Math.floor(x/3)*3, floorZ=Math.floor(z/3)*3;
     for(let i=0;i<STRANDS;i++){
       const k=i*6, height=9-(elapsed*14+i*5.17)%10;

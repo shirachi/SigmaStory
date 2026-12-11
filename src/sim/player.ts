@@ -57,6 +57,10 @@ export {
 export { rollPlayerDamage, onMobKilledByPlayer } from './skillHits';
 
 export const TOWN_TELEPORT_COOLDOWN_SEC = 180;
+const RIDING_JUMP_VELOCITY_SCALE = 1.225;
+const BURN_SECONDS_AFTER_LAVA = 3.0;
+const BURN_MIN_HP_FRACTION = 0.001;
+const BURN_HP_FRACTION_SPREAD = 0.009;
 
 function approach(current: number, target: number, maxDelta: number): number {
   if (current < target) return Math.min(current + maxDelta, target);
@@ -77,7 +81,6 @@ export function stepPlayer(
 ): void {
   if (player.dead) return;
 
-  // 0. Passive regen, buff timers & combo timer
   player.regenTimer += dt;
   if (player.regenTimer >= 1.0) {
     player.regenTimer -= 1.0;
@@ -105,12 +108,10 @@ export function stepPlayer(
     if (player.comboTimer === 0) player.comboCount = 0;
   }
 
-  // Quick-use HP / MP Potions ([Q] / [R]) & Giant Snail Mount ([N])
   if (input.useHpPotionPressed) quickPotion(player, map, 'hp', events);
   if (input.useMpPotionPressed) quickPotion(player, map, 'mp', events);
   if (input.mountPressed) toggleSnailMount(player, events);
 
-  // Tick the town travel cooldown and advance the mount transition.
   player.townTeleportCooldown = Math.max(0, player.townTeleportCooldown - dt);
   if (player.mountState === 'summoning' || player.mountState === 'dismissing') {
     player.mountAnimTimer = Math.max(0, player.mountAnimTimer - dt);
@@ -130,7 +131,6 @@ export function stepPlayer(
     }
   }
 
-  // 1. 45-degree screen-aligned 8-way movement
   let sx = input.moveX;
   let sz = input.moveZ;
   const slen = Math.hypot(sx, sz);
@@ -170,7 +170,6 @@ export function stepPlayer(
 
   const accel = player.grounded ? GROUND_ACCEL : AIR_ACCEL;
   const decel = player.grounded ? GROUND_DECEL : AIR_DECEL;
-  // Preserve forward momentum during Double Jump or Warrior Leap-Slash!
   if (player.leapSlamAttack) {
     player.vx = player.leapSlamAttack.dx * player.leapSlamAttack.speed;
     player.vz = player.leapSlamAttack.dz * player.leapSlamAttack.speed;
@@ -179,8 +178,7 @@ export function stepPlayer(
     player.vz = approach(player.vz, targetVz, (Math.abs(targetVz) > 0.01 ? accel : decel) * dt);
   }
 
-  // 2. Normal Jump + Double Jump + Giant Snail Triple Jump (+50% Jump Height!)
-  const jumpHeightScale = player.mountState === 'riding' ? 1.225 : 1.0; // sqrt(1.5) => +50% peak jump height!
+  const jumpHeightScale = player.mountState === 'riding' ? RIDING_JUMP_VELOCITY_SCALE : 1.0;
   if (player.grounded) {
     player.coyoteTimer = COYOTE_TIME;
     player.jumpsRemaining = player.maxJumps;
@@ -195,7 +193,6 @@ export function stepPlayer(
   }
 
   if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
-    // 1st Jump
     player.vy = JUMP_VELOCITY * jumpHeightScale;
     player.grounded = false;
     player.coyoteTimer = 0;
@@ -204,7 +201,6 @@ export function stepPlayer(
     events.push({ type: 'sfx', sound: 'jump' });
     events.push({ type: 'jumped', x: player.x, y: player.y, z: player.z });
   } else if (input.jumpPressedThisTick && !player.grounded && player.jumpsRemaining > 0) {
-    // 2nd Jump (or 3rd Jump on Giant Snail Mount!)
     player.jumpsRemaining -= 1;
     if (player.activeGearSet === 'foamrunner') player.skillCooldowns[1] = Math.max(0, player.skillCooldowns[1] - 1);
     player.jumpBufferTimer = 0;
@@ -230,7 +226,6 @@ export function stepPlayer(
     player.vy -= GRAVITY * 0.85 * dt;
   }
 
-  // 3. Smooth sliding horizontal movement + bulletproof anti-stuck depenetration (allows swimming in water/lava!)
   const travel = player.travelAttack;
   if (travel) {
     const distance = Math.min(travel.remaining, dt * 17);
@@ -259,7 +254,6 @@ export function stepPlayer(
   const desiredX = player.x + player.vx * dt;
   const desiredZ = player.z + player.vz * dt;
   const resolved = resolveEntityPosition(map, desiredX, desiredZ, player.y, player.radius, AUTO_STEP_HEIGHT, true);
-  // Zero velocity along an axis only if completely blocked on that axis
   if (Math.abs(resolved.x - desiredX) > 0.015 && Math.abs(resolved.x - player.x) < 0.002) {
     player.vx = 0;
   }
@@ -269,8 +263,6 @@ export function stepPlayer(
   player.x = resolved.x;
   player.z = resolved.z;
 
-  // 4. Vertical gravity & support (swimmable water & lava!)
-  // Skyfall Arrow Ring: once the leap peaks, hover in place, then glide down gently (no hard landing).
   const sky = player.skyVolley;
   if (sky && sky.hover > 0 && player.vy <= 0) player.vy = 0;
   else {
@@ -294,7 +286,6 @@ export function stepPlayer(
     if (wasAirborne && impactSpeed > 2.2) {
       events.push({ type: 'landed', x: player.x, y: player.y, z: player.z, impactSpeed });
     }
-    // Trigger Warrior's Big Circular Leap-Slash right in front of him upon landing!
     if (player.leapSlamAttack) {
       const slam = player.leapSlamAttack;
       player.leapSlamAttack = null;
@@ -303,7 +294,6 @@ export function stepPlayer(
       events.push({ type: 'sfx', sound: 'flaming_slash' });
       events.push({ type: 'flaming_slash', x: slamX, y: player.y + 0.65, z: slamZ, angle: slam.angle, reach: slam.radius });
       events.push({ type: 'ground_slam', x: slamX, y: player.y + 0.16, z: slamZ, radius: slam.radius, color: slam.evolved ? 0xff5400 : 0xffbe0b });
-      // Hit all enemies inside the circular slash area in front of the Warrior!
       for (const mob of mobs) {
         if (!mob.alive) continue;
         const dist = Math.hypot(mob.x - slamX, mob.z - slamZ);
@@ -346,12 +336,10 @@ export function stepPlayer(
     player.grounded = false;
   }
 
-  // Re-run depenetration after landing/descending so falling onto a non-standable prop NEVER traps the player!
   const postVertical = resolveEntityPosition(map, player.x, player.z, player.y, player.radius, AUTO_STEP_HEIGHT, true);
   player.x = postVertical.x;
   player.z = postVertical.z;
 
-  // Detect Swimming in Water/Rivers or Lava + 4% HP/s Lava Tick + 3s Post-Lava Burn Debuff (0.1%-1% HP/s)!
   const underTile = getTileAt(map, Math.floor(player.x), Math.floor(player.z));
   const inWaterNow = Boolean(
     underTile &&
@@ -368,8 +356,7 @@ export function stepPlayer(
   player.inLava = inLavaNow;
 
   if (inLavaNow) {
-    // Swimming in lava: constant 4% Max HP/s ticking damage + keeps 3s fire burn primed for exit!
-    player.burnTimer = 3.0;
+    player.burnTimer = BURN_SECONDS_AFTER_LAVA;
     player.burnTickTimer = 0;
     player.lavaTickTimer += dt;
     if (Math.random() < dt * 9) {
@@ -384,7 +371,6 @@ export function stepPlayer(
   } else {
     player.lavaTickTimer = 0;
     if (player.burnTimer > 0) {
-      // On fire for 3 seconds after leaving lava: fire particles + 0.1%-1.0% Max HP/s burn debuff!
       player.burnTimer = Math.max(0, player.burnTimer - dt);
       player.burnTickTimer += dt;
       if (Math.random() < dt * 10) {
@@ -392,7 +378,7 @@ export function stepPlayer(
       }
       if (player.burnTickTimer >= 1.0) {
         player.burnTickTimer -= 1.0;
-        const pct = 0.001 + Math.random() * 0.009; // 0.1% to 1.0% Max HP
+        const pct = BURN_MIN_HP_FRACTION + Math.random() * BURN_HP_FRACTION_SPREAD;
         const burnDmg = Math.max(1, Math.round(player.maxHp * pct));
         applyHazardDamage(player, burnDmg, 'Burned to a crisp after leaving lava', events);
         if (player.dead) return;
@@ -403,7 +389,6 @@ export function stepPlayer(
   }
 
   if (player.y < -1.5) {
-    // Only true sky-void falls return safely to nearest ledge/spawn
     player.x = map.spawn.x;
     player.y = map.spawn.y + 0.4;
     player.z = map.spawn.z;
@@ -412,9 +397,8 @@ export function stepPlayer(
     player.vz = 0;
   }
 
-  // 5. Animation state
   const horizSpeed = Math.hypot(player.vx, player.vz);
-  let nextAnim = player.animState;
+  let nextAnim: PlayerState['animState'];
   if (!player.grounded) nextAnim = player.vy >= 0 ? 'jump' : 'fall';
   else if (horizSpeed > 0.25) nextAnim = 'walk';
   else nextAnim = 'idle';

@@ -141,9 +141,9 @@ try {
 
   // ------------------------------------------------------------------ Pizza Outpost
   {
-    const [outpost, mobs, { inSettlement }, { QUEST_BY_ID }, { readFileSync }] = await Promise.all([
+    const [outpost, mobs, { inSettlement }, { QUEST_BY_ID }] = await Promise.all([
       vite.ssrLoadModule('/src/sim/pizzaOutpost.ts'), vite.ssrLoadModule('/src/sim/mobs.ts'), vite.ssrLoadModule('/src/sim/landmarks.ts'),
-      vite.ssrLoadModule('/src/data/quests.ts'), import('node:fs')]);
+      vite.ssrLoadModule('/src/data/quests.ts')]);
     const C = outpost.PIZZA_OUTPOST;
     const near = (p, r = C.radius) => Math.hypot(p.x - C.x, p.z - C.z) < r;
     const camp = w.map.settlements.find(s => s.id === outpost.PIZZA_OUTPOST_ID);
@@ -202,9 +202,9 @@ try {
       assert(folk.some(n => n.id === q.giverNpcId), id + ' giver');
       if (q.targetMob) assert(q.targetMob.startsWith('hotdog_') && w.mobs.some(m => m.kind === q.targetMob), id + ' target never spawns');
     }
-    const source = readFileSync(new URL('../src/data/pizzaQuests.ts', import.meta.url), 'utf8');
-    for (const gear of ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm']) assert(source.includes('// pizza gear reward: ' + gear), gear);
-    assert(source.lastIndexOf('// pizza gear reward: pizza_slice_charm') > source.lastIndexOf('{ giver:') - 200, 'charm goes on the last quest');
+    const gearGiven = (id) => (QUEST_BY_ID[id].rewardItems ?? []).map(r => r.itemId).filter(item => item.startsWith('pizza_'));
+    assert.deepEqual(ids.flatMap(gearGiven), ['pizza_crust_ring', 'pizza_pepperoni_ring', 'pizza_slice_charm'], 'each pizza gear piece is given once');
+    assert.deepEqual(gearGiven(ids.at(-1)), ['pizza_slice_charm'], 'charm goes on the last quest');
     console.log(`Verified the Pizza Outpost: ${props.length} props, ${folk.length} pizza folk, town protection, stable spawns and ${ids.length} quests.`);
   }
 

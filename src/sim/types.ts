@@ -108,7 +108,6 @@ export type PropKind =
   | 'hotdog_gate_barrier' | 'hotdog_gate_guard'
   | 'pizza_hut' | 'pizza_tent' | 'pizza_camp_post' | 'pizza_lookout'
   | 'golden_bell'
-  // Landmark places (src/sim/iceShrine.ts, cinderTower.ts, saltwatch.ts; drawn by src/render/placeLandmarks.ts)
   | 'espresso_keep' | 'crane_pagoda' | 'marsh_cottage' | 'sand_keep'
   | 'ice_shrine' | 'cobble_tower' | 'watchtower' | 'outpost_tent';
 
@@ -142,18 +141,14 @@ export type MobKind =
   | 'reed_heron' | 'bamboo_marten' | 'tea_hare' | 'cinder_gecko' | 'bell_crane' | 'kilnmaster' | 'bell_keeper'
   | 'plasma_fiend' | 'space_reindeer' | 'clown_astronaut' | 'xenon_octopus'
   | 'crag_hopper' | 'hollow_goblin'
-  // Room mini-boss of the Frostpeak ice shrine (src/sim/iceShrine.ts). Never respawns.
   | 'rimebound_yaroslav';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
-/** The five original gear kinds; each has exactly one holder of the same name. */
 export type CoreSlot = 'weapon' | 'helmet' | 'armor' | 'boots' | 'accessory';
-/** What kind of gear an item is (`ItemDef.slot`). Rings go into any of the five ring holders. */
 export type ItemSlot = CoreSlot | 'ring';
 export const RING_SLOTS = ['ring1', 'ring2', 'ring3', 'ring4', 'ring5'] as const;
 export type RingSlot = (typeof RING_SLOTS)[number];
-/** Where a piece of gear is worn (`EquippedGear` keys): the five core holders plus five ring holders. */
 export type EquipSlot = CoreSlot | RingSlot;
 export type GearSetId = 'breakwater' | 'sounding' | 'foamrunner' | 'meridian' | 'parallax' | 'nightjar';
 
@@ -166,7 +161,7 @@ export interface ItemStats {
   def?: number;
   maxHp?: number;
   maxMp?: number;
-  critChance?: number; // 0..1
+  critChance?: number;
   moveSpeed?: number;
   healHp?: number;
   healMp?: number;
@@ -178,7 +173,7 @@ export interface ItemStats {
   buffSpeed?: number;
   buffExpMult?: number;
   buffDuration?: number;
-  scrollChance?: number; // 0..1 weapon enhancement scroll
+  scrollChance?: number;
   scrollAtkBonus?: number;
   teleportTown?: boolean;
 }
@@ -205,7 +200,7 @@ export interface StatAllocation {
   dex: number;
   int: number;
   luk: number;
-  cdr: number; // Haste / Focus — reduces ability cooldowns!
+  cdr: number;
 }
 
 export interface QuestDef {
@@ -216,9 +211,7 @@ export interface QuestDef {
   prereqQuestId?: string;
   description: string;
   objectiveType: 'talk' | 'kill' | 'equip_level' | 'deliver' | 'visit';
-  /** Path of Sigma main-line quest: shown with a red "Path of Sigma" label before its title. */
   mainLine?: boolean;
-  /** For 'visit' objectives: a ZONE_PROGRESSION area id whose centre the hero must reach. */
   visitAreaId?: string;
   objectiveZoneIds?: readonly string[];
   targetMob?: MobKind;
@@ -262,7 +255,7 @@ export type EquippedGear = Record<EquipSlot, string | null>;
 export interface SkillDef {
   id: string;
   classId: PlayerClass;
-  slot: 0 | 1 | 2 | 3; // 0 = basic, 1 = special (K/RMB), 2 = mobility/utility (2), 3 = ultimate (3)
+  slot: 0 | 1 | 2 | 3;
   name: string;
   keyHint: string;
   icon: string;
@@ -273,13 +266,11 @@ export interface SkillDef {
   reach: number;
   unlockLevel?: number;
   hitLines?: number;
-  /** Parallel projectiles per cast that all strike the same target (twin shots, 3-arrow bursts). */
   shots?: number;
   tier?: 1 | 2 | 3;
   kind:
     | 'melee' | 'flaming_melee' | 'dash_melee' | 'warcry_aoe' | 'projectile' | 'fireball' | 'blink' | 'chain_lightning'
     | 'arrow' | 'volley' | 'vault_shot' | 'arrow_rain'
-    // 3rd job kinds
     | 'rapid_thrust' | 'guard_buff' | 'wing_scissor'
     | 'arrow_burst' | 'poison_volley' | 'sky_volley' | 'bounce_arrow'
     | 'arcane_beam' | 'tidal_wave' | 'summon_spirit' | 'fire_pulse';
@@ -292,7 +283,6 @@ export interface NpcDef {
   rotatingDialogue?: boolean;
   interactionLabel?: string;
   resident?: ResidentKind;
-  /** Sprite details for residents: a bald head, or tears running down the face. */
   look?: 'bald' | 'tearful';
   dialogueZone?: string;
   child?: boolean;
@@ -332,20 +322,15 @@ export interface NpcDef {
   greeting: string;
   lines: string[];
   shopItemIds?: string[];
-  /** Drawn by a 3D prop (the giant causeway guards), so the renderer skips the sprite. */
   figure?: boolean;
-  /** Nameplate height above baseY (default 1.9). */
   plateHeight?: number;
-  /** Pizza-slice folk of the Pizza Outpost (src/assets/pizzaSprites.ts). */
   pizza?: PizzaLook;
 }
 
 export interface PizzaLook {
   kind: 'survivor' | 'guard' | 'archer' | 'captain' | 'medic';
   topping?: 'pepperoni' | 'mushroom' | 'olive' | 'pepper';
-  /** Bandaged and patched up after the last hot dog attack. */
   bandaged?: boolean;
-  /** A bite taken out of the crust. */
   bitten?: boolean;
 }
 
@@ -400,16 +385,12 @@ export interface ProjectileState {
   life: number;
   maxLife: number;
   hitIds: Set<string>;
-  /** Player shots: apply this affliction on hit. */
   onHit?: 'poison' | 'frost';
-  /** Player shots: remaining ricochets to fresh targets after a hit. */
   bounces?: number;
-  /** Homing shots (Ricochet Comet Arrow): the monster it steers toward and seconds since it locked on. */
   homing?: MobState | null;
   homingTime?: number;
 }
 
-/** A player-owned summon (the Mage's ice spirit). Lives in GameWorld.summons, never in the mob list. */
 export interface SummonState {
   id: string;
   kind: 'ice_spirit';
@@ -419,9 +400,7 @@ export interface SummonState {
   life: number;
   maxLife: number;
   attackTimer: number;
-  /** Facing (radians, world XZ): toward its target while attacking, else the hero's facing. */
   aimAngle: number;
-  /** Seconds since its last javelin throw (drives the spear thrust). */
   sinceThrow: number;
   min: number;
   max: number;
@@ -454,14 +433,13 @@ export interface InputState {
   moveZ: number;
   jumpHeld: boolean;
   jumpPressedThisTick: boolean;
-  skillSlotPressed: number | null; // 0, 1, 2, 3
+  skillSlotPressed: number | null;
   skillFromMouse: boolean;
   interactPressed: boolean;
   useHpPotionPressed: boolean;
   useMpPotionPressed: boolean;
   mountPressed?: boolean;
   aimWorld?: { x: number; z: number } | null;
-  /** The live cursor ground point this tick (aimWorld stays latched to the last skill press); null without a cursor. */
   cursorAim?: { x: number; z: number } | null;
 }
 
@@ -556,7 +534,6 @@ export interface MobState {
   size: import('./mobSizes').MonsterSize;
   ownerId?: string;
   healingTimer?: number;
-  /** Field zone credited for the kill when the mob fights in a room (room coordinates map to no zone). */
   fieldZoneId?: string;
   id: string;
   kind: MobKind;
@@ -606,20 +583,13 @@ export interface MobState {
   cosmicWarned?: boolean;
   flightPhase?: number;
   roamBounds: RoamBounds;
-  /** Boss phase index (0 = opening). Bosses only; see src/sim/bossPhases.ts. */
   phaseIndex?: number;
-  /** Seconds left in the invulnerable phase-transition roar. Bosses only. */
   phaseTimer?: number;
-  /** True while the boss is in an ENRAGE phase (50% / 30%). */
   enraged?: boolean;
-  /** Set on adds summoned by a boss phase. Adds never respawn on their own. */
   summonerId?: string;
-  /** Archer venom: seconds of poison left and the tick accumulator. */
   poisonTimer?: number;
   poisonTick?: number;
-  /** Movement and attack slow (50%) from venom. */
   slowTimer?: number;
-  /** Terrain-safe knockback still to travel (Tidal Surge), along shoveX/shoveZ. */
   shoveLeft?: number;
   shoveX?: number;
   shoveZ?: number;
@@ -640,9 +610,7 @@ export interface PlayerState {
   xpToNext: number;
   ap: number;
   stats: StatAllocation;
-  /** Skill ranks per job tier (index 0 = 1st job … 3 = reserved 4th); rank 0 = not learned yet (locked). */
   skillRanks: import('./progression').TierRanks;
-  /** Unspent SP per job tier, same indexing as skillRanks. */
   tierSp: import('./progression').TierSp;
   jobTier: 1 | 2 | 3;
   dead: boolean;
@@ -701,7 +669,6 @@ export interface PlayerState {
   attackAnimTimer: number;
   attackAnimDuration: number;
   lastSkillSlot: SkillDef['slot'];
-  /** `tier` pins the skill table the strike was cast from (the Mage beam falls back to tier 2). */
   pendingStrike: { min: number; max: number; delay: number; pulse?: number; tier?: 1 | 2 | 3; tx?: number; tz?: number } | null;
   bufferedSkill: { slot: number; aim: InputState['aimWorld'] } | null;
   travelAttack: { dx: number; dz: number; remaining: number; angle: number; min: number; max: number; strike: boolean } | null;
@@ -716,18 +683,12 @@ export interface PlayerState {
     evolved: boolean;
     speed: number;
   } | null;
-  /**
-   * Archer Skyfall: rise, hover for `hover` seconds once the leap peaks, then glide down. From the peak, rain
-   * `lines` waves on (x, z), one every `nextWave` interval; `y` is the ground height there when the first wave falls.
-   */
   inferno?: {x:number; y:number; z:number; radius:number; age:number; ticks:number; min:number; max:number};
   skyVolley?: {
     elapsed: number; hover: number; x: number; z: number; y: number; min: number; max: number; lines: number;
     waves: number; nextWave: number; peaked: boolean;
   } | null;
-  /** Warrior Iron Bastion: +50% DEF and +50% max HP while above zero (applied in recalcPlayerDerivedStats). */
   guardBuffTimer: number;
-  /** Mage Aether Beam: seconds the beam stays lit, its aim and the MP drain accumulator. */
   beamTimer: number;
   beamAngle: number;
   beamMpAccum: number;
@@ -834,7 +795,7 @@ export type SimEvent =
   | { type: 'cast_art'; id:string; x:number; y:number; z:number; reach:number; angle:number }
   | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
-  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; /** Skill icon id shown before the text. */ icon?: string };
+  | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; icon?: string };
 
 export interface WorldSnapshot {
   earthRoutine?: number;
@@ -843,9 +804,7 @@ export interface WorldSnapshot {
   doorway: string | null;
   doorAnchor: Vec3 | null;
   tick: number;
-  /** Fraction (0-1) of the next fixed tick already elapsed; render interpolation weight. */
   alpha: number;
-  /** Hero position interpolated between the previous and current fixed tick. */
   renderPos: Readonly<Vec3>;
   player: Readonly<PlayerState>;
   mobs: readonly Readonly<MobState>[];
@@ -857,7 +816,6 @@ export interface WorldSnapshot {
   activeBoss: Readonly<MobState> | null;
   nearbyNpc: NpcDef | null;
   xenonGateUnlocked: boolean;
-  /** The causeway guards have stood aside (src/sim/hotDogGate.ts). */
   hotDogGateOpen: boolean;
   guardAlert: { x: number; y: number; z: number; text: string } | null;
   events: readonly SimEvent[];

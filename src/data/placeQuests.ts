@@ -1,13 +1,6 @@
 import type { PlayerClass, QuestDef } from '../sim/types';
 import { payFor, type Step } from './townQuests';
 
-/**
- * Quest lines of the landmark places: the Frostpeak Ice Shrine (src/sim/iceShrine.ts) and Saltwatch
- * Outpost (src/sim/saltwatch.ts). Kept apart from the town lines, which their tests enumerate.
- * Kill quests whose target is a saved one-time encounter count as done once it was won
- * (getQuestCount in src/sim/player.ts), so a hero who beat Yaroslav first is never stuck.
- */
-
 const gear = (Warrior: string, Mage: string, Archer: string): Record<PlayerClass, string> => ({ Warrior, Mage, Archer });
 
 function line(prefix: string, label: string, steps: (Step & { pay?: { rewardXp: number; rewardGold: number } })[]): QuestDef[] {

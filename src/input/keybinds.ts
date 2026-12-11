@@ -92,7 +92,6 @@ export function saveKeybinds(binds: KeybindMap): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(binds));
   } catch {
-    // ignore storage errors
   }
 }
 

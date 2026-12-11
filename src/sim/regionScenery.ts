@@ -60,8 +60,6 @@ export function furnishRegions(tiles:MapTile[], props:MapProp[], zoneAt:(x:numbe
     }
     newProps.push(...placed);
   }
-  // Small concentrations are visible from a trail and leave open space between landmarks.
-  // These props share the renderer's per-chunk geometry batch with the existing set.
   const depth=tiles.length/width;
   for(let cz=24;cz<depth-20;cz+=38)for(let cx=24;cx<width-20;cx+=42){
     const gx=cx+Math.floor(Math.sin(cx*17+cz)*12),gz=cz+Math.floor(Math.cos(cz*11+cx)*13);

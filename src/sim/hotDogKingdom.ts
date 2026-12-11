@@ -2,12 +2,6 @@ import { dressBuilding } from './architecture';
 import { furnishRegions } from './regionScenery';
 import type { GameMap, MapProp, MapTile, MobKind, NpcDef, PropKind, RoamBounds, SurfaceType, ZoneInfo } from './types';
 
-/**
- * Hot Dog Kingdom: the Lv.85–95 region in the western strip opened by padWest().
- * All coordinates here are world coordinates (x 0..~175, z ~46..~398).
- * The kingdom sits on a plateau across a chasm from Glacier Ridge, joined by one causeway.
- */
-
 export const HOT_DOG_KINGDOM_ZONE: ZoneInfo = {
   id: 'hot-dog-kingdom',
   name: 'Hot Dog Kingdom',
@@ -44,7 +38,6 @@ export const HOT_DOG_THRONE: { x: number; z: number; arena: RoamBounds } = {
   arena: { minX: THRONE_HILL.x - 13, maxX: THRONE_HILL.x + 13, minZ: THRONE_HILL.z - 13, maxZ: THRONE_HILL.z + 13 },
 };
 
-/** Monster packs (raw world bounds). The spawner multiplies each count by 6. */
 export const HOT_DOG_PACKS: ReadonlyArray<{ kind: MobKind; count: number; bounds: RoamBounds }> = [
   { kind: 'hotdog_dog', count: 6, bounds: { minX: 82, maxX: 168, minZ: 262, maxZ: 386 } },
   { kind: 'hotdog_dog', count: 2, bounds: { minX: 22, maxX: 80, minZ: 296, maxZ: 386 } },
@@ -52,8 +45,6 @@ export const HOT_DOG_PACKS: ReadonlyArray<{ kind: MobKind; count: number; bounds
   { kind: 'hotdog_dragon', count: 6, bounds: { minX: 10, maxX: 86, minZ: 198, maxZ: 276 } },
 ];
 
-// ---------------------------------------------------------------------------
-// Zone lookup: a mask written while the map is built (1 = kingdom, 2 = capital).
 let zoneMask: Uint8Array | null = null;
 let zoneMaskWidth = 0;
 
@@ -65,8 +56,6 @@ export function westPadZoneAt(x: number, z: number): ZoneInfo | undefined {
   return value === 2 ? FRANKFURT_ZONE : value === 1 ? HOT_DOG_KINGDOM_ZONE : undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Deterministic noise.
 function hash(x: number, z: number, seed: number): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ Math.imul(Math.floor(seed * 1000), 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -93,7 +82,6 @@ function angleDiff(a: number, b: number): number {
 
 interface Terrace { x: number; z: number; radius: number; rise: number; gap: number; gapWidth: number; ramp: number; seed: number }
 
-/** Raised plateau with an organic cliff edge and one ramp gap facing `gap`. */
 function terraceRise(t: Terrace, x: number, z: number): number {
   const dx = x - t.x, dz = z - t.z;
   const r = Math.hypot(dx, dz);
@@ -103,15 +91,12 @@ function terraceRise(t: Terrace, x: number, z: number): number {
   return r < edge ? t.rise : 0;
 }
 
-// ---------------------------------------------------------------------------
-
 export function buildHotDogKingdom(world: GameMap): void {
   const W = world.width;
   const tileAt = (x: number, z: number): MapTile | undefined =>
     x >= 0 && z >= 0 && x < W && z < world.depth ? world.tiles[Math.floor(z) * W + Math.floor(x)] : undefined;
   const mask = new Uint8Array(W * world.depth);
 
-  // 1. Land shape: a rounded plateau, kept 9+ tiles clear of the existing western shore.
   const centerZ = (NORTH + SOUTH) / 2, halfZ = (SOUTH - NORTH) / 2;
   const shore: number[] = [];
   for (let z = 0; z < world.depth; z++) {
@@ -133,7 +118,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     for (let x = Math.max(0, Math.ceil(mid - half)); x <= Math.min(W - 1, Math.floor(mid + half)); x++) mask[z * W + x] = 1;
   }
 
-  // 2. Heights: gentle bun-dune hills plus three terraces with cliff sides and ramps.
   const heightAt = (x: number, z: number) =>
     0.26 * noise(x / 13, z / 13, 21) + terraceRise(CRAGS, x, z) + terraceRise(ROOST, x, z) + terraceRise(THRONE_HILL, x, z);
   for (let z = 0; z < world.depth; z++) for (let x = 0; x < W; x++) {
@@ -149,7 +133,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     Object.assign(tile, { height: Math.round(h * 100) / 100, walkable: true, surface });
   }
 
-  // 3. Flatten places with a feathered rim.
   const flatten = (cx: number, cz: number, radius: number, y: number, surfaceFor?: (d: number, x: number, z: number) => SurfaceType | undefined) => {
     for (let z = Math.floor(cz - radius - 4); z <= cz + radius + 4; z++) for (let x = Math.floor(cx - radius - 4); x <= cx + radius + 4; x++) {
       const tile = tileAt(x, z);
@@ -172,7 +155,6 @@ export function buildHotDogKingdom(world: GameMap): void {
   flatten(STALE_BUN_HOLLOW.x, STALE_BUN_HOLLOW.z, 14, 0.1, (d, dx, dz) =>
     d < 4 || Math.abs(dx) < 1.2 ? 'stone_ruin' : hash(Math.floor(dx), Math.floor(dz), 9) > 0.7 ? 'dirt' : undefined);
 
-  // 4. Causeway across the chasm to Glacier Ridge.
   const kingdomEast = (z: number) => { let x = 0; for (let i = 0; i < W; i++) if (mask[z * W + i]) x = i; return x; };
   for (let z = CAUSEWAY_Z - CAUSEWAY_HALF; z <= CAUSEWAY_Z + CAUSEWAY_HALF; z++) {
     const from = kingdomEast(z) - 6;
@@ -187,10 +169,8 @@ export function buildHotDogKingdom(world: GameMap): void {
     }
   }
   flatten(kingdomEast(CAUSEWAY_Z) - 10, CAUSEWAY_Z, 6, 0);
-  // Clear shoreline props that would block the causeway landing.
   world.props = world.props.filter(p => !(Math.abs(p.z - CAUSEWAY_Z) < CAUSEWAY_HALF + 2 && p.x > shore[CAUSEWAY_Z] - 2 && p.x < shore[CAUSEWAY_Z] + 6));
 
-  // 5. Roads (surface only: ramps come from the terraces).
   const road = (points: ReadonlyArray<readonly [number, number]>, half = 1.4) => {
     for (let i = 0; i < points.length - 1; i++) {
       const [ax, az] = points[i], [bx, bz] = points[i + 1];
@@ -212,14 +192,12 @@ export function buildHotDogKingdom(world: GameMap): void {
   road([[FRANKFURT.x - 26, FRANKFURT.z], [98, 230], [88, 236], [62, 236], [50, 227], [38, 226]]);
   road([[FRANKFURT.x, FRANKFURT.z + 26], [126, 262], [112, 300], [84, 330], [STALE_BUN_HOLLOW.x + 14, STALE_BUN_HOLLOW.z]]);
 
-  // Capital mask after flattening, so the safe zone follows the city rim.
   for (let z = FRANKFURT.z - FRANKFURT.radius; z <= FRANKFURT.z + FRANKFURT.radius; z++) for (let x = FRANKFURT.x - FRANKFURT.radius; x <= FRANKFURT.x + FRANKFURT.radius; x++) {
     if (mask[z * W + x] && Math.hypot(x + 0.5 - FRANKFURT.x, z + 0.5 - FRANKFURT.z) < FRANKFURT.radius) mask[z * W + x] = 2;
   }
   zoneMask = mask;
   zoneMaskWidth = W;
 
-  // 6. Props.
   let counter = 0;
   const place = (kind: PropKind, x: number, z: number, halfWidth: number, halfDepth: number, height: number, extra: Partial<MapProp> = {}): MapProp | undefined => {
     const tile = tileAt(x, z);
@@ -243,7 +221,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     return true;
   };
 
-  // Capital: the Royal Grill Hall, a ring of guild halls and homes, a market plaza.
   const cx = FRANKFURT.x, cz = FRANKFURT.z;
   const building = (kind: PropKind, x: number, z: number, hw: number, hd: number, h: number, id: string) => {
     const prop = place(kind, x, z, hw, hd, h, { id, rotationY: Math.atan2(cx - x, cz - z), settlementId: FRANKFURT_ZONE.id });
@@ -285,14 +262,12 @@ export function buildHotDogKingdom(world: GameMap): void {
   }
   world.settlements.push({ id: FRANKFURT_ZONE.id, x: cx, z: cz, radius: FRANKFURT.radius + 3, household: 'human' });
 
-  // Causeway gate.
   place('signpost', gate - 4, CAUSEWAY_Z - 4.5, 0.3, 0.3, 1.6, { id: 'hotdog-gate-sign', solid: false, signTitle: 'Hot Dog Kingdom (Lv.85+)', signLines: ['West: Royal Frankfurt, capital of the Kingdom.', 'North: the Grillfields. South: Relish Meadows.', 'Beware the Ketchup Crags. Dragons nest there.'] });
   for (const side of [-1, 1]) {
     place('banner_pole', gate - 2, CAUSEWAY_Z + side * (CAUSEWAY_HALF + 1.2), 0.25, 0.25, 3.1);
     place('brazier', gate - 6, CAUSEWAY_Z + side * (CAUSEWAY_HALF + 1.2), 0.35, 0.35, 1.2);
   }
 
-  // Throne arena: a ring of braziers and banners around the grill plate, a ruined keep behind it.
   for (let k = 0; k < 10; k++) {
     const a = k * Math.PI / 5;
     place(k % 2 ? 'banner_pole' : 'brazier', THRONE_HILL.x + Math.cos(a) * 13.2, THRONE_HILL.z + Math.sin(a) * 13.2, k % 2 ? 0.25 : 0.35, k % 2 ? 0.25 : 0.35, k % 2 ? 3.1 : 1.2);
@@ -300,7 +275,6 @@ export function buildHotDogKingdom(world: GameMap): void {
   const keep = place('ruined_castle', THRONE_HILL.x - 15, THRONE_HILL.z - 15, 3.1, 2.5, 4.4, { id: 'hotdog-throne-keep', rotationY: Math.PI / 4 });
   if (keep) dressBuilding(keep, HOT_DOG_KINGDOM_ZONE);
 
-  // Stale Bun Hollow: an abandoned village emptied by the King's endless grill smoke.
   for (let k = 0; k < 5; k++) {
     const a = k * (Math.PI * 2 / 5) + 0.6;
     const prop = place(k === 2 ? 'ruined_hut' : 'ruined_house', STALE_BUN_HOLLOW.x + Math.cos(a) * 9, STALE_BUN_HOLLOW.z + Math.sin(a) * 9, 1.65, 1.3, 2.3,
@@ -312,7 +286,6 @@ export function buildHotDogKingdom(world: GameMap): void {
   place('signpost', STALE_BUN_HOLLOW.x + 13, STALE_BUN_HOLLOW.z + 2, 0.3, 0.3, 1.6, { solid: false, signTitle: 'Stale Bun Hollow', signLines: ['The ovens went cold the year the King stopped leaving his grill.', 'Whoever reads this: the well still has water.'] });
   place('treasure_chest', STALE_BUN_HOLLOW.x - 3, STALE_BUN_HOLLOW.z - 11, 0.52, 0.42, 0.72, { standable: true, chestTitle: 'Forgotten Baker’s Chest', chestGold: 4800, chestItemId: 'royal_hot_dog' });
 
-  // Grillfields: the knights' broken siege line.
   for (let k = 0; k < 9; k++) {
     const x = 104 + k * 7.5, z = 88 + Math.sin(k * 1.3) * 6;
     if (!isRoad(x, z) && clearOf(x, z, 0.8)) place(k % 3 === 0 ? 'banner_pole' : 'fence_h', x, z, k % 3 === 0 ? 0.25 : 1.0, k % 3 === 0 ? 0.25 : 0.18, k % 3 === 0 ? 3.1 : 0.9, { standable: k % 3 !== 0 });
@@ -322,7 +295,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     for (let k = 0; k < 3; k++) if (clearOf(x + 2 + k, z - 2, 0.3)) place(k % 2 ? 'barrel' : 'crate', x + 2 + k, z - 2, 0.42, 0.42, 0.74, { standable: true });
   }
 
-  // Forest groves of bun-oaks and pines, kept off roads and terraces' ramps.
   const groves: ReadonlyArray<[number, number, number, number]> = [[150, 290, 13, 34], [96, 360, 14, 36], [150, 140, 10, 22], [24, 120, 12, 26], [140, 370, 10, 22], [26, 300, 10, 20]];
   for (const [gx, gz, gr, count] of groves) {
     let placed = 0;
@@ -337,7 +309,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     }
   }
 
-  // Climbable crag rocks around the dragon terraces.
   for (let k = 0; k < 34; k++) {
     const a = hash(k, 1, 77) * Math.PI * 2, r = 6 + hash(k, 2, 77) * 40;
     const x = CRAGS.x + Math.cos(a) * r, z = CRAGS.z + Math.sin(a) * r;
@@ -346,11 +317,9 @@ export function buildHotDogKingdom(world: GameMap): void {
     place(big ? 'rock_spire' : k % 3 === 1 ? 'boulder_large' : 'rock', x, z, big ? 1.05 : k % 3 === 1 ? 1.25 : 0.44, big ? 1.0 : k % 3 === 1 ? 1.15 : 0.42, big ? 2.1 : k % 3 === 1 ? 1.35 : 0.68, { standable: true, rotationY: a });
   }
 
-  // Themed scenery (bun-oak fans, sauce urns, relish totems) from the shared regional dresser.
   const zoneAt = (x: number, z: number) => (mask[Math.floor(z) * W + Math.floor(x)] === 1 ? HOT_DOG_KINGDOM_ZONE.id : '');
   world.props.push(...furnishRegions(world.tiles, world.props, zoneAt, W));
 
-  // 7. People of the kingdom.
   const npc = (def: Omit<NpcDef, 'baseY' | 'dialogueZone'> & { zone?: string }): void => {
     const { zone, ...rest } = def;
     world.npcs.push({ ...rest, baseY: tileAt(def.x, def.z)?.height ?? cityY, dialogueZone: zone ?? FRANKFURT_ZONE.id });
@@ -381,7 +350,6 @@ export function buildHotDogKingdom(world: GameMap): void {
     greeting: '*Wags a mustard-squiggle tail and sniffs your pockets.*',
     lines: ['*Biscuit zig-zags around your ankles, very pleased with itself.*', '*Biscuit stares longingly at the food stands.*'] });
 
-  // 8. Waystones.
   const stoneY = (x: number, z: number) => (tileAt(x, z)?.height ?? 0);
   world.fastTravelPoints.push(
     { id: HOT_DOG_KINGDOM_ZONE.id, name: 'Hot Dog Kingdom Gate (Lv.85+)', region: 'Region 6', minLevel: 85, x: gate - 9, y: stoneY(gate - 9, CAUSEWAY_Z), z: CAUSEWAY_Z },

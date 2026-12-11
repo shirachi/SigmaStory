@@ -1,12 +1,6 @@
 import type { NpcDef, PizzaLook } from '../sim/types';
 import { px } from './pixelArt';
 
-/**
- * Pizza-slice folk for the Pizza Outpost (36 × 44 NPC frame): a crust band on top, a cheese-and-sauce
- * slice body narrowing to the tip, little arms and breadstick legs, plus the gear of each camp role.
- * Shapes are painted on a cell grid, then every shape gets a 1-pixel ink outline like the hot dog art.
- */
-
 const W = 36, H = 44, CX = 18;
 const OUT = '#11151d';
 const CRUST = ['#f0bd66', '#d9973f', '#b06a2c'] as const;
@@ -20,7 +14,6 @@ const TOPPING: Record<NonNullable<PizzaLook['topping']>, readonly [string, strin
 };
 const BANDAGE = ['#fbf7ec', '#d6cfc0'] as const;
 
-/** Half-width of the slice body at row y (crust sits above row 11, the tip is at row 33). */
 const sliceHalf = (y: number) => 12.5 - (y - 11) * (11 / 22);
 
 export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: PizzaLook): void {
@@ -41,20 +34,17 @@ export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: P
   const kind = look.kind;
   const topping = TOPPING[look.topping ?? 'pepperoni'];
 
-  // Behind the body: the captain's cape and the archer's quiver.
   if (kind === 'captain') for (let y = 12; y <= 35; y++) { const hw = 9 + (y - 12) * 0.22; rect(Math.round(CX - hw), y, Math.round(hw * 2), 1, npc.shirtColor); }
   if (kind === 'archer') {
     rect(CX - 13, 9, 4, 13, '#6b4a2a');
     for (const fx of [CX - 13, CX - 11]) { rect(fx, 6, 1, 3, '#f4f1e8'); rect(fx + 1, 7, 1, 2, SAUCE); }
   }
 
-  // Legs and boots.
   for (const lx of [CX - 5, CX + 2]) {
     rect(lx, 32, 3, 8, '#c98f4a');
     rect(lx + 2, 32, 1, 8, '#a36c34');
     rect(lx - 1, 39, 5, 3, '#4a3525');
   }
-  // Slice body: cheese with a sauce rim and a darker shaded right flank.
   for (let y = 11; y <= 33; y++) {
     const hw = sliceHalf(y);
     const x0 = Math.round(CX - hw), x1 = Math.round(CX + hw);
@@ -63,33 +53,28 @@ export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: P
       set(x, y, edge ? SAUCE : x > CX + hw * 0.45 ? CHEESE[2] : x < CX - hw * 0.5 && y < 22 ? CHEESE[0] : CHEESE[1]);
     }
   }
-  // Toppings, kept clear of the face.
   for (const [tx, ty] of [[CX - 7, 24], [CX + 4, 23], [CX - 2, 28], [CX + 7, 15]] as const) {
     rect(tx, ty, 3, 2, topping[0]);
     rect(tx + 1, ty - 1, 1, 1, topping[0]);
     rect(tx + 2, ty + 1, 1, 1, topping[1]);
     if (look.topping === 'olive') set(tx + 1, ty, CHEESE[1]);
   }
-  // Crust band with rounded ends.
   for (let y = 6; y <= 11; y++) {
     const inset = y === 6 ? 3 : y === 7 ? 1 : 0;
     rect(CX - 13 + inset, y, 26 - inset * 2, 1, y <= 7 ? CRUST[0] : y >= 10 ? CRUST[2] : CRUST[1]);
   }
   for (const bx of [CX - 8, CX - 1, CX + 6]) set(bx, 8, CRUST[2]);
-  // Arms with little mitts.
   const armY = 18;
   line(Math.round(CX - sliceHalf(armY)) - 1, armY, CX - 15, armY + 6, CRUST[1], 2);
   line(Math.round(CX + sliceHalf(armY)), armY, CX + 14, armY + 6, CRUST[1], 2);
   rect(CX - 16, armY + 6, 3, 3, CRUST[2]);
   rect(CX + 13, armY + 6, 3, 3, CRUST[2]);
-  // Face.
   const dir = npc.facing === 'right' ? 1 : npc.facing === 'left' ? -1 : 0;
   for (const ex of [CX - 5 + dir, CX + 2 + dir]) { rect(ex, 14, 3, 3, OUT); set(ex, 14, '#ffffff'); }
   rect(CX - 3 + dir, 19, 6, 1, OUT);
   if (kind === 'survivor' && !look.bandaged) { set(CX - 4 + dir, 18, OUT); set(CX + 3 + dir, 18, OUT); }
   else { set(CX - 4 + dir, 20, OUT); set(CX + 3 + dir, 20, OUT); }
 
-  // Role gear.
   if (kind === 'guard') {
     for (let y = 2; y <= 7; y++) { const hw = y === 2 ? 6 : y === 3 ? 9 : 12; rect(CX - hw, y, hw * 2, 1, y <= 3 ? '#c9d2dc' : '#9aa6b2'); }
     rect(CX - 1, 0, 2, 3, npc.accentColor);
@@ -111,7 +96,6 @@ export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: P
     rect(CX - 1, 2, 2, 5, SAUCE); rect(CX - 3, 3, 6, 2, SAUCE);
     rect(CX + 8, 22, 6, 6, '#8a6a4a'); rect(CX + 10, 23, 2, 4, '#fbf7ec'); rect(CX + 9, 24, 4, 2, '#fbf7ec');
   } else {
-    // Survivors wear a scarf saved from home.
     rect(CX - 12, 11, 24, 2, npc.accentColor);
     rect(CX + 4, 13, 3, 4, npc.accentColor);
   }
@@ -121,7 +105,6 @@ export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: P
     line(CX - 9, 23, CX + 5, 31, BANDAGE[1]);
     rect(CX + 6, 6, 3, 6, BANDAGE[0]); rect(CX + 8, 6, 1, 6, BANDAGE[1]);
     set(CX - 2, 25, SAUCE);
-    // A sling on the left arm.
     line(CX - 14, armY + 4, CX - 8, armY + 9, BANDAGE[1], 2);
   }
   if (look.bitten) {
@@ -130,7 +113,6 @@ export function drawPizzaNpc(ctx: CanvasRenderingContext2D, npc: NpcDef, look: P
     }
   }
 
-  // Ink outline around everything, then flush.
   const filled = grid.slice();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (filled[y * W + x]) continue;

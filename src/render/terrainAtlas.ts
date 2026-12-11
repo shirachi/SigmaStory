@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 type Region = readonly [number,number,number,number];
 
-// Fixed gutters keep nearest-neighbor sampling inside each hand-drawn tile.
 export function createTerrainAtlas(sources:readonly THREE.Texture[]) {
   const images=[...new Set(sources)];
   const size=44, columns=Math.ceil(Math.sqrt(images.length));

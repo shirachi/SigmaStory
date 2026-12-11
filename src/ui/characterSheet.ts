@@ -1,4 +1,3 @@
-// The stats and skills dialog: attribute points, job tiers and the skill tree.
 import { skillIconHtml } from '../assets/skillIcons';
 import { CLASS_SKILLS, CLASS_SKILLS_TIER2, CLASS_SKILLS_TIER3, SECOND_JOB_LEVEL, THIRD_JOB_LEVEL } from '../data/items';
 import { formatKeyCode } from '../input/keybinds';
@@ -81,7 +80,7 @@ export class CharacterSheet {
           <div class="skill-row-hint">${mountUnlocked ? '2× move speed · Triple Jump · +50% jump height · Combat locked while riding' : `Unlocks at Level ${SNAIL_MOUNT_LEVEL}`}</div></div>
         <button type="button" class="pixel-btn primary" data-toggle-mount="1" ${!mountUnlocked || mountTransition ? 'disabled' : ''}>${player.mountState === 'riding' ? 'Dismount' : mountUnlocked ? 'Mount' : '🔒'}</button>
       </div>`;
-    let skillPaneHtml = '';
+    let skillPaneHtml: string;
     if (this.activeJobTab === 4) {
       skillPaneHtml = `
         <div class="stats-box" style="text-align:center;padding:18px 12px;">

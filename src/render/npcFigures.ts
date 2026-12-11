@@ -1,4 +1,3 @@
-// The townsfolk standing about outdoors, gently breathing.
 import { createNpcTexture } from '../assets/mobSprites';
 import { GameMap } from '../sim/types';
 import { CAMERA_YAW, VERTICAL_SPRITE_SCALE } from './billboard';

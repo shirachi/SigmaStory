@@ -41,7 +41,6 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
   const { canvas, ctx } = createPixelSurface(32, 32);
   const rand = seededRand(seed);
 
-  // Rich 32-bit layered greens
   const base = style === 'hill' ? '#4d9646' : '#529b47';
   const dark1 = style === 'hill' ? '#3d7d3c' : '#43853c';
   const dark2 = '#356b34';
@@ -50,7 +49,6 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
 
   px(ctx, 0, 0, 32, 32, base);
 
-  // Soft mottled organic patches (breaks flat look)
   for (let i = 0; i < 18; i++) {
     const bx = Math.floor(rand() * 28);
     const by = Math.floor(rand() * 28);
@@ -59,7 +57,6 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
     px(ctx, bx, by, bw, bh, rand() > 0.5 ? dark1 : hi1);
   }
 
-  // Pixel micro-texture dithering
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
       const r = rand();
@@ -69,7 +66,6 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
     }
   }
 
-  // Hand-drawn 32-bit grass blade tufts
   const tuftCount = 5 + Math.floor(rand() * 4);
   for (let i = 0; i < tuftCount; i++) {
     const tx = 2 + Math.floor(rand() * 27);
@@ -92,7 +88,7 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
       const fx = 3 + Math.floor(rand() * 25);
       const fy = 3 + Math.floor(rand() * 25);
       const [petal, core] = flowerPalettes[Math.floor(rand() * flowerPalettes.length)];
-      px(ctx, fx, fy + 2, 2, 1, dark2); // tiny stem shadow
+      px(ctx, fx, fy + 2, 2, 1, dark2);
       px(ctx, fx - 1, fy, 3, 1, petal);
       px(ctx, fx, fy - 1, 1, 3, petal);
       px(ctx, fx, fy, 1, 1, core);
@@ -105,9 +101,8 @@ function makeGrassTile(seed: number, style: 'meadow' | 'flower' | 'hill'): THREE
 function makeCobbleTile(seed: number): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 32);
   const rand = seededRand(seed);
-  px(ctx, 0, 0, 32, 32, '#474e5c'); // cool dark mortar
+  px(ctx, 0, 0, 32, 32, '#474e5c');
 
-  // Two interlocking 32-bit stone masonry layouts
   const stones: Array<[number, number, number, number]> =
     seed % 2 === 0
       ? [
@@ -143,16 +138,13 @@ function makeCobbleTile(seed: number): THREE.CanvasTexture {
   for (const [x, y, w, h] of stones) {
     const base = tones[Math.floor(rand() * tones.length)];
     px(ctx, x, y, w, h, base);
-    // Warm sunlit top-left bevel
     px(ctx, x, y, w, 1, '#bcc4d4');
     px(ctx, x, y, 1, h, '#aeb7c9');
-    // Cool bottom-right shadow bevel
     px(ctx, x, y + h - 1, w, 1, '#636b7a');
     px(ctx, x + w - 1, y, 1, h, '#636b7a');
-    // Surface grain
     px(ctx, x + 2, y + 2, 2, 1, '#a9b2c4');
     if (rand() < 0.28) {
-      px(ctx, x + w - 2, y + h - 2, 2, 1, '#4f8245'); // subtle mortar moss
+      px(ctx, x + w - 2, y + h - 2, 2, 1, '#4f8245');
     }
   }
 
@@ -162,12 +154,10 @@ function makeCobbleTile(seed: number): THREE.CanvasTexture {
 function makeCobbleMosaicTile(seed: number): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 32);
   const rand = seededRand(seed);
-  // Subtle weathered antique sandstone/slate flagstones with natural variation (no loud repeating squares!)
   px(ctx, 0, 0, 32, 32, '#5e6678');
   const tones = ['#9aa4b6', '#8d97aa', '#a6afc0', '#858fa2', '#b0a695'];
   const variant = seed % 4;
 
-  // Varied interlocking flagstone slab layout per seed variant
   const slabs: Array<[number, number, number, number]> =
     variant === 0
       ? [[1, 1, 18, 13], [20, 1, 11, 19], [1, 15, 11, 16], [13, 15, 6, 16], [20, 21, 11, 10]]
@@ -184,13 +174,11 @@ function makeCobbleMosaicTile(seed: number): THREE.CanvasTexture {
     px(ctx, x, y, 1, h, '#b4bfd4');
     px(ctx, x, y + h - 1, w, 1, '#6d7587');
     px(ctx, x + w - 1, y, 1, h, '#6d7587');
-    // Subtle carved sandstone speckles
     for (let k = 0; k < 4; k++) {
       px(ctx, x + 1 + Math.floor(rand() * Math.max(1, w - 2)), y + 1 + Math.floor(rand() * Math.max(1, h - 2)), 1, 1, rand() > 0.5 ? '#c8d0df' : '#747d91');
     }
   }
 
-  // Only occasional subtle weathered brass inlay pin or moss tuft (breaks visual repetition!)
   if (variant === 0) {
     px(ctx, 13, 13, 5, 5, '#7c6f52');
     px(ctx, 14, 14, 3, 3, '#c7ab6c');
@@ -209,7 +197,6 @@ function makeDirtTile(seed: number): THREE.CanvasTexture {
   const rand = seededRand(seed);
   px(ctx, 0, 0, 32, 32, '#b08454');
 
-  // Layered earthy patches
   for (let i = 0; i < 16; i++) {
     const x = Math.floor(rand() * 27);
     const y = Math.floor(rand() * 27);
@@ -226,7 +213,6 @@ function makeDirtTile(seed: number): THREE.CanvasTexture {
     }
   }
 
-  // Scattered 32-bit pebbles with tiny shadows
   for (let i = 0; i < 5; i++) {
     const px0 = 2 + Math.floor(rand() * 27);
     const py0 = 2 + Math.floor(rand() * 27);
@@ -243,13 +229,11 @@ function makeStoneLedgeTop(seed: number): THREE.CanvasTexture {
   const rand = seededRand(seed);
   px(ctx, 0, 0, 32, 32, '#8b97ab');
 
-  // Chiseled edge bevels
   px(ctx, 0, 0, 32, 2, '#c0cde0');
   px(ctx, 0, 0, 2, 32, '#b0bdd1');
   px(ctx, 0, 30, 32, 2, '#5e697a');
   px(ctx, 30, 0, 2, 32, '#5e697a');
 
-  // Carved flagstone seams
   px(ctx, 2, 15, 28, 1, '#687487');
   px(ctx, 16, 2, 1, 13, '#687487');
   px(ctx, 10, 16, 1, 14, '#687487');
@@ -271,13 +255,11 @@ function makeStoneRuinTop(seed: number): THREE.CanvasTexture {
   px(ctx, 0, 0, 32, 2, '#aeb9cc');
   px(ctx, 0, 30, 32, 2, '#4f5869');
 
-  // Weathered cracks
   px(ctx, 4, 10, 10, 1, '#4b5463');
   px(ctx, 14, 11, 5, 1, '#4b5463');
   px(ctx, 19, 12, 1, 8, '#4b5463');
   px(ctx, 20, 20, 8, 1, '#4b5463');
 
-  // Ancient mossy patches
   const mossSpots = 4 + Math.floor(rand() * 3);
   for (let i = 0; i < mossSpots; i++) {
     const mx = 2 + Math.floor(rand() * 25);
@@ -292,16 +274,13 @@ function makeStoneRuinTop(seed: number): THREE.CanvasTexture {
 function makeCliffEarthWall(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 32);
   const rand = seededRand(3312);
-  // Rich earthy cliff face with overhanging grass fringe at top
   px(ctx, 0, 0, 32, 32, '#694c34');
 
-  // Layered horizontal strata
   for (let y = 5; y < 32; y += 5) {
     px(ctx, 0, y, 32, 2, '#543b27');
     px(ctx, 0, y + 2, 32, 2, '#7d5b3f');
   }
 
-  // Embedded rocks in cliff face
   for (let i = 0; i < 8; i++) {
     const rx = Math.floor(rand() * 26);
     const ry = 7 + Math.floor(rand() * 20);
@@ -309,7 +288,6 @@ function makeCliffEarthWall(): THREE.CanvasTexture {
     px(ctx, rx + 1, ry, 3, 2, '#758296');
   }
 
-  // Lush overhanging grass lip at top
   px(ctx, 0, 0, 32, 4, '#4b9444');
   px(ctx, 0, 0, 32, 2, '#6bc058');
   for (let x = 0; x < 32; x += 3) {
@@ -326,7 +304,6 @@ function makeStoneWallSide(mossy: boolean): THREE.CanvasTexture {
   const rand = seededRand(mossy ? 6109 : 5109);
   px(ctx, 0, 0, 32, 32, '#3c4554');
 
-  // 4 rows of detailed chiseled masonry blocks
   for (let row = 0; row < 4; row++) {
     const y = row * 8 + 1;
     const offset = (row % 2) * 6;
@@ -357,7 +334,6 @@ function makeWoodDeckTop(isBridge: boolean): THREE.CanvasTexture {
   const rand = seededRand(isBridge ? 8812 : 8412);
   px(ctx, 0, 0, 32, 32, isBridge ? '#9e6c3c' : '#8f5f34');
 
-  // 4 rich timber planks with grain & iron bolts
   for (let row = 0; row < 4; row++) {
     const y = row * 8;
     px(ctx, 0, y, 32, 1, '#be8952');
@@ -365,13 +341,11 @@ function makeWoodDeckTop(isBridge: boolean): THREE.CanvasTexture {
     px(ctx, 0, y + 6, 32, 1, '#6e4724');
     px(ctx, 0, y + 7, 32, 1, '#472d16');
 
-    // Wood grain streaks
     for (let g = 0; g < 3; g++) {
       const gx = Math.floor(rand() * 24);
       px(ctx, gx, y + 2 + (g % 3), 5 + Math.floor(rand() * 5), 1, '#7d522a');
     }
 
-    // Iron bolt heads
     px(ctx, 3, y + 3, 2, 2, '#3d4654');
     px(ctx, 3, y + 3, 1, 1, '#7a879c');
     px(ctx, 27, y + 3, 2, 2, '#3d4654');
@@ -379,7 +353,6 @@ function makeWoodDeckTop(isBridge: boolean): THREE.CanvasTexture {
   }
 
   if (isBridge) {
-    // Side rail trims along East/West edges of north-south bridge
     px(ctx, 0, 0, 2, 32, '#59371a');
     px(ctx, 30, 0, 2, 32, '#59371a');
   }
@@ -390,7 +363,6 @@ function makeWoodDeckTop(isBridge: boolean): THREE.CanvasTexture {
 function makeWoodSide(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 32);
   px(ctx, 0, 0, 32, 32, '#4a2e16');
-  // Vertical support beams & cross timber
   for (let x = 2; x < 30; x += 7) {
     px(ctx, x, 0, 5, 32, '#734a24');
     px(ctx, x + 1, 0, 2, 32, '#8c5d30');
@@ -406,14 +378,12 @@ function makeWaterTile(seed: number): THREE.CanvasTexture {
   const rand = seededRand(seed);
   px(ctx, 0, 0, 32, 32, '#1f6aa0');
 
-  // Layered pixel water depths & subtle caustic bands
   for (let i = 0; i < 16; i++) {
     const x = Math.floor(rand() * 26);
     const y = Math.floor(rand() * 28);
     px(ctx, x, y, 5 + Math.floor(rand() * 6), 2, rand() > 0.45 ? '#2980bd' : '#185685');
   }
 
-  // Crisp 32-bit surface ripples & bright specular glints
   px(ctx, 3, 5, 8, 1, '#5cbef2');
   px(ctx, 5, 6, 4, 1, '#b8e8ff');
   px(ctx, 17, 13, 9, 1, '#5cbef2');
@@ -431,25 +401,21 @@ function makeCrateTexture(): THREE.CanvasTexture {
   px(ctx, 2, 2, 28, 28, '#a6703a');
   px(ctx, 4, 4, 24, 24, '#8f5d2d');
 
-  // Plank seams & woodgrain
   for (let y = 9; y <= 22; y += 6) {
     px(ctx, 4, y, 24, 1, '#613c1b');
     px(ctx, 4, y + 1, 24, 1, '#b88046');
   }
 
-  // Outer beveled wooden frame
   px(ctx, 2, 2, 28, 3, '#c78f52');
   px(ctx, 2, 27, 28, 3, '#734820');
   px(ctx, 2, 2, 3, 28, '#c78f52');
   px(ctx, 27, 2, 3, 28, '#734820');
 
-  // Diagonal reinforcement brace
   for (let i = 5; i < 25; i++) {
     px(ctx, i, i, 3, 2, '#bd8548');
     px(ctx, i, i + 2, 2, 1, '#5e3b1b');
   }
 
-  // Iron corner brackets & rivets
   const corners: Array<[number, number]> = [
     [1, 1],
     [26, 1],
@@ -472,7 +438,6 @@ function makeBarrelSide(): THREE.CanvasTexture {
     px(ctx, x + 1, 0, 2, 32, '#b37840');
     px(ctx, x + 4, 0, 1, 32, '#4a2b13');
   }
-  // Iron hoops
   for (const hy of [5, 22]) {
     px(ctx, 0, hy, 32, 4, '#363f4d');
     px(ctx, 0, hy, 32, 1, '#778599');
@@ -495,32 +460,26 @@ function makeBarrelTop(): THREE.CanvasTexture {
 
 function makeDummyTexture(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 44);
-  // Sturdy wooden base & post
   px(ctx, 9, 39, 14, 4, '#3d2412');
   px(ctx, 10, 40, 12, 2, '#734824');
   px(ctx, 14, 26, 4, 15, '#4d2e17');
   px(ctx, 15, 26, 2, 14, '#87562b');
 
-  // Crossbar arms
   px(ctx, 4, 16, 24, 4, '#4d2e17');
   px(ctx, 5, 17, 22, 2, '#996433');
   px(ctx, 5, 17, 22, 1, '#b87e46');
 
-  // Straw torso with leather trim
   px(ctx, 9, 13, 14, 16, '#5e431a');
   px(ctx, 10, 14, 12, 14, '#cfa34c');
   px(ctx, 11, 14, 10, 13, '#e6bd65');
 
-  // Painted bullseye target on chest
   px(ctx, 12, 17, 8, 8, '#f8f9fa');
   px(ctx, 13, 18, 6, 6, '#e03131');
   px(ctx, 15, 20, 2, 2, '#ffffff');
 
-  // Rope belt
   px(ctx, 9, 26, 14, 2, '#59371a');
   px(ctx, 10, 26, 12, 1, '#8c5a2b');
 
-  // Straw head with burlap shading
   px(ctx, 11, 4, 10, 10, '#5e431a');
   px(ctx, 12, 5, 8, 8, '#cfa34c');
   px(ctx, 13, 5, 6, 6, '#edd07b');
@@ -530,16 +489,12 @@ function makeDummyTexture(): THREE.CanvasTexture {
 
 function makeLanternTexture(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(28, 44);
-  // Iron base & post
   px(ctx, 10, 40, 8, 3, '#232a36');
   px(ctx, 12, 14, 4, 27, '#2a3240');
   px(ctx, 13, 14, 2, 27, '#465266');
-  // Cross bracket
   px(ctx, 8, 12, 12, 2, '#2a3240');
-  // Lantern roof
   px(ctx, 9, 5, 10, 3, '#232a36');
   px(ctx, 11, 3, 6, 2, '#3b4557');
-  // Glowing warm amber lantern glass
   px(ctx, 10, 8, 8, 7, '#2a3240');
   px(ctx, 11, 9, 6, 5, '#ffae33');
   px(ctx, 12, 10, 4, 3, '#ffe885');
@@ -581,7 +536,6 @@ function makeSnowTile(seed: number, isHill: boolean): THREE.CanvasTexture {
   const rand = seededRand(seed);
   px(ctx, 0, 0, 32, 32, isHill ? '#dcebf7' : '#e8f3fc');
 
-  // Soft icy blue snowdrifts & wind ripples
   for (let i = 0; i < 16; i++) {
     const x = Math.floor(rand() * 26);
     const y = Math.floor(rand() * 28);
@@ -606,7 +560,6 @@ function makeMountainRockTile(seed: number): THREE.CanvasTexture {
     const h = 2 + Math.floor(rand() * 4);
     px(ctx, x, y, w, h, rand() > 0.5 ? '#555f70' : '#818ea1');
   }
-  // Craggy highlight streaks & frost dust
   for (let i = 0; i < 10; i++) {
     const x = Math.floor(rand() * 28);
     const y = Math.floor(rand() * 28);
@@ -624,7 +577,6 @@ function makeSnowCliffWall(): THREE.CanvasTexture {
     px(ctx, 0, y, 32, 2, '#3a4354');
     px(ctx, 0, y + 2, 32, 3, '#637187');
   }
-  // Thick overhanging alpine snowdrift lip at top
   px(ctx, 0, 0, 32, 5, '#e8f3fc');
   px(ctx, 0, 0, 32, 2, '#ffffff');
   for (let x = 0; x < 32; x += 3) {
@@ -676,7 +628,6 @@ function makePixelFoliageTex(
       else if (accent && r > 0.88) px(ctx, x, y, 2, 2, accent);
     }
   }
-  // Crisp pixel leaf clusters
   for (let i = 0; i < 14; i++) {
     px(ctx, Math.floor(rand() * 15), Math.floor(rand() * 15), 2, 1, rand() > 0.5 ? hi : dark);
   }
@@ -686,7 +637,6 @@ function makePixelFoliageTex(
 function makePixelPillarStoneTex(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(16, 32);
   px(ctx, 0, 0, 16, 32, '#8692a6');
-  // Vertical fluted grooves + weathered pixel cracks + moss specks
   for (let x = 0; x < 16; x += 4) {
     px(ctx, x, 0, 1, 32, '#5c6678');
     px(ctx, x + 1, 0, 1, 32, '#b2bed1');
@@ -723,7 +673,6 @@ function makeObsidianTile(seed: number, isAsh: boolean): THREE.CanvasTexture {
     const y = Math.floor(rand() * 26);
     px(ctx, x, y, 3 + Math.floor(rand() * 4), 2 + Math.floor(rand() * 3), rand() > 0.5 ? '#4c434f' : '#1d1921');
   }
-  // Subtle glowing magma fissure cracks
   if (rand() < 0.65) {
     px(ctx, 6, 14, 12, 1, '#ff5400');
     px(ctx, 9, 14, 5, 1, '#ffbe0b');
@@ -734,10 +683,8 @@ function makeObsidianTile(seed: number, isAsh: boolean): THREE.CanvasTexture {
 function makeLavaTile(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 32);
   const rand = seededRand(9771);
-  // Deep glowing crimson-orange magma base
   px(ctx, 0, 0, 32, 32, '#c92a14');
 
-  // Dark cooled volcanic crust rafts floating on molten magma
   const crusts: Array<[number, number, number, number]> = [
     [2, 2, 7, 4],
     [18, 4, 8, 5],
@@ -750,7 +697,6 @@ function makeLavaTile(): THREE.CanvasTexture {
     px(ctx, cx + 1, cy + 1, cw - 2, ch - 2, '#361314');
   }
 
-  // Bright molten rivers & golden-white hot bubbles
   px(ctx, 10, 5, 6, 2, '#ff6d00');
   px(ctx, 11, 5, 4, 1, '#ffdd57');
   px(ctx, 2, 11, 6, 2, '#ff5400');
@@ -787,7 +733,6 @@ function makeHouseWallTex(): THREE.CanvasTexture {
   px(ctx, 14, 0, 2, 16, '#5c3b20');
   px(ctx, 0, 0, 16, 2, '#5c3b20');
   px(ctx, 0, 14, 16, 2, '#5c3b20');
-  // Warm lit window
   px(ctx, 5, 5, 6, 6, '#3d2817');
   px(ctx, 6, 6, 4, 4, '#ffd166');
   px(ctx, 7, 6, 1, 4, '#5c3b20');
@@ -811,14 +756,12 @@ function makeCloudStoneTile(seed: number): THREE.CanvasTexture {
   px(ctx, 0, 0, 32, 32, '#c8d6e6');
   px(ctx, 0, 0, 32, 2, '#eef5ff');
   px(ctx, 0, 30, 32, 2, '#8fa1b8');
-  // Weathered marble joints & century-old cracks
   px(ctx, 0, 15, 32, 1, '#7c8ea6');
   px(ctx, 15, 0, 1, 15, '#7c8ea6');
   px(ctx, 8, 16, 1, 16, '#7c8ea6');
   for (let i = 0; i < 16; i++) {
     px(ctx, Math.floor(rand() * 28), Math.floor(rand() * 28), 3, 2, rand() > 0.5 ? '#dce6f5' : '#a9bad0');
   }
-  // Faint mossy cracks from 100 years of abandonment
   px(ctx, 4, 14, 5, 2, '#628a73');
   px(ctx, 21, 24, 4, 2, '#628a73');
   return canvasToPixelTexture(canvas);
@@ -831,7 +774,6 @@ function makeBrokenPlazaTile(seed: number): THREE.CanvasTexture {
   for (let y = 1; y < 31; y += 8) {
     for (let x = 1; x < 31; x += 8) {
       if (rand() < 0.16) {
-        // Missing/broken flagstone revealing overgrown pale moss & rubble
         px(ctx, x, y, 7, 7, '#4f6d63');
         px(ctx, x + 2, y + 2, 3, 2, '#7da18f');
       } else {
@@ -839,7 +781,7 @@ function makeBrokenPlazaTile(seed: number): THREE.CanvasTexture {
         px(ctx, x, y, 7, 7, shade);
         px(ctx, x, y, 7, 1, '#c4cede');
         px(ctx, x, y + 6, 7, 1, '#667082');
-        if (rand() < 0.4) px(ctx, x + 2, y + 3, 3, 1, '#4b5466'); // crack
+        if (rand() < 0.4) px(ctx, x + 2, y + 3, 3, 1, '#4b5466');
       }
     }
   }
@@ -851,7 +793,6 @@ function makeCloudStepTile(): THREE.CanvasTexture {
   px(ctx, 0, 0, 32, 32, '#dce8f7');
   px(ctx, 0, 0, 32, 3, '#ffffff');
   px(ctx, 0, 29, 32, 3, '#98adc9');
-  // Subtle sky-gold inlay trim along stairs
   px(ctx, 2, 0, 2, 32, '#c9b36b');
   px(ctx, 28, 0, 2, 32, '#c9b36b');
   px(ctx, 4, 15, 24, 1, '#b6c9e0');
@@ -882,7 +823,7 @@ function makeCloudWallSide(): THREE.CanvasTexture {
     px(ctx, 0, y + 2, 32, 2, '#90a6c2');
   }
   for (let x = 2; x < 30; x += 6) {
-    px(ctx, x, 4, 2, 6 + Math.floor(rand() * 8), '#587d6b'); // hanging 100-year vines
+    px(ctx, x, 4, 2, 6 + Math.floor(rand() * 8), '#587d6b');
   }
   return canvasToPixelTexture(canvas);
 }
@@ -894,10 +835,8 @@ function makeRuinedWallTex(): THREE.CanvasTexture {
   px(ctx, 14, 0, 2, 16, '#484d54');
   px(ctx, 0, 0, 16, 2, '#484d54');
   px(ctx, 0, 14, 16, 2, '#484d54');
-  // Dark shattered unlit window (uninhabited 100 years)
   px(ctx, 5, 5, 6, 6, '#232830');
   px(ctx, 6, 6, 4, 4, '#14171c');
-  // Cracks & hanging moss
   px(ctx, 2, 3, 3, 1, '#3a404a');
   px(ctx, 11, 10, 3, 2, '#517360');
   px(ctx, 3, 11, 2, 3, '#517360');
@@ -911,7 +850,6 @@ function makeRuinedRoofTex(): THREE.CanvasTexture {
     px(ctx, 0, y, 16, 1, '#6c798c');
     px(ctx, 0, y + 3, 16, 1, '#323a45');
   }
-  // Missing shingle holes & moss
   px(ctx, 4, 4, 3, 3, '#232830');
   px(ctx, 10, 9, 3, 2, '#4f7360');
   return canvasToPixelTexture(canvas);

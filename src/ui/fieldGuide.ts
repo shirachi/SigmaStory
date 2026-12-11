@@ -23,7 +23,6 @@ const tabs = ['Atlas', 'Hunts', 'Bestiary', 'Seals'] as const;
 type Tab = typeof tabs[number];
 
 const INV_SQRT2 = Math.SQRT1_2;
-/** Fog mask pixels per reveal cell side (the mask is smoothed between cells so circles stay round). */
 const FOG_SUB = 2;
 
 interface MapAreaLabel {
@@ -33,7 +32,6 @@ interface MapAreaLabel {
   x: number;
   z: number;
   rawWorld?: boolean;
-  /** Title colour override (the Hot Dog Kingdom is labelled in red). */
   color?: string;
 }
 
@@ -80,7 +78,6 @@ export class FieldGuide {
   private dragOriginPanY = 0;
   private canvasEl: HTMLCanvasElement | null = null;
   private fullscreen = false;
-  /** Fog-of-war mask: one pixel per reveal cell, rebuilt only when the revealed bitset (or character) changes. */
   private fogMask: HTMLCanvasElement | null = null;
   private fogImage: ImageData | null = null;
   private fogTmp: Float32Array | null = null;
@@ -171,7 +168,6 @@ export class FieldGuide {
     const { worldCx, worldCz, scale, cx, cy } = this.getMapTransform(canvas);
     const dx = wx - worldCx;
     const dz = wz - worldCz;
-    // +45° rotation matching the isometric mini-map 1:1
     return [cx + (dx - dz) * INV_SQRT2 * scale, cy + (dx + dz) * INV_SQRT2 * scale];
   }
 
@@ -179,13 +175,11 @@ export class FieldGuide {
     const { worldCx, worldCz, scale, cx, cy } = this.getMapTransform(canvas);
     const rx = (px - cx) / scale;
     const ry = (py - cy) / scale;
-    // Exact inverse of +45° rotation
     const dx = (rx + ry) * INV_SQRT2;
     const dz = (ry - rx) * INV_SQRT2;
     return { x: worldCx + dx, z: worldCz + dz };
   }
 
-  /** Refreshes the cached fog mask when (and only when) the revealed cell count or the character has changed. */
   private syncFog(p: Readonly<PlayerState>): void {
     const grid = revealGrid(p.journal);
     if (this.fogMask && this.fogJournal === p.journal && this.fogCount === grid.count) return;
@@ -206,8 +200,6 @@ export class FieldGuide {
       }
       this.fogImage = img;
     }
-    // Blur the cells with a 3x3 binomial kernel, sample it bilinearly and smoothstep around one half:
-    // this rounds the 4-tile staircase into soft-edged circles.
     const cols = REVEAL_COLS;
     const rows = REVEAL_ROWS;
     const bits = grid.bits;
@@ -342,7 +334,6 @@ export class FieldGuide {
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
 
-    // Double-Click: Admin Teleports anywhere; Non-Admin drops a Custom Map Pin with overhead compass arrow!
     canvas.addEventListener('dblclick', (e) => {
       const rect = canvas.getBoundingClientRect();
       const mx = ((e.clientX - rect.left) / rect.width) * canvas.width;
@@ -372,7 +363,6 @@ export class FieldGuide {
     ctx.fillStyle = '#0c1220';
     ctx.fillRect(0, 0, cw, ch);
 
-    // Subtle cosmic grid backdrop
     ctx.strokeStyle = 'rgba(92, 120, 173, 0.14)';
     ctx.lineWidth = 1;
     for (let gx = 0; gx < cw; gx += 40) {
@@ -388,7 +378,6 @@ export class FieldGuide {
       ctx.stroke();
     }
 
-    // Draw full high-detail organic terrain rotated 45° diagonally (no boxy rectangle border!)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(Math.PI / 4);
@@ -396,7 +385,6 @@ export class FieldGuide {
     ctx.drawImage(this.terrain, -worldCx * cacheScale, -worldCz * cacheScale);
     ctx.restore();
 
-    // Fog of war: only cells the hero has brushed past are uncovered (admins see everything). The mask is cached.
     const fogged = !this.actions.isAdmin();
     if (fogged) {
       this.syncFog(p);
@@ -414,7 +402,6 @@ export class FieldGuide {
     }
     const seen = (wx: number, wz: number) => !fogged || isRevealed(p.journal, wx, wz);
 
-    // Draw Town NPC dots
     for (const npc of this.map.npcs) {
       if (!seen(npc.x, npc.z)) continue;
       const [sx, sy] = this.worldToMapPx(canvas, npc.x, npc.z);
@@ -425,7 +412,6 @@ export class FieldGuide {
       ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
     }
 
-    // Draw Alive Boss Beacons
     for (const mob of this.actions.mobs()) {
       if (!mob.isBoss || !mob.alive || !seen(mob.x, mob.z)) continue;
       const [sx, sy] = this.worldToMapPx(canvas, mob.x, mob.z);
@@ -439,7 +425,6 @@ export class FieldGuide {
       ctx.stroke();
     }
 
-    // Draw Waystone Pins (numbered)
     this.map.fastTravelPoints.forEach((pt, i) => {
       const [sx, sy] = this.worldToMapPx(canvas, pt.x, pt.z);
       if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
@@ -460,13 +445,11 @@ export class FieldGuide {
       ctx.fillText(String(i + 1), sx, sy + 0.5);
     });
 
-    // Draw Area Labels + Level Ranges directly over the diagonal map (+25% larger crisp font!)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const fontSize = Math.max(12, Math.min(17, Math.round((9 + this.zoom * 1.1) * 1.25)));
     let drawnPinOverLabel = false;
     const drawMapPinBadge = (px: number, py: number) => {
-      // Crisp crimson & gold teardrop Map Pin positioned directly ABOVE the town/area name!
       ctx.save();
       ctx.translate(px, py);
       ctx.beginPath();
@@ -536,7 +519,6 @@ export class FieldGuide {
       ctx.fillText(sub, x, y + fontSize * 0.52);
     }
 
-    // Fallback pin badge if pinned point doesn't match one of the main area labels (e.g. Sky Stairs)
     if (p.journal.waypoint && !drawnPinOverLabel) {
       const pinPt = this.map.fastTravelPoints.find((pt) => pt.id === p.journal.waypoint);
       if (pinPt) {
@@ -544,13 +526,11 @@ export class FieldGuide {
         drawMapPinBadge(sx, sy - 10);
       }
     }
-    // Non-admin custom double-click pin badge!
     if (p.journal.customPin) {
       const [px, py] = this.worldToMapPx(canvas, p.journal.customPin.x, p.journal.customPin.z);
       drawMapPinBadge(px, py - 2);
     }
 
-    // Recommended next area: ringed flag that stays visible even inside the fog.
     const next = recommendedZone(p.journal.reachedAreas);
     if (next) {
       const [rx, ry] = this.worldToMapPx(canvas, next.x, next.z);
@@ -583,7 +563,6 @@ export class FieldGuide {
       ctx.restore();
     }
 
-    // Player Live Position Marker (crisp white diamond with golden border)
     const [hx, hy] = this.worldToMapPx(canvas, p.x, p.z);
     ctx.save();
     ctx.translate(hx, hy);

@@ -1,4 +1,3 @@
-// Landing a hero's hit: damage rolls, the shapes skills hit, and what a kill is worth.
 import { TIDAL_PUSH_DISTANCE } from '../data/items';
 import { recordFieldKill } from './fieldJournal';
 import { getTrainingDummies, getZoneInfoAt } from './map';
@@ -8,14 +7,15 @@ import { recalcPlayerDerivedStats } from './playerStats';
 import { inTidalWave } from './tidalWave';
 import { GameMap, MobState, PlayerState, SimEvent, WorldDrop } from './types';
 
+const DAMAGE_LINE_RISE = 0.32;
+const AIM_CONE_COSINE = 0.5;
+
 let projCounter = 0;
 
-/** Id for the next shot the hero fires. */
 export function nextProjectileId(): string {
   return `proj_${projCounter++}`;
 }
 
-/** Rolls one hit in [min, max] with the hero's crit chance (×1.45 on a crit). */
 export function rollPlayerDamage(player: Readonly<PlayerState>, min: number, max: number): { dmg: number; isCrit: boolean } {
   return rollDamage(player, min, max);
 }
@@ -28,7 +28,6 @@ export function rollDamage(player: Readonly<PlayerState>, min: number, max: numb
 }
 
 export function onMobKilledByPlayer(player: PlayerState, mob: MobState, events: SimEvent[]): void {
-  // Healing pillars and boss-summoned adds give no kill credit (adds can be re-summoned).
   if (mob.kind === 'healing_pillar' || mob.summonerId) return;
   player.totalKills += 1;
   player.comboCount += 1;
@@ -107,12 +106,11 @@ export function applyConeHit(
           if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
           const prevLen = events.length;
           const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch);
-          // Stagger multi-line floating damage vertically so all lines read cleanly!
           if (line > 0) {
             for (let ei = prevLen; ei < events.length; ei++) {
               const ev = events[ei];
               if (ev.type === 'mob_hit') {
-                ev.y += line * 0.32;
+                ev.y += line * DAMAGE_LINE_RISE;
                 ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
               }
             }
@@ -125,7 +123,6 @@ export function applyConeHit(
   }
 }
 
-/** Rolls `lines` hits on one training dummy, stacking the floating numbers. */
 export function hitDummyLines(
   player: PlayerState, prop: ReturnType<typeof getTrainingDummies>[number], lines: number,
   minDmg: number, maxDmg: number, nx: number, nz: number, isFlaming: boolean, events: SimEvent[],
@@ -141,7 +138,6 @@ export function hitDummyLines(
   }
 }
 
-/** Rolls `lines` hits on one mob with staggered floating numbers and normal kill credit. */
 export function hitMobLines(
   player: PlayerState, mob: MobState, lines: number, minDmg: number, maxDmg: number,
   nx: number, nz: number, isFlaming: boolean, drops: WorldDrop[], events: SimEvent[], flinch = true,
@@ -156,7 +152,7 @@ export function hitMobLines(
       for (let ei = prevLen; ei < events.length; ei++) {
         const ev = events[ei];
         if (ev.type === 'mob_hit') {
-          ev.y += line * 0.32;
+          ev.y += line * DAMAGE_LINE_RISE;
           ev.x += (line % 2 === 0 ? -1 : 1) * 0.14;
         }
       }
@@ -165,7 +161,6 @@ export function hitMobLines(
   }
 }
 
-/** Hits everything inside a straight band `halfWidth` wide running `reach` metres ahead (thrusts, the Mage beam). */
 export function applyLineHit(
   player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], angle: number, reach: number,
   halfWidth: number, minDmg: number, maxDmg: number, isFlaming: boolean, events: SimEvent[], hitLines = 1,
@@ -195,7 +190,6 @@ export function applyLineHit(
   }
 }
 
-/** Hits everything within `radius` of (cx, cz) (Iron Bastion shockwave, Skyfall ring, Inferno Pulse). */
 export function applyCircleHit(
   player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], cx: number, cz: number, cy: number,
   radius: number, minDmg: number, maxDmg: number, isFlaming: boolean, events: SimEvent[], hitLines: number, dyLimit: number,
@@ -219,7 +213,6 @@ export function applyCircleHit(
   }
 }
 
-/** Tidal Surge: hits and shoves everything the drawn wave covers (inTidalWave), padded by the target's body. */
 export function applyTidalHit(
   player: PlayerState, map: GameMap, mobs: MobState[], drops: WorldDrop[], angle: number,
   minDmg: number, maxDmg: number, events: SimEvent[], hitLines: number,
@@ -236,7 +229,6 @@ export function applyTidalHit(
     const dx = mob.x - player.x;
     const dz = mob.z - player.z;
     if (!inTidalWave(dx, dz, angle, mob.radius * 0.6)) continue;
-    // Shove along the wave's travel, fanning out with the wedge.
     const dist = Math.hypot(dx, dz);
     const nx = dist > 0.001 ? dx / dist : dirX;
     const nz = dist > 0.001 ? dz / dist : dirZ;
@@ -245,7 +237,6 @@ export function applyTidalHit(
   }
 }
 
-/** Ricochet Comet Arrow: the enemy nearest the aim line within reach and 60° of the aim, or null. */
 export function pickCometTarget(player: PlayerState, mobs: MobState[], angle: number, reach: number): MobState | null {
   const dirX = Math.cos(angle);
   const dirZ = Math.sin(angle);
@@ -258,7 +249,7 @@ export function pickCometTarget(player: PlayerState, mobs: MobState[], angle: nu
     const dist = Math.hypot(dx, dz);
     if (dist > reach + mob.radius || dist < 0.01) continue;
     const along = dx * dirX + dz * dirZ;
-    if (along < dist * 0.5) continue; // outside the 60° aim cone
+    if (along < dist * AIM_CONE_COSINE) continue;
     const score = Math.abs(dx * dirZ - dz * dirX) + dist * 0.15;
     if (score < bestScore) {
       bestScore = score;

@@ -1,4 +1,3 @@
-// The people of the mainland, the Silk Road and the sky islands: who they are, where they stand, what they say.
 import { frontierNpcs } from './frontierMap';
 import { NpcDef } from './types';
 import { TMX, TMZ } from './worldBands';
@@ -142,7 +141,6 @@ export function worldNpcs(): NpcDef[] {
       ],
     },
 
-    // --- NEW SCATTERED SILK ROAD NPCs (Including Vermilion Kilns 3-Quest Gate Starter!) ---
     {
       id: 'npc_pilgrim_ezra',
       name: 'Pilgrim Ezra',
@@ -193,7 +191,6 @@ export function worldNpcs(): NpcDef[] {
       ],
     },
 
-    // --- LIVELY HAVENBROOK TOWN NPCs, FOOD CHEF, VILLAGERS & INTERACTIVE DOGS/CATS! ---
     {
       id: 'npc_chef_bao',
       name: 'Chef Bao',
@@ -316,7 +313,6 @@ export function worldNpcs(): NpcDef[] {
       lines: ['Purrrr... *eyes Chef Bao’s distant smell of grilled fish.*'],
     },
 
-    // --- 5 FRIENDLY TALKING MONSTERS SCATTERED ACROSS HUNTING REGIONS! ---
     {
       id: 'npc_friendly_slime',
       name: 'Bloop the Friendly Slime',

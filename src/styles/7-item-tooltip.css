@@ -1,4 +1,3 @@
-/* FLOATING HOVER TOOLTIP: TOP (PIC + NAME + DESC) | BOTTOM-LEFT (STAT LIST) | BOTTOM-RIGHT (BEFORE -> AFTER) */
 .inv-hover-tooltip {
   position: fixed;
   z-index: 140;

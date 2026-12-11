@@ -16,13 +16,10 @@ export interface PlayerSavePayload {
   xpToNext: number;
   gold: number;
   ap: number;
-  /** Total unspent SP over every job tier (kept for older readers; tierSp is authoritative). */
   sp?: number;
   stats: StatAllocation;
-  /** Per job tier skill ranks and unspent SP (see sim/progression.ts). */
   skillRanks?: TierRanks;
   tierSp?: TierSp;
-  /** Legacy saves: one flat rank list shared by every tier, migrated on load by normalizeSkillTree. */
   skillLevels?: unknown;
   weaponStars: number;
   bossKills: number;
@@ -61,7 +58,6 @@ export function setStoredToken(token: string | null): void {
     if (token) window.localStorage.setItem(TOKEN_KEY, token);
     else window.localStorage.removeItem(TOKEN_KEY);
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -121,7 +117,6 @@ export async function logoutAccount(): Promise<void> {
   try {
     await apiRequest('/api/auth/logout', { method: 'POST' });
   } catch {
-    // ignore logout errors
   }
   setStoredToken(null);
 }
@@ -147,7 +142,6 @@ export async function adminUpdatePlayer(
     level?: number;
     gold?: number;
     ap?: number;
-    /** Unspent SP per job tier (1st, 2nd, 3rd, reserved 4th). */
     tierSp?: TierSp;
     inventory?: InventoryEntry[];
     equipped?: EquippedGear;
