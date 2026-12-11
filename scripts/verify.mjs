@@ -6,16 +6,18 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fast = process.argv.includes('--fast');
+const beforeCommit = process.argv.includes('--before-commit');
+const label = beforeCommit ? 'pre-commit' : fast ? 'verify:fast' : 'verify';
 const steps = [
-  { name: 'Architecture check', cmd: 'npm run --silent check:arch' },
-  { name: 'Lint', cmd: 'npm run --silent lint' },
-  { name: 'Typecheck', cmd: 'npm run --silent typecheck' },
-  { name: 'Unit tests', cmd: 'npm run --silent test:unit' },
+  { name: 'Architecture check', cmd: 'npm run --silent check:arch', quick: true },
+  { name: 'Lint', cmd: 'npm run --silent lint', quick: true },
+  { name: 'Typecheck', cmd: 'npm run --silent typecheck', quick: true },
+  { name: 'Unit tests', cmd: 'npm run --silent test:unit', quick: true },
   { name: 'Production build', cmd: 'npx vite build' },
   { name: 'Integration suites', cmd: 'npm run --silent test', slow: true },
   { name: 'Extended suites', cmd: 'npm run --silent test:extended', slow: true },
   { name: 'Headless smoke + fuzz', cmd: 'npm run --silent verify:smoke' },
-].filter((step) => !(fast && step.slow));
+].filter((step) => (beforeCommit ? step.quick : !(fast && step.slow)));
 
 const advice = {
   'Architecture check': ['a layer, size or documentation rule was broken', 'follow the Fix line printed under each problem above'],
@@ -40,7 +42,7 @@ for (const step of steps) {
   if (!ok) { failed = step; break; }
 }
 
-console.log(`\n=== ${fast ? 'verify:fast' : 'verify'} summary`);
+console.log(`\n=== ${label} summary`);
 for (const r of results) console.log(`  ${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(24)} ${r.seconds.toFixed(1).padStart(6)}s`);
 for (const s of steps.slice(results.length)) console.log(`  SKIP  ${s.name.padEnd(24)} (not run)`);
 const total = results.reduce((sum, r) => sum + r.seconds, 0).toFixed(1);
@@ -49,4 +51,5 @@ if (failed) {
   console.error(`\nVERIFY FAILED at "${failed.name}" after ${total}s: ${meaning}.\n  Why: no task is complete until every check passes, because the checks after this one did not run.\n  Fix: ${fix}. Then rerun. Do not skip or loosen a test, pin or baseline.`);
   process.exit(1);
 }
-console.log(`\nVERIFY PASSED in ${total}s${fast ? ' (fast: integration suites skipped; run `npm run verify` before committing)' : ''}.`);
+const skipped = fast || beforeCommit ? ` (${label}: slow suites skipped; run npm run verify for everything)` : '';
+console.log(`\nVERIFY PASSED in ${total}s${skipped}.`);

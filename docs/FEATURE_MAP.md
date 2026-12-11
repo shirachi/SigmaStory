@@ -101,6 +101,7 @@ Waystones are the *Warp Now* names. Coordinates are what `[F3]` shows.
 |---|---|---|---|
 | Runtime invariants | `src/sim/invariants.ts`, `tests/invariants.test.ts` | Automatic under `npm run dev`, the unit tests and the integration suites; not in the built game | Impossible hero state stops the tick with an error naming the value, the place and the fix |
 | Full gate | `scripts/verify.mjs`, `scripts/check-architecture.mjs`, `scripts/verify-smoke.mjs`, `scripts/architecture-baseline.json` | `npm run verify` | Every step prints PASS |
+| Check before every commit | `.githooks/pre-commit`, `.githooks/pre-merge-commit`, `scripts/verify.mjs` | Automatic on `git commit`; `npm install` switches it on | A commit that breaks a rule is refused, with the reason |
 | Lint | `eslint.config.js`, `eslint-rules/no-comments.js`, `eslint-rules/layer-boundaries.js` | `npm run lint`, also part of `npm run verify` | Prints nothing and exits 0 |
 | Dead-code sweep | `knip.json`, `tests/loadedByIntegrationSuites.ts` | `npm run lint:dead-code`, weekly | Prints nothing and exits 0 |
 | Extraction check | `scripts/compare-slice.mjs`, `scripts/lib/` | `npm run verify:slice` | All 293 stops are identical |

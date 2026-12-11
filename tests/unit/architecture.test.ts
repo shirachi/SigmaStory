@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without type declarations
-import { MAX_LINES, constitutionBlock, countLines, importSpecifiers, instruct, layerFix, layerViolation } from '../../scripts/check-architecture.mjs';
+import { MAX_LINES, constitutionBlock, countLines, importSpecifiers, instruct, layerFix, layerViolation, loosenedLimits } from '../../scripts/check-architecture.mjs';
 
 // The architecture check (`npm run check:arch`) is itself a guardrail, so its rules are pinned here.
 describe('architecture check rules', () => {
@@ -70,5 +70,13 @@ describe('architecture check rules', () => {
   ])('says what to do instead of importing %s into the simulation', (spec, advice) => {
     expect(layerViolation('src/sim/world.ts', spec)).not.toBeNull();
     expect(layerFix('src/sim/world.ts', spec)).toMatch(advice);
+  });
+
+  it('refuses a size limit that was raised or added, and accepts one that went down', () => {
+    const before = { monoliths: { 'a.ts': 100 }, grandfathered: { 'b.ts': 900, 'c.ts': 500 } };
+    expect(loosenedLimits(before, { monoliths: { 'a.ts': 90 }, grandfathered: { 'b.ts': 800 } })).toEqual([]);
+    expect(loosenedLimits(before, { monoliths: { 'a.ts': 101 }, grandfathered: { 'b.ts': 900 } })).toHaveLength(1);
+    expect(loosenedLimits(before, { monoliths: { 'a.ts': 100 }, grandfathered: { 'b.ts': 901, 'new.ts': 460 } })).toHaveLength(2);
+    expect(loosenedLimits(before, { monoliths: {}, grandfathered: { 'a.ts': 600 } }).join()).toMatch(/moved out/);
   });
 });

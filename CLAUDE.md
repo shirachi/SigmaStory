@@ -19,13 +19,14 @@ This block is identical in `CLAUDE.md` and `AGENTS.md`; `npm run check:arch` fai
 
 ### 2. Monolith freeze and size limit
 - Frozen monoliths: `src/render/scene.ts`, `src/ui/hud.ts`, `src/style.css`, `src/sim/map.ts`, `src/sim/player.ts`. Do not add features to them. A change there may fix a bug, delete code, or add the few lines that wire in a new module, and the file must not end up longer than its ceiling in `scripts/architecture-baseline.json`.
-- New features go in new modules with one clear responsibility, each under 450 lines. Files already over 450 lines are grandfathered in the baseline; they are not a licence to add more.
-- Ceilings only go down. After an extraction run `node scripts/check-architecture.mjs --ratchet`. Never raise a ceiling or add a file to the grandfathered list to make the check pass.
+- New features go in new modules with one clear responsibility, each under 450 lines. The files already over 450 lines are locked at their current size in the baseline and may only shrink: put additions in a new module and import it.
+- Ceilings only go down. After an extraction run `node scripts/check-architecture.mjs --ratchet`. Never raise a ceiling or add a file to the grandfathered list to make the check pass; the check compares them with the last commit and refuses.
 - Shrink a monolith one slice at a time with the `extract-monolith-slice` skill: move code, change no behaviour, fix nothing else in the same commit.
 
 ### 3. Mandatory verification
 - No task is complete until `npm run verify` exits 0. It runs, in order: the architecture check, ESLint, TypeScript typechecking, the Vitest unit tests, the production build, the integration suites and the headless smoke and input-fuzz check.
 - `npm run verify:fast` (architecture, lint, typecheck, unit tests, build, smoke) is the inner loop while working. The full `npm run verify` is the gate before a commit.
+- Git runs the architecture check, lint, typecheck and unit tests before every commit (`.githooks/`, switched on by `npm install`). Never commit with `--no-verify`. It does not replace `npm run verify`.
 - A failing check is fixed at its cause. Never delete, skip or loosen a test, a baseline or a pinned value to get green; if a pinned value must change because behaviour changed on purpose, say so in the commit message.
 - Never hand-edit a hash in `tests/unit/pins/`. When map content or balance changed on purpose, regenerate the pins with `SIGMA_DUMP_PINS=<dir> npm run test:unit` and copy the dumped values in.
 - Code comments are banned by ESLint. Never write `//` or `/* */` comments; use descriptive function and variable names instead. This covers `src/`. The only exceptions are `@ts-expect-error`, `eslint-disable` and `@vite-ignore`, and never use `eslint-disable` to keep a comment.

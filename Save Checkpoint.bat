@@ -46,12 +46,32 @@ if "%MSG%"=="" (
 )
 
 git add -A
-git commit -m "%MSG%"
-if errorlevel 1 (
+git diff --cached --quiet
+if not errorlevel 1 (
   echo.
-  echo [SigmaStory] Nothing new to commit (working tree is already saved!).
-) else (
-  echo.
-  echo [SigmaStory] Checkpoint saved! View save slots anytime with: git log --oneline
+  echo [SigmaStory] Nothing new to commit - working tree is already saved!
+  pause
+  exit /b 0
 )
+
+git commit -m "%MSG%"
+if not errorlevel 1 goto saved
+
+echo.
+echo [SigmaStory] The quick checks above found a problem, so nothing was saved yet.
+set FORCE=
+set /p FORCE="Save the checkpoint anyway? (y/N): "
+if /i not "%FORCE%"=="y" goto notsaved
+git commit --no-verify -m "%MSG%"
+if not errorlevel 1 goto saved
+
+:notsaved
+echo.
+echo [SigmaStory] Checkpoint NOT saved. Your files are unchanged.
+pause
+exit /b 1
+
+:saved
+echo.
+echo [SigmaStory] Checkpoint saved! View save slots anytime with: git log --oneline
 pause

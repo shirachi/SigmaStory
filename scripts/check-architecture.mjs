@@ -9,6 +9,7 @@
 //   2. Monolith freeze: the frozen monoliths may shrink but never grow past their baseline line count.
 //   3. Size limit: a source file outside the baseline's grandfathered list must stay under MAX_LINES.
 //   4. The constitution block is byte-identical in CLAUDE.md and AGENTS.md.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,6 +93,28 @@ export function constitutionBlock(text) {
   return text.slice(start + BLOCK_START.length, end).replace(/\r\n/g, '\n').trim();
 }
 
+export function loosenedLimits(before, after) {
+  const problems = [];
+  for (const list of ['monoliths', 'grandfathered']) {
+    if (!before[list] || Array.isArray(before[list])) continue;
+    for (const [file, ceiling] of Object.entries(after[list])) {
+      const old = before[list][file];
+      if (old === undefined) problems.push(`${file} was added to "${list}"`);
+      else if (ceiling > old) problems.push(`${file} went up from ${old} to ${ceiling}`);
+    }
+  }
+  for (const file of Object.keys(before.monoliths)) if (file in after.grandfathered) problems.push(`${file} was moved out of "monoliths"`);
+  return problems;
+}
+
+function committedBaseline() {
+  try {
+    return JSON.parse(execFileSync('git', ['show', 'HEAD:scripts/architecture-baseline.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  } catch {
+    return null;
+  }
+}
+
 function main() {
   const ratchet = process.argv.includes('--ratchet');
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
@@ -124,9 +147,24 @@ function main() {
     ));
   }
 
-  const grandfathered = new Set(baseline.grandfathered);
+  for (const [file, ceiling] of Object.entries(baseline.grandfathered)) {
+    const lines = sizes.get(file) ?? 0;
+    if (lines > ceiling) problems.push(instruct(
+      `LOCKED  ${file} is ${lines} lines, ${lines - ceiling} over its locked size of ${ceiling}.`,
+      'This file was already too big when the size limit arrived, so it may only shrink.',
+      'Put the new code or data in a new module under 450 lines and import it here. If the import and the lines that wire it in do not fit, first move something self-contained out of this file. Do not raise the number in scripts/architecture-baseline.json.',
+    ));
+  }
+
+  const committed = committedBaseline();
+  for (const loosened of committed ? loosenedLimits(committed, baseline) : []) problems.push(instruct(
+    `LIMIT   A size limit was loosened in scripts/architecture-baseline.json: ${loosened}.`,
+    'The limits only ever go down. Raising one hides the growth it was there to stop.',
+    'Restore that line (git diff scripts/architecture-baseline.json shows it) and make the file smaller instead.',
+  ));
+
   for (const [file, lines] of sizes) {
-    if (file in baseline.monoliths || grandfathered.has(file)) continue;
+    if (file in baseline.monoliths || file in baseline.grandfathered) continue;
     if (lines >= MAX_LINES) problems.push(instruct(
       `SIZE    ${file} is ${lines} lines. A module must stay under ${MAX_LINES}.`,
       'A file an agent can read in one go, with one job, is one it can change without breaking something else.',
@@ -154,9 +192,11 @@ function main() {
       if (lines === undefined) { delete baseline.monoliths[file]; changed++; }
       else if (lines < ceiling) { baseline.monoliths[file] = lines; changed++; }
     }
-    const kept = baseline.grandfathered.filter((file) => (sizes.get(file) ?? 0) >= MAX_LINES);
-    changed += baseline.grandfathered.length - kept.length;
-    baseline.grandfathered = kept;
+    for (const [file, ceiling] of Object.entries(baseline.grandfathered)) {
+      const lines = sizes.get(file) ?? 0;
+      if (lines < MAX_LINES) { delete baseline.grandfathered[file]; changed++; }
+      else if (lines < ceiling) { baseline.grandfathered[file] = lines; changed++; }
+    }
     if (changed) writeFileSync(BASELINE_PATH, JSON.stringify(baseline, null, 2) + '\n');
     console.log(changed ? `Ratcheted ${changed} baseline entr${changed === 1 ? 'y' : 'ies'} down.` : 'Baseline already tight.');
   }
@@ -166,7 +206,7 @@ function main() {
     process.exit(1);
   }
   const frozen = Object.entries(baseline.monoliths).map(([file, ceiling]) => `${file.split('/').pop()} ${sizes.get(file) ?? 0}/${ceiling}`).join(', ');
-  console.log(`Architecture check passed: sim/data layer clean, ${sizes.size} files sized, monoliths ${frozen}.`);
+  console.log(`Architecture check passed: sim/data layer clean, ${sizes.size} files sized, ${Object.keys(baseline.grandfathered).length} large files locked, monoliths ${frozen}.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

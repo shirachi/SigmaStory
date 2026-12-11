@@ -7,23 +7,23 @@
     "src/sim/map.ts": 258,
     "src/sim/player.ts": 414
   },
-  "grandfathered": [
-    "src/assets/heroArt.ts",
-    "src/assets/hotDogSprites.ts",
-    "src/assets/itemIcons.ts",
-    "src/assets/mobSprites.ts",
-    "src/assets/skillIcons.ts",
-    "src/assets/tileTextures.ts",
-    "src/data/items.ts",
-    "src/data/quests.ts",
-    "src/data/townQuests.ts",
-    "src/render/skillVfx.ts",
-    "src/sim/bossPhases.ts",
-    "src/sim/interiors.ts",
-    "src/sim/mobs.ts",
-    "src/sim/types.ts",
-    "src/sim/world.ts",
-    "src/ui/fieldGuide.ts",
-    "src/ui/parchment.css"
-  ]
+  "grandfathered": {
+    "src/assets/heroArt.ts": 753,
+    "src/assets/hotDogSprites.ts": 748,
+    "src/assets/itemIcons.ts": 1760,
+    "src/assets/mobSprites.ts": 1405,
+    "src/assets/skillIcons.ts": 737,
+    "src/assets/tileTextures.ts": 1091,
+    "src/data/items.ts": 1172,
+    "src/data/quests.ts": 691,
+    "src/data/townQuests.ts": 588,
+    "src/render/skillVfx.ts": 993,
+    "src/sim/bossPhases.ts": 935,
+    "src/sim/interiors.ts": 636,
+    "src/sim/mobs.ts": 1585,
+    "src/sim/types.ts": 871,
+    "src/sim/world.ts": 1450,
+    "src/ui/fieldGuide.ts": 666,
+    "src/ui/parchment.css": 479
+  }
 }

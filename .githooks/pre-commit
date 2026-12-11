@@ -1,0 +1,7 @@
+#!/bin/sh
+node scripts/verify.mjs --before-commit || {
+  echo ""
+  echo "Commit stopped: nothing was saved to Git, and your files are unchanged. Fix the problem above and commit again."
+  echo "Agents: never use --no-verify. Only the user may decide to skip this check."
+  exit 1
+}

@@ -25,6 +25,7 @@ Reference packs to copy from:
 - **New modules only, each under 450 lines.** The frozen monoliths (`scene.ts`, `hud.ts`, `map.ts`, `player.ts`, `style.css`) get the wiring line and nothing else. `npm run check:arch` enforces both.
 - **Layer boundary.** Anything under `src/sim/` or `src/data/` imports no renderer, UI, asset, audio or Three.js code. A number both a hit test and its visual need goes in a pure `src/sim/` module (`tidalWave.ts` pattern).
 - **Stable ids.** Props, NPCs, quests and items get fixed, prefixed ids (`pizza-…`, `q_town_pizza_1`). Saves store them.
+- **The big shared files are locked.** `mobs.ts`, `items.ts`, `types.ts`, `itemIcons.ts` and 13 others may only shrink (`grandfathered` in `scripts/architecture-baseline.json`). Where a step below adds rows to one of them, put the rows in your pack's own module and spread them in. Make room for the wiring lines by first moving one self-contained block out.
 - **Do not shift the spawn seed.** `spawnPack` in `src/sim/mobs.ts` shares one LCG. Add new packs at the **end** of the list, and clear a new place's footprint with the final filter, never by rejecting spawns mid-list (see `spawnSurvey` and `PLACE_FOOTPRINTS`).
 - **Saves.** A new per-character flag goes in the journal (`src/sim/fieldJournal.ts`, `restoreJournal`) and must survive `exportSavePayload` → JSON → `applySavePayload`. Old saves without it must load.
 - **Naming.** Only `Sigma Trace`, `Arch Sigma Skills` and the `Path of Sigma` label may use the word "Sigma".
