@@ -10,7 +10,7 @@ import { authoredX, authoredZ, WEST_PAD } from '../sim/worldLayout';
 import { regionalScenery } from './regionScenery';
 import type { MapTile } from '../sim/types';
 import { batchStaticProps } from './staticBatches';
-import { buildGoldenBell, buildHotDogGuard, GateGuardVisual, poseHotDogGuard } from './placeProps';
+import { buildGoldenBell, buildHotDogGuard } from './placeProps';
 import { pizzaPropGeometry } from './pizzaArt';
 import * as THREE from 'three';
 import { createClassSpriteSheets, createCustomHeroSheet, HeroSpriteSheet } from '../assets/classSprites';
@@ -36,6 +36,7 @@ import { CameraController } from './camera';
 import { CombatEffects } from './combatEffects';
 import { DropVisuals } from './dropVisuals';
 import { addBlackOutline, OUTLINE_MAT } from './outline';
+import { GateVisuals } from './gateVisuals';
 import { MobVisuals } from './mobVisuals';
 import { ParticlePool } from './particlePool';
 import { ProjectileVisuals } from './projectileVisuals';
@@ -87,6 +88,7 @@ export class GameRenderer {
   private readonly effects: CombatEffects;
   private readonly ambience: Ambience;
   private readonly drops: DropVisuals;
+  private readonly gates: GateVisuals;
   private readonly shots: ProjectileVisuals;
   private readonly mobs: MobVisuals;
   private readonly dummies = new TrainingDummies();
@@ -105,11 +107,6 @@ export class GameRenderer {
   private shadowAnchorY = Infinity;
   private shadowAnchorZ = Infinity;
   private shadowMinute = -1;
-  private lastGateState: boolean | undefined;
-  private alienGateSealMesh: THREE.Group | null = null;
-  private readonly hotDogGuards: GateGuardVisual[] = [];
-  /** 0 = swords crossed, 1 = stood aside; -1 until the first snapshot so loading snaps straight to the pose. */
-  private hotDogGatePose = -1;
   private readonly npcMeshes: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
   private readonly skillVfx: SkillVfx;
 
@@ -162,6 +159,7 @@ export class GameRenderer {
     this.effects = new CombatEffects(this.scene, this.particles);
     this.ambience = new Ambience(this.particles);
     this.drops = new DropVisuals(this.scene);
+    this.gates = new GateVisuals(this.renderer);
     this.shots = new ProjectileVisuals(this.scene);
     this.tiles = createTileTextures();
     this.mobs = new MobVisuals(this.scene, createMobSprites());
@@ -317,12 +315,8 @@ export class GameRenderer {
     this.elapsedTime += dt;
     const { player, events } = snapshot;
     const rp = snapshot.renderPos;
-    if(this.alienGateSealMesh && this.lastGateState!==snapshot.xenonGateUnlocked){
-      this.lastGateState=snapshot.xenonGateUnlocked;
-      this.alienGateSealMesh.visible=!snapshot.xenonGateUnlocked;
-      this.renderer.shadowMap.needsUpdate=true;
-    }
-    this.stepHotDogGuards(snapshot.hotDogGateOpen, dt);
+
+    this.gates.update(snapshot, dt);
 
     this.syncPlayerVisual(player.className, player.appearance, player.equipped);
 
@@ -548,16 +542,6 @@ export class GameRenderer {
         this.particles.spawnBurst(ev.x2, ev.y2, ev.z2, 18, 0xff3df2);
         break;
     }
-  }
-
-  /** The causeway guards step aside (or back) when the gate state changes; loading snaps to the pose. */
-  private stepHotDogGuards(open: boolean, dt: number): void {
-    const target = open ? 1 : 0;
-    if (this.hotDogGatePose === target || !this.hotDogGuards.length) return;
-    this.hotDogGatePose = this.hotDogGatePose < 0 ? target
-      : target > this.hotDogGatePose ? Math.min(1, this.hotDogGatePose + dt * 0.8) : Math.max(0, this.hotDogGatePose - dt * 0.8);
-    for (const guard of this.hotDogGuards) poseHotDogGuard(guard, this.hotDogGatePose);
-    this.renderer.shadowMap.needsUpdate = true;
   }
 
   private updatePropChunkVisibility(playerX: number, playerZ: number): void {
@@ -1743,7 +1727,7 @@ export class GameRenderer {
         }
         case 'hotdog_gate_guard': {
           const guard = buildHotDogGuard(prop);
-          this.hotDogGuards.push(guard);
+          this.gates.hotDogGuards.push(guard);
           propsGroup.add(guard.root);
           break;
         }
@@ -1772,7 +1756,7 @@ export class GameRenderer {
           lockEmblem.position.set(0, 3.0, 0);
           addBlackOutline(lockEmblem, 1.12, 1.12, 1.12);
           g.add(lockEmblem);
-          this.alienGateSealMesh = g;
+          this.gates.alienGateSealMesh = g;
           propsGroup.add(g);
           break;
         }
