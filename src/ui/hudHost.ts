@@ -68,4 +68,5 @@ export interface HudHost {
   setModal(next: HudModal): void;
   pushToast(text: string, tone?: 'info' | 'loot' | 'warn' | 'epic', icon?: string): void;
   isAdmin(): boolean;
+  keybinds(): KeybindMap;
 }

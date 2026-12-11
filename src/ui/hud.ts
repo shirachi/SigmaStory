@@ -28,15 +28,12 @@ import { RING_SLOTS } from '../sim/gearSlots';
 import {
   DOUBLE_JUMP_LEVEL,
   SNAIL_MOUNT_LEVEL,
-  isMountCombatLocked,
   getCdrPercent,
   getEffectiveSkillCooldown,
   getNpcQuestMarker,
   getQuestCount,
   getQuestStatus,
   getScaledSkillDamage,
-  isSkillUnlocked,
-  skillRank,
   spendableSp,
   respawnSecondsRemaining,
   starterEquipment,
@@ -62,6 +59,7 @@ import { MAX_SKILL_LEVEL, MAX_TIER_SP, skillRankReqLevel } from '../sim/progress
 import { clockLabel, type WorldTime } from '../sim/worldClock';
 import { AdminConsole } from './adminConsole';
 import { CombatFeed } from './combatFeed';
+import { SkillDock } from './skillDock';
 import { QuestLog } from './questLog';
 import { InventoryPanel } from './inventoryPanel';
 import { HudCallbacks, HudHost, HudModal } from './hudHost';
@@ -123,6 +121,7 @@ export class HudController {
   private readonly npc: NpcDialog;
   private readonly inventory: InventoryPanel;
   private readonly questLog: QuestLog;
+  private readonly skillDock: SkillDock;
   private readonly mobHudLayer: HTMLElement;
   private readonly portraitImg: HTMLImageElement;
   private readonly levelPill: HTMLElement;
@@ -158,7 +157,6 @@ export class HudController {
   private readonly playerPinDist: HTMLElement;
   private readonly debugPanel: HTMLElement;
   private readonly debugBody: HTMLElement;
-  private readonly skillDock: HTMLElement;
   private readonly debuffDock: HTMLElement;
   private readonly minimapLabel: HTMLElement;
   private readonly minimapLevel: HTMLElement;
@@ -200,9 +198,6 @@ export class HudController {
 
   private readonly mobPlates = new Map<string, PlateRefs>();
   private readonly npcPlates = new Map<string, { root: HTMLElement; badge: HTMLElement }>();
-  private lastSkillSig = '';
-  private skillSlots: HTMLElement[] = [];
-  private skillTimers: HTMLElement[] = [];
   private lastBuffHtml = '';
   private lastDebuffSig = '';
   private lastQuestTrackerHtml = '';
@@ -249,6 +244,7 @@ export class HudController {
       setModal: (next) => this.setModal(next),
       pushToast: (...args) => this.pushToast(...args),
       isAdmin: () => this.authUser?.role === 'admin',
+      keybinds: () => this.keybinds,
     };
     this.hasLocalSave = hasSave;
     this.draftAudio = { ...audioSettings };
@@ -690,7 +686,7 @@ export class HudController {
     this.playerPinDist = container.querySelector('[data-role="player-pin-dist"]')!;
     this.debugPanel = container.querySelector('[data-role="debug-panel"]')!;
     this.debugBody = container.querySelector('[data-role="debug-body"]')!;
-    this.skillDock = container.querySelector('[data-role="skill-dock"]')!;
+    this.skillDock = new SkillDock(container, host);
     this.debuffDock = container.querySelector('[data-role="debuff-dock"]')!;
     this.minimapLabel = container.querySelector('[data-role="minimap-label"]')!;
     this.minimapLevel = container.querySelector('[data-role="minimap-level"]')!;
@@ -1132,7 +1128,7 @@ export class HudController {
     this.keybinds = { ...this.keybinds, [action]: e.code };
     this.cancelKeybindListen();
     this.callbacks.onUpdateKeybinds(this.keybinds);
-    this.lastSkillSig = '';
+    this.skillDock.invalidate();
     this.renderKeybindsPane();
     this.pushToast(`Rebound ${KEYBIND_META.find((m) => m.action === action)?.label ?? action} → [${formatKeyCode(e.code)}]`, 'info');
   };
@@ -1201,7 +1197,7 @@ export class HudController {
       this.cancelKeybindListen();
       this.keybinds = { ...DEFAULT_KEYBINDS };
       this.callbacks.onUpdateKeybinds(this.keybinds);
-      this.lastSkillSig = '';
+      this.skillDock.invalidate();
       this.renderKeybindsPane();
       this.pushToast('Keyboard bindings reset to defaults!', 'info');
     });
@@ -1762,7 +1758,7 @@ export class HudController {
       b.addEventListener('click', () => {
         const tier = Number(b.getAttribute('data-activate-tier')) as 1 | 2 | 3;
         this.callbacks.onSetJobTier(tier);
-        this.lastSkillSig = '';
+        this.skillDock.invalidate();
         this.renderCharacterModal(player);
       });
     });
@@ -1778,7 +1774,7 @@ export class HudController {
         const count = Number(b.getAttribute('data-count') || '1');
         const tier = Number(b.getAttribute('data-up-tier') || '1') as 1 | 2 | 3;
         this.callbacks.onUpgradeSkill(tier, Number(b.getAttribute('data-up-skill')) as 0 | 1 | 2 | 3, count);
-        this.lastSkillSig = '';
+        this.skillDock.invalidate();
         this.renderCharacterModal(player);
       });
     });
@@ -1792,46 +1788,6 @@ export class HudController {
   toggleDebug(): void {
     this.debugVisible = !this.debugVisible;
     this.debugPanel.classList.toggle('hidden', !this.debugVisible);
-  }
-
-  private ensureSkillDockBuilt(player: Readonly<PlayerState>): void {
-    const keySig = `${this.keybinds.skill0}_${this.keybinds.skill1}_${this.keybinds.skill2}_${this.keybinds.skill3}`;
-    const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.weaponStars}_${player.skillRanks.join('/')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
-    if (this.lastSkillSig === sig) return;
-    this.lastSkillSig = sig;
-
-    const slotHints = [
-      `${formatKeyCode(this.keybinds.skill0)} / LMB`,
-      `${formatKeyCode(this.keybinds.skill1)} / RMB`,
-      formatKeyCode(this.keybinds.skill2),
-      formatKeyCode(this.keybinds.skill3),
-    ];
-
-    const skills = getActiveClassSkills(player.className, player.jobTier);
-    const mountLocked = isMountCombatLocked(player);
-    this.skillDock.innerHTML = skills
-      .map((s) => {
-        const unlocked = isSkillUnlocked(player, s.slot);
-        const reqLv = skillRankReqLevel(player.jobTier, s.slot);
-        const levelOk = player.level >= reqLv;
-        const dmg = getScaledSkillDamage(s, player);
-        const costTxt = s.mpCost > 0 ? `${s.mpCost}MP · ` : '';
-        const linesTxt = s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : s.shots && s.shots > 1 ? `×${s.shots}` : '';
-        const lockedTxt = levelOk ? 'Put a skill point in to unlock' : `Unlocks at Level ${reqLv}`;
-        return `
-          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}" title="${unlocked ? s.name : `${s.name}: ${lockedTxt}`}">
-            <div class="skill-icon" aria-hidden="true">${skillIconHtml(s.id, 32)}${unlocked && !mountLocked ? '' : '<span class="skill-lock-badge">🔒</span>'}</div>
-            <div class="skill-meta">
-              <span class="skill-title">${s.name} ${unlocked ? `Lv.${skillRank(player, player.jobTier, s.slot)}` : levelOk ? '(Lv.0)' : `(Lv.${reqLv})`}</span>
-              <span class="skill-sub">${mountLocked ? 'Locked while mounted' : unlocked ? `${slotHints[s.slot]} · ${costTxt}${dmg.min}-${dmg.max}${linesTxt}` : lockedTxt}</span>
-            </div>
-            <div class="skill-cd-overlay hidden" data-skill-cd="${s.slot}"></div>
-          </div>
-        `;
-      })
-      .join('');
-    this.skillSlots = Array.from(this.skillDock.querySelectorAll('[data-skill-slot]'));
-    this.skillTimers = Array.from(this.skillDock.querySelectorAll('[data-skill-cd]'));
   }
 
   updateWorldPlates(
@@ -2276,24 +2232,7 @@ export class HudController {
       this.npcPrompt.classList.add('hidden');
     }
 
-    this.ensureSkillDockBuilt(player);
-    const skills = getActiveClassSkills(player.className, player.jobTier);
-    for (let i = 0; i < 4; i++) {
-      const slotEl = this.skillSlots[i];
-      const cdEl = this.skillTimers[i];
-      const cd = player.skillCooldowns[i];
-      const unlocked = isSkillUnlocked(player, i);
-      const enoughMp = player.mp >= skills[i].mpCost;
-      slotEl?.classList.toggle('disabled', !unlocked || (!enoughMp && cd <= 0.01));
-      if (cdEl) {
-        if (unlocked && !isMountCombatLocked(player) && cd > 0.01) {
-          cdEl.classList.remove('hidden');
-          cdEl.textContent = `${cd.toFixed(1)}s`;
-        } else {
-          cdEl.classList.add('hidden');
-        }
-      }
-    }
+    this.skillDock.update(player);
 
     if (this.debugVisible) {
       this.debugRefreshAccum += dt;
