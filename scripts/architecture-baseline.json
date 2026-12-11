@@ -4,7 +4,7 @@
     "src/render/scene.ts": 505,
     "src/ui/hud.ts": 585,
     "src/style.css": 10,
-    "src/sim/map.ts": 2812,
+    "src/sim/map.ts": 2452,
     "src/sim/player.ts": 2418
   },
   "grandfathered": [
