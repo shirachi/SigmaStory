@@ -44,6 +44,7 @@ import { addBlackOutline, OUTLINE_MAT } from './outline';
 import { ParticlePool } from './particlePool';
 import { SkillVfx } from './skillVfx';
 import { SnailMount } from './snailMount';
+import { TrainingDummies } from './trainingDummies';
 
 const CAMERA_YAW = Math.PI / 4;
 const CAMERA_HORIZ_DIST = Math.hypot(10.5, 10.5);
@@ -53,21 +54,6 @@ const VERTICAL_SPRITE_SCALE = 1 / CAMERA_COS_PITCH;
 const PROP_CHUNK = 16;
 const TERRAIN_CHUNK = 16;
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
-
-interface DummyVisual {
-  mesh: THREE.Mesh;
-  material: THREE.MeshBasicMaterial;
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  knockX: number;
-  knockZ: number;
-  bendZ: number;
-  bendVelZ: number;
-  bendX: number;
-  bendVelX: number;
-  flashTimer: number;
-}
 
 interface MobVisual {
   mesh: THREE.Mesh;
@@ -139,7 +125,6 @@ export class GameRenderer {
   private readonly waterMeshes: Array<{ mesh: THREE.Mesh; tex: THREE.CanvasTexture; baseY: number; isLava: boolean; cx: number; cz: number }> = [];
   private readonly particles: ParticlePool;
   private readonly effects: CombatEffects;
-  private readonly dummies = new Map<string, DummyVisual>();
   private readonly mobVisuals = new Map<string, MobVisual>();
   private readonly enrageGlowGeo = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
   private readonly enrageGlowMat = new THREE.MeshBasicMaterial({
@@ -147,6 +132,7 @@ export class GameRenderer {
   });
   private readonly ambience: Ambience;
   private readonly drops: DropVisuals;
+  private readonly dummies = new TrainingDummies();
   private readonly propChunks = new Map<number, THREE.Group>();
   private readonly terrainChunks = new Map<number, THREE.Group>();
   private readonly terrainRoot = new THREE.Group();
@@ -448,7 +434,7 @@ export class GameRenderer {
 
     this.particles.update(dt);
     this.effects.update(dt);
-    this.updateDummies(dt);
+    this.dummies.update(dt);
     this.updatePropChunkVisibility(player.x, player.z);
     this.updateMobs(snapshot.mobs, player.x, player.z);
     this.drops.update(snapshot.drops, this.elapsedTime);
@@ -545,7 +531,7 @@ export class GameRenderer {
         this.cameraLockTimer = ev.duration;
         break;
       case 'dummy_hit':
-        this.triggerDummyHit(ev.propId, ev.hitDirX, ev.hitDirZ);
+        this.dummies.hit(ev.propId, ev.hitDirX, ev.hitDirZ);
         this.particles.spawnBurst(ev.x, ev.y - 0.55, ev.z, ev.isFlaming ? 9 : 5, ev.isFlaming ? 0xff7b00 : 0xffe066);
         break;
       case 'mob_hit':
@@ -620,39 +606,6 @@ export class GameRenderer {
       : target > this.hotDogGatePose ? Math.min(1, this.hotDogGatePose + dt * 0.8) : Math.max(0, this.hotDogGatePose - dt * 0.8);
     for (const guard of this.hotDogGuards) poseHotDogGuard(guard, this.hotDogGatePose);
     this.renderer.shadowMap.needsUpdate = true;
-  }
-
-  private triggerDummyHit(propId: string, hitDirX: number, hitDirZ: number): void {
-    const dummy = this.dummies.get(propId);
-    if (!dummy) return;
-    dummy.knockX = hitDirX * 0.22;
-    dummy.knockZ = hitDirZ * 0.22;
-    dummy.bendZ = -hitDirX * 0.44;
-    dummy.bendVelZ = -hitDirX * 3.8;
-    dummy.bendX = hitDirZ * 0.34;
-    dummy.bendVelX = hitDirZ * 3.0;
-    dummy.flashTimer = 0.095;
-  }
-
-  private updateDummies(dt: number): void {
-    const springK = 190;
-    const damping = 12;
-    const knockReturn = 1 - Math.exp(-15 * dt);
-    for (const d of this.dummies.values()) {
-      d.knockX += (0 - d.knockX) * knockReturn;
-      d.knockZ += (0 - d.knockZ) * knockReturn;
-      d.bendVelZ += (-springK * d.bendZ - damping * d.bendVelZ) * dt;
-      d.bendZ += d.bendVelZ * dt;
-      d.bendVelX += (-springK * d.bendX - damping * d.bendVelX) * dt;
-      d.bendX += d.bendVelX * dt;
-      d.mesh.position.set(d.baseX + d.knockX, d.baseY, d.baseZ + d.knockZ);
-      d.mesh.rotation.z = d.bendZ;
-      d.mesh.rotation.x = d.bendX;
-      if (d.flashTimer > 0) {
-        d.flashTimer = Math.max(0, d.flashTimer - dt);
-        d.material.color.setHex(d.flashTimer > 0 ? 0xffe8a3 : 0xffffff);
-      }
-    }
   }
 
   private ensureMobVisual(mob: Readonly<MobState>): MobVisual {
@@ -2526,7 +2479,7 @@ export class GameRenderer {
           dGeo.translate(0, uprightH / 2, 0);
           const dMat = new THREE.MeshBasicMaterial({ map: this.tiles.dummy, transparent: true, alphaTest: 0.5 });
           const mesh = addBillboardProp(propsGroup, prop, dGeo, dMat, 0.85);
-          this.dummies.set(prop.id, {
+          this.dummies.visuals.set(prop.id, {
             mesh,
             material: dMat,
             baseX: prop.x,
