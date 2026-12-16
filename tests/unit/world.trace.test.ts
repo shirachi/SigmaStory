@@ -90,7 +90,7 @@ function begin(className: PlayerClass): Trace {
   world.resetForClass(className);
   const hero = world.player;
   hero.skillRanks = allRanks(1);
-  setHeroLevel(hero, 30);
+  setHeroLevel(hero, 35);
   return { hero, lines: [], events: [], target: null, ticks: 0, worldTick };
 }
 

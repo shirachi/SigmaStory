@@ -1,14 +1,12 @@
 import { skillIconHtml } from '../assets/skillIcons';
 import { getActiveClassSkills } from '../data/items';
 import { PlayerState } from '../sim/types';
-
 export class StatusEffects {
   private lastBuffHtml = '';
   private lastDebuffSig = '';
   private readonly buffRow: HTMLElement;
   private readonly comboPill: HTMLElement;
   private readonly debuffDock: HTMLElement;
-
   constructor(container: HTMLElement) {
     this.buffRow = container.querySelector('[data-role="buff-row"]')!;
     this.comboPill = container.querySelector('[data-role="combo-pill"]')!;
@@ -101,11 +99,13 @@ export class StatusEffects {
     }
 
     const chips: Array<{ text: string; cls: string }> = [];
+    const regalia=player.fourth?.effects.find(e=>e.kind==='regalia');
+    if(regalia)chips.push({text:`⚔ +50% ATK ${Math.ceil(regalia.life-regalia.age)}s`,cls:'buff-chip'});
     if (player.inWater) chips.push({ text: '🌊 SWIMMING', cls: 'buff-chip swim-chip' });
-    if (player.expBuffTimer > 0) chips.push({ text: `2x EXP ${Math.ceil(player.expBuffTimer)}s`, cls: 'buff-chip' });
-    if (player.atkBuffTimer > 0) chips.push({ text: `+6 ATK ${Math.ceil(player.atkBuffTimer)}s`, cls: 'buff-chip' });
-    if (player.defBuffTimer > 0) chips.push({ text: `+5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
-    if (player.speedBuffTimer > 0) chips.push({ text: `HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
+    if (player.expBuffTimer > 0) chips.push({ text: `✦ 2x EXP ${Math.ceil(player.expBuffTimer)}s`, cls: 'buff-chip' });
+    if (player.atkBuffTimer > 0) chips.push({ text: `⚔ +6 ATK ${Math.ceil(player.atkBuffTimer)}s`, cls: 'buff-chip' });
+    if (player.defBuffTimer > 0) chips.push({ text: `🛡 +5 DEF ${Math.ceil(player.defBuffTimer)}s`, cls: 'buff-chip' });
+    if (player.speedBuffTimer > 0) chips.push({ text: `➤ HASTE ${Math.ceil(player.speedBuffTimer)}s`, cls: 'buff-chip' });
     if (player.buffTimer > 0) {
       const roar = getActiveClassSkills(player.className, player.jobTier)[3];
       const icon = skillIconHtml(roar.kind === 'warcry_aoe' ? roar.id : 'w_war_cry', 14, 'buff-chip-icon');

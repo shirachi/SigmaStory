@@ -1,12 +1,10 @@
 import type { PlayerClass, SkillDef } from '../sim/types';
-import { CLASS_SKILLS, CLASS_SKILLS_TIER2, CLASS_SKILLS_TIER3 } from '../data/items';
-
+import { CLASS_SKILLS, CLASS_SKILLS_TIER2, CLASS_SKILLS_TIER3, CLASS_SKILLS_TIER4 } from '../data/items';
 export const SKILL_ICON_SIZE = 32;
 const S = SKILL_ICON_SIZE;
 const LO = 3, HI = S - 4;
 type Pt = readonly [number, number];
 type Ramp = readonly [string, string, string, string];
-
 const RAMPS: readonly Ramp[] = [
   ['#4a5368', '#8a96ad', '#c9d3e3', '#ffffff'],
   ['#8a5a14', '#d49a2a', '#f5cf5a', '#fff4c0'],
@@ -33,7 +31,6 @@ const STEEL = 0, GOLD = 1, FIRE = 2, ICE = 3, WATER = 4, ARCANE = 5, BOLT = 6, W
   WIND = 10, STAR = 11, CRIMSON = 12, WHITE = 13, SHELL = 14, SLUG = 15, BONE = 16, DARK = 17, STORM = 18, EMBER = 19;
 const FLAT = 1, NO_OUTLINE = 2, SOFT = FLAT | NO_OUTLINE;
 const INK = '#0d0a14';
-
 type Frame = 'Warrior' | 'Mage' | 'Archer' | 'Utility';
 const FRAMES: Record<Frame, { light: string; dark: string; inner: string; bg: readonly [string, string, string] }> = {
   Warrior: { light: '#ff9a78', dark: '#7a1e1e', inner: '#3a0e12', bg: ['#1c0d12', '#2c1218', '#431822'] },
@@ -41,25 +38,20 @@ const FRAMES: Record<Frame, { light: string; dark: string; inner: string; bg: re
   Archer: { light: '#b4e88a', dark: '#22561e', inner: '#0e2410', bg: ['#0b150d', '#122416', '#1c3822'] },
   Utility: { light: '#ffe49a', dark: '#6a4612', inner: '#2a1c08', bg: ['#16110a', '#241a10', '#3a2a16'] },
 };
-
 function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1, 7), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-
 function mix(a: string, b: string, t: number): [number, number, number] {
   const x = rgb(a), y = rgb(b);
   return [0, 1, 2].map((i) => Math.round(x[i] + (y[i] - x[i]) * t)) as [number, number, number];
 }
-
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const rad = (deg: number) => deg * Math.PI / 180;
-
 class Art {
   readonly mat = new Int8Array(S * S).fill(-1);
   readonly tone = new Int8Array(S * S);
   readonly flags = new Uint8Array(S * S);
-
   at(x: number, y: number): number { return x < 0 || y < 0 || x >= S || y >= S ? -1 : this.mat[y * S + x]; }
   set(x: number, y: number, m: number, flag = 0, tone = 0): void {
     x = Math.floor(x); y = Math.floor(y);
@@ -173,17 +165,13 @@ class Art {
     this.poly(pts, m, flag, tone);
   }
 }
-
 type Drawer = (k: Art) => void;
-
 function dir(x0: number, y0: number, x1: number, y1: number) {
   const len = Math.hypot(x1 - x0, y1 - y0) || 1;
   const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
   return { ux, uy, nx: -uy, ny: ux, len };
 }
-
 interface SwordSpec { w?: number; grip?: number; guard?: number; blade?: number; hilt?: number; edge?: number }
-
 function sword(k: Art, x0: number, y0: number, x1: number, y1: number, s: SwordSpec = {}): void {
   const { ux, uy, nx, ny } = dir(x0, y0, x1, y1);
   const w = s.w ?? 1.5, grip = s.grip ?? 5, g = s.guard ?? 3.4, blade = s.blade ?? STEEL, hilt = s.hilt ?? GOLD;
@@ -332,6 +320,18 @@ const DRAWERS: Record<string, Drawer> = {
     }
     flame(k, 15, 21, 2.2, 6);
   },
+  w4_flare:k=>{for(let i=0;i<3;i++)k.crescent(13,11,8+3*i,-37+i*12,137+i*8,3,[ICE,GOLD,FIRE][i]);star(k,21,9,5);},
+  w4_eclipse:k=>{k.ellipse(16,16,10,10,ARCANE);k.arc(16,16,11,11,0,360,2,GOLD);sword(k,7,25,24,6);},
+  w4_regalia:k=>{for(let i=-2;i<=2;i++)sword(k,16+i*2,24,16+i*6,5+i*i*1.9);star(k,16,20,6);},
+  w4_rift:k=>{bolt(k,[[23,4],[13,15],[19,16],[9,28]]);sword(k,4,22,28,10);star(k,19,14,5);},
+  a4_stream:k=>{for(let i=0;i<3;i++)arrow(k,5+i*4,19+i*4,19+i*4,5+i*4,{head:ICE,shaft:GOLD});},
+  a4_hunt:k=>{flame(k,13,26,8,20,4);for(let i=-1;i<=1;i++)arrow(k,13,24,17+i*10,5+Math.abs(i)*4,{head:i?FIRE:VENOM});},
+  a4_gale:k=>{k.crescent(16,15,11,0,313,4,WATER);for(let i=0;i<3;i++)arrow(k,13+i*6,6,6+i*6,25,{head:ICE});},
+  a4_spire:k=>{k.burst(16,21,9,4,8,FIRE);arrow(k,16,4,16,26,{head:GOLD,size:5});},
+  m4_prism:k=>{for(let i=-1;i<=1;i++)k.streak(4,25+i*4,27,6+i*4,2,[ARCANE,ICE,FIRE][i+1]);star(k,19,13,7);},
+  m4_shelf:k=>{for(let i=0;i<3;i++)k.crescent(10+i*6,16,9,85,360,5,[WATER,ICE,WATER][i]);snowflake(k,20,10,6);},
+  m4_wyrm:k=>{flame(k,11,25,7,21,5);k.crescent(16,16,11,-45,225,5,ICE);k.poly([[11,16],[25,7],[22,19],[13,21]],GOLD);star(k,18,16,3);},
+  m4_nova:k=>{for(let i=0;i<3;i++){k.streak(13+i*7,4,8+i*7,15+i*4,3,[FIRE,ICE,ARCANE][i]);k.ellipse(8+i*7,15+i*4,4,4,[FIRE,ICE,ARCANE][i]);}star(k,17,11,4);},
   w3_tempest_thrust: (k) => {
     for (const [y, x0] of [[9, 10], [23, 10]] as const) {
       k.streak(x0 - 6, y, 28, y, 1.3, WIND, SOFT, 1);
@@ -610,7 +610,7 @@ const DRAWERS: Record<string, Drawer> = {
 };
 
 const SKILL_BY_ID = new Map<string, SkillDef>();
-for (const table of [CLASS_SKILLS, CLASS_SKILLS_TIER2, CLASS_SKILLS_TIER3]) {
+for (const table of [CLASS_SKILLS, CLASS_SKILLS_TIER2, CLASS_SKILLS_TIER3, CLASS_SKILLS_TIER4]) {
   for (const cls of Object.keys(table) as PlayerClass[]) for (const skill of table[cls]) SKILL_BY_ID.set(skill.id, skill);
 }
 const FALLBACK_EMOJI: Record<string, string> = { double_jump: '↑', snail_mount: '🐌' };

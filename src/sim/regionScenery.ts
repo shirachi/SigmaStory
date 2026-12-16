@@ -6,6 +6,8 @@ export type SceneryForm = 'fan-tree'|'drift-tree'|'lantern-tree'|'willow'|'bonsa
 type Palette = readonly [string,string,string,string];
 type Theme = { forms: readonly SceneryForm[]; palette: Palette };
 
+const WALK_THROUGH_SCENERY = new Set<SceneryForm>(['grass', 'flowers', 'lichen', 'mushrooms', 'vents', 'arch']);
+
 const themes: Record<string,Theme> = {
   'training-meadow': {forms:['fan-tree','flowers','lichen','cairn','racks'],palette:['#54413b','#608153','#a9ba65','#e7a786']},
   'havenbrook-town': {forms:['bonsai','lantern-tree','urns','racks','flowers'],palette:['#59392e','#8a6452','#bf866b','#efba87']},
@@ -55,7 +57,7 @@ export function furnishRegions(tiles:MapTile[], props:MapProp[], zoneAt:(x:numbe
       placed.push({
         id:'scenery-'+region+'-'+placed.length,kind:'regional_scenery',x,z,baseY:tile.height,
         halfWidth:.55*size,halfDepth:.55*size,height:2*size,rotationY:rand()*Math.PI*2,
-        solid:false,standable:false,scenery:{form,palette:theme.palette,variant:Math.floor(rand()*4),size},
+        solid:!WALK_THROUGH_SCENERY.has(form),standable:false,scenery:{form,palette:theme.palette,variant:Math.floor(rand()*4),size},
       });
     }
     newProps.push(...placed);
@@ -79,7 +81,7 @@ export function furnishRegions(tiles:MapTile[], props:MapProp[], zoneAt:(x:numbe
       const size=.78+(i%3)*.26;
       const form=theme.forms[(cx+cz+i)%theme.forms.length];
       newProps.push({id:'thicket-'+cx+'-'+cz+'-'+i,kind:'regional_scenery',x,z,baseY:tile.height,
-        halfWidth:.52*size,halfDepth:.52*size,height:2*size,rotationY:a,solid:false,standable:false,
+        halfWidth:.52*size,halfDepth:.52*size,height:2*size,rotationY:a,solid:!WALK_THROUGH_SCENERY.has(form),standable:false,
         scenery:{form,palette:theme.palette,variant:i%4,size}});
     }
   }

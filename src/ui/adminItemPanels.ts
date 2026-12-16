@@ -107,7 +107,7 @@ export class AdminItemPanels {
     if (tabsEl) tabsEl.innerHTML = this.adminTabBarHtml('admin-pick-tab', this.adminPickTab, adminTabCounts(ITEMS));
     this.adminBody.querySelector('[data-admin-pick-slot]')?.classList.toggle('hidden', this.adminPickTab !== 'equipment');
     const matches = sortAdminItems(ITEMS.filter((it) => adminItemMatches(it, this.adminPickTab, this.adminPickSlot, this.adminPickQuery)));
-    const maxRows = 80;
+    const maxRows = 250;
     const shown = matches.slice(0, maxRows);
     const rowsHtml = shown
       .map((def) => this.adminItemRowHtml(def, `<button type="button" class="pixel-btn admin-mini-btn primary" data-admin-give="${def.id}">+ Give</button>`))

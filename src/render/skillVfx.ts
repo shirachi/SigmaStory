@@ -1,5 +1,9 @@
+import {acquire,release} from './castPool';
+import {quality} from './combatBudget';
 import * as THREE from 'three';
-import { CastArt, arrowGeometry } from './castArt';
+import {modern} from './jade';
+import {shaft,varnish,DRAW_HEIGHT} from './flight';
+import { CastArt } from './castArt';
 import { breaker, fireCircle, tidalWake } from './elementalArt';
 import {
   CLASS_SKILLS_TIER3, TIDAL_APEX_BACK, TIDAL_REACH, TIDAL_WAVE_TIME, WING_CHARGE_TIME,
@@ -7,10 +11,8 @@ import {
 } from '../data/items';
 import { tidalFrontFromApex, tidalHalfWidth } from '../sim/tidalWave';
 import type { PlayerState, ProjectileState, SimEvent, SummonState } from '../sim/types';
-
 export type SparkFn = (x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life: number, gravity: number) => void;
 export type RingFn = (x: number, y: number, z: number, radius: number, color: number) => void;
-
 interface FadeFx {
   mesh: THREE.Mesh;
   life: number;
@@ -24,14 +26,12 @@ interface FadeFx {
   reach: number;
   done: boolean;
 }
-
 interface FallingArrow {
   mesh: THREE.Mesh;
   delay: number;
   floorY: number;
   impact: boolean;
 }
-
 interface Sword {
   group: THREE.Group;
   blade: THREE.Mesh;
@@ -42,14 +42,12 @@ interface Sword {
   baseColor: number;
   side: number;
 }
-
 interface ShotVisual {
   group: THREE.Group;
   kind: 'arrow' | 'venom_arrow' | 'flame_arrow' | 'comet_arrow' | 'ice_javelin' | 'fireball' | 'arcane_bolt';
   seen: number;
   tail?: THREE.Mesh;
 }
-
 interface CenturionRig {
   group: THREE.Group;
   body: THREE.Group;
@@ -57,10 +55,10 @@ interface CenturionRig {
   arm: THREE.Mesh;
   yaw: number;
 }
-
 const MAX_FADE_FX = 40;
 const MAX_FALLING_ARROWS = 36;
 const ARROWS_PER_RING = 14;
+import { BEAM_SCALE } from '../data/fourthJob';
 const BEAM_REACH = CLASS_SKILLS_TIER3.Mage[0].reach;
 const WING_HALF_ARC = (WING_SCISSOR_HALF_ARC_DEG * Math.PI) / 180;
 const SHEAR_TIME = 0.16;
@@ -92,7 +90,6 @@ const ARC_THICKNESS = 0.3;
 const CROSS_ARC_HALF = 0.62;
 const tmpVec = new THREE.Vector3();
 const tmpColor = new THREE.Color();
-
 interface WingPose {
   x: number;
   y: number;
@@ -105,7 +102,6 @@ interface WingPose {
   hub: number;
   trailIn: number;
 }
-
 interface SwordTrail {
   mesh: THREE.Mesh;
   position: THREE.BufferAttribute;
@@ -158,7 +154,7 @@ export class SkillVfx {
   private readonly foamGeo = breaker(true);
   private readonly pulseDiscGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
   private readonly pulseRingGeo = new THREE.RingGeometry(0.88, 1, 64).rotateX(-Math.PI / 2);
-  private readonly fallingArrowGeo = arrowGeometry(0xf7cf74).rotateZ(-Math.PI/2);
+  private readonly fallingArrowGeo = shaft('comet_arrow').rotateZ(-Math.PI/2);
   private readonly beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8).rotateZ(-Math.PI / 2).translate(0.5, 0, 0);
 
   private readonly thrustMat = new THREE.MeshBasicMaterial({ color: 0xf1f7ff, transparent: true, opacity: 0.95, depthWrite: false });
@@ -168,7 +164,7 @@ export class SkillVfx {
     color: 0xff4a00, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
   private readonly pulseRingMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
-  private readonly arrowMat = new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+  private readonly arrowMat = varnish();
 
   private readonly gripGeo = new THREE.BoxGeometry(0.34, 0.07, 0.07).translate(-0.17, 0, 0);
   private readonly pommelGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(-0.38, 0, 0);
@@ -224,8 +220,8 @@ export class SkillVfx {
   private readonly eyeMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
   private readonly whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  private readonly arrowShapes = {arrow:arrowGeometry(0xf1e1bc), flame_arrow:arrowGeometry(0xf07b3e),
-    venom_arrow:arrowGeometry(0x7dd687),comet_arrow:arrowGeometry(0xf4c65c)};
+  private readonly arrowShapes = {arrow:shaft('arrow'), flame_arrow:shaft('flame_arrow'),
+    venom_arrow:shaft('venom_arrow'),comet_arrow:shaft('comet_arrow')};
   private readonly flareCore = new THREE.SphereGeometry(.24,16,10).scale(1.5,1,1);
   private readonly boltCore = new THREE.OctahedronGeometry(.24).scale(2.2,.8,.8);
   private readonly flareMetal = new THREE.MeshBasicMaterial({color:0xffe59d});
@@ -570,7 +566,7 @@ export class SkillVfx {
   private addFade(kind: FadeFx['kind'], mat: THREE.MeshBasicMaterial, geo: THREE.BufferGeometry, x: number, y: number, z: number,
     angle: number, from: number, to: number, reach: number, maxLife: number): FadeFx | null {
     if (this.fx.length >= MAX_FADE_FX) return null;
-    const mesh = new THREE.Mesh(geo, mat.clone());
+    const mesh=acquire(geo,mat);
     mesh.position.set(x, y, z);
     mesh.rotation.y = -angle;
     if (kind === 'wave') {
@@ -593,7 +589,7 @@ export class SkillVfx {
       const mat = f.mesh.material as THREE.MeshBasicMaterial;
       if (f.life >= f.maxLife) {
         this.scene.remove(f.mesh);
-        mat.dispose();
+        release(f.mesh);
         this.fx.splice(i, 1);
         continue;
       }
@@ -616,6 +612,7 @@ export class SkillVfx {
         f.mesh.scale.setScalar(s);
         mat.opacity = (t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5) * (f.mesh.geometry === this.pulseDiscGeo ? 0.42 : 0.95);
       }
+      mat.opacity*=quality.effects;
     }
   }
 
@@ -650,7 +647,7 @@ export class SkillVfx {
   }
 
   private updateBeam(player: Readonly<PlayerState>, dt: number, time: number): void {
-    const lit = player.className === 'Mage' && player.jobTier === 3 && player.beamTimer > 0 && !player.dead;
+    const lit = player.className === 'Mage' && player.jobTier >= 3 && player.beamTimer > 0 && !player.dead;
     this.beamCore.visible = this.beamHalo.visible = this.beamBraid.visible = lit;
     if (!lit) return;
     const dx = Math.cos(player.beamAngle);
@@ -660,6 +657,7 @@ export class SkillVfx {
     const z = player.z + dz * 0.45;
     const pulse = 1 + Math.sin(time * 38) * 0.18;
     this.beamBraid.position.set(x,y,z);
+    this.beamBraid.scale.setScalar(player.jobTier===4 ? BEAM_SCALE : 1);
     this.beamBraid.rotation.order='YXZ'; this.beamBraid.rotation.set(time*6,-player.beamAngle,0);
     this.placeBeam(this.beamCore, x, y, z, player.beamAngle, 0.075 * pulse);
     this.placeBeam(this.beamHalo, x, y, z, player.beamAngle, 0.21 * pulse);
@@ -672,7 +670,7 @@ export class SkillVfx {
   private placeBeam(mesh: THREE.Mesh, x: number, y: number, z: number, angle: number, radius: number): void {
     mesh.position.set(x, y, z);
     mesh.rotation.y = -angle;
-    mesh.scale.set(BEAM_REACH, radius, radius);
+    mesh.scale.set(BEAM_REACH, radius, radius).multiplyScalar(this.beamBraid.scale.x);
   }
 
   private updateWings(player: Readonly<PlayerState>, dt: number, time: number): void {
@@ -962,7 +960,8 @@ export class SkillVfx {
         this.shots.set(p.id, shot);
       }
       shot.seen = this.frame;
-      shot.group.position.set(p.x, p.y, p.z);
+      const y=p.y+(modern&&p.style in this.arrowShapes?DRAW_HEIGHT-.72:0);
+      shot.group.position.set(p.x,y,p.z);
       shot.group.rotation.y = -Math.atan2(p.vz, p.vx);
       shot.group.rotation.order='YXZ';
       const magic=p.style==='fireball'||p.style==='arcane_bolt';
@@ -970,12 +969,12 @@ export class SkillVfx {
       if(magic)shot.group.scale.setScalar(p.style==='fireball' ? p.radius*2.65 : 1.25);
       if(!shot.tail && p.style!=='arrow' && Math.random()<dt*21){
         const color=p.style==='arcane_bolt'?0xbda0ff:p.style==='ice_javelin'?0xa1e9ff:p.style==='venom_arrow'?0x9add64:0xffa24a;
-        this.spark(p.x-p.vx*.035,p.y,p.z-p.vz*.035,0,.45,0,color,.32,.3);
+        this.spark(p.x-p.vx*.035,y,p.z-p.vz*.035,0,.45,0,color,.32,.3);
       }
       if (shot.tail) {
         shot.tail.scale.set(1 + Math.sin(time * 40) * 0.12, 1, 1);
         if (Math.random() < dt * 40) {
-          this.spark(p.x - p.vx * 0.04, p.y, p.z - p.vz * 0.04, (Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8,
+          this.spark(p.x - p.vx * 0.04, y, p.z - p.vz * 0.04, (Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8,
             Math.random() < 0.5 ? 0xffd43b : 0xff922b, 0.32, 0.5);
         }
       } else if (p.style === 'ice_javelin' && Math.random() < dt * 8) {

@@ -63,7 +63,8 @@ export function addLandmarks(map:TerrainMap, zoneAt:(x:number,z:number)=>string)
       if(hump>.22) t.surface=landscape.surface;
       if(tx%4===0&&tz%5===0&&r>.33&&r<.97&&unit(tx,tz)>.45) {
         const scale=.65+unit(tz,tx);
-        place(landscape.prop,tx+.22+unit(tx,tz)*.54,tz+.20+unit(tz,tx)*.56,scale*.48,scale*.48,scale*2.9,'ridge-'+i+'-'+tx+'-'+tz,
+        const radiusScale=landscape.prop==='boulder_large'?1.05:landscape.prop==='rock_spire'?.72:.65;
+        place(landscape.prop,tx+.22+unit(tx,tz)*.54,tz+.20+unit(tz,tx)*.56,scale*radiusScale,scale*radiusScale,scale*2.9,'ridge-'+i+'-'+tx+'-'+tz,
           {standable:landscape.prop==='boulder_large'||landscape.prop==='rock_spire'});
       }
     }
@@ -126,7 +127,7 @@ export function addLandmarks(map:TerrainMap, zoneAt:(x:number,z:number)=>string)
       const castle=isCastle&&i===0;
       place(castle?'xenon_castle':alien?'xenon_home':'house',hx,hz,castle?5.7:1.75,castle?3.7:1.35,castle?8.3:3.05,
         'hamlet-'+id+'-'+i,{rotationY:Math.atan2(x-hx,z-hz),settlementId:id});
-      if(!castle)place(alien?'alien_spire':'lantern',hx+Math.cos(a)*2.8,hz-Math.sin(a)*2.8,.24,.24,1.7,'hamlet-light-'+id+'-'+i,{solid:false});
+      if(!castle)place(alien?'alien_spire':'lantern',hx+Math.cos(a)*2.8,hz-Math.sin(a)*2.8,.24,.24,1.7,'hamlet-light-'+id+'-'+i,{solid:alien});
     }
     const square:PropKind=alien?'alien_spire':frost||wooded?'brazier':reed?'barrel':ash?'pottery_rack':id==='star-houses'?'crystal_lamp':'town_well';
     place(square,x,z,.70,.70,2.1,'hamlet-well-'+id);

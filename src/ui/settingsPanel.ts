@@ -3,12 +3,11 @@ import { clampBrightness, loadDisplaySettings } from '../displaySettings';
 import { DEFAULT_KEYBINDS, formatKeyCode, KEYBIND_META, KeybindAction, KeybindMap } from '../input/keybinds';
 import { FrameCap, normalizeFrameCap } from '../render/framePacing';
 import { HudHost } from './hudHost';
-
+import {preferences} from './layout';
 export interface SettingsHooks {
   openAdmin(): void;
   returnToTitle(): void;
 }
-
 export class SettingsPanel {
   returnToMenuFromSettings = false;
   keybinds: KeybindMap;
@@ -37,7 +36,6 @@ export class SettingsPanel {
   private draftBrightness = loadDisplaySettings().brightness;
   private settingsDirty = false;
   private readonly settingsBackdrop: HTMLElement;
-
   constructor(
     container: HTMLElement,
     private readonly host: HudHost,
@@ -57,17 +55,14 @@ export class SettingsPanel {
     this.settingsApplyBar = container.querySelector('[data-role="settings-apply-bar"]')!;
     this.settingsApplyStatus = container.querySelector('[data-role="settings-apply-status"]')!;
     this.settingsAdminBtn = container.querySelector('[data-btn="open-admin-settings"]') as HTMLButtonElement;
-
     this.renderKeybindsPane();
     this.applySettingsTab();
     this.bindEvents(container);
   }
-
   setAdmin(isAdmin: boolean): void {
     this.settingsAdminBtn.classList.toggle('hidden', !isAdmin);
     this.settingsAdminTravelWrap.classList.toggle('hidden', !isAdmin);
   }
-
   private bindEvents(container: HTMLElement): void {
     const openSettingsFromMenu = () => {
       this.host.callbacks.onUiClick();
@@ -78,7 +73,6 @@ export class SettingsPanel {
     };
     container.querySelector('[data-btn="open-settings-from-menu"]')?.addEventListener('click', openSettingsFromMenu);
     container.querySelector('[data-btn="open-settings-from-menu-ready"]')?.addEventListener('click', openSettingsFromMenu);
-
     container.querySelector('[data-btn="settings-admin-travel-go"]')?.addEventListener('click', () => {
       if (!this.host.isAdmin()) return;
       this.host.callbacks.onUiClick();
@@ -86,7 +80,6 @@ export class SettingsPanel {
       this.host.setModal(null);
       this.host.callbacks.onAdminFastTravel(pointId);
     });
-
     container.querySelectorAll('[data-settings-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.host.callbacks.onUiClick();
@@ -95,12 +88,10 @@ export class SettingsPanel {
         this.applySettingsTab();
       });
     });
-
     container.querySelector('[data-btn="settings"]')?.addEventListener('click', () => {
       this.host.callbacks.onUiClick();
       this.toggleSettings();
     });
-
     container.querySelector('[data-btn="close-settings"]')?.addEventListener('click', () => {
       this.host.callbacks.onUiClick();
       this.cancelKeybindListen();
@@ -133,6 +124,12 @@ export class SettingsPanel {
       this.settingsApplyStatus.classList.add('dirty');
     };
 
+    const commit=preferences(container,markSettingsDirty,(resolution,shadows)=>{
+      this.draftPixelScale=resolution;this.draftShadows=shadows;
+      container.querySelector('[data-setting-toggle="shadows"]')!.textContent=shadows?'ON':'OFF';
+    },()=>this.host.setModal(null));
+    this.currentPixelScale=this.draftPixelScale;this.shadowsEnabled=this.draftShadows;
+    this.host.callbacks.onUpdateGraphics({pixelScale:this.currentPixelScale,shadows:this.shadowsEnabled});
     const bindRange = (attr: string, key: 'master' | 'bgm' | 'sfx') => {
       const el = container.querySelector(`[data-setting="${attr}"]`) as HTMLInputElement | null;
       el?.addEventListener('input', () => {
@@ -214,6 +211,7 @@ export class SettingsPanel {
     container.querySelector('[data-btn="apply-settings"]')?.addEventListener('click', () => {
       this.host.callbacks.onUiClick();
       this.host.callbacks.onUpdateAudio({ ...this.draftAudio });
+      commit(this.draftPixelScale,this.draftShadows);
       this.currentPixelScale = this.draftPixelScale;
       this.shadowsEnabled = this.draftShadows;
       this.screenShakeEnabled = this.draftShake;
@@ -272,6 +270,8 @@ export class SettingsPanel {
     this.settingsKeybindsPane.classList.toggle('hidden', this.settingsTab !== 'keybinds');
     this.settingsAudioPane.classList.toggle('hidden', this.settingsTab !== 'audio');
     this.settingsAudioPane.style.display = this.settingsTab === 'audio' ? 'flex' : 'none';
+    const move=this.settingsVideoPane.querySelector<HTMLButtonElement>('.quality-tools button');
+    if(move)move.hidden=this.returnToMenuFromSettings;
     this.settingsVideoPane.classList.toggle('hidden', this.settingsTab !== 'video');
     this.settingsVideoPane.style.display = this.settingsTab === 'video' ? 'flex' : 'none';
     const showApply = this.settingsTab === 'audio' || this.settingsTab === 'video';

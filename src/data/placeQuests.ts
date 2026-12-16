@@ -1,4 +1,5 @@
 import type { PlayerClass, QuestDef } from '../sim/types';
+import { sideQuestXpForLevel } from '../sim/xpTables';
 import { payFor, type Step } from './townQuests';
 
 const gear = (Warrior: string, Mage: string, Archer: string): Record<PlayerClass, string> => ({ Warrior, Mage, Archer });
@@ -36,7 +37,7 @@ export const ICE_SHRINE_QUESTS = line('ice_shrine', 'The Man in the Ice', [
   { giver: OLENA, name: 'Furs for the Long Night', level: 8, deliver: 'snow_fur_pelt', count: 5, from: 'snow_goblin', zones: FROST,
     text: 'Whatever happens in there, the man inside will be cold when it is over. Bring 5 Snow Goblin Pelts and I will sew him a proper coat.' },
   { giver: OLENA, name: 'Stay When He Says Run', level: 9, kill: 'rimebound_yaroslav', count: 1, zones: FROST,
-    pay: { rewardXp: 750, rewardGold: 600 },
+    pay: { rewardXp: sideQuestXpForLevel(9), rewardGold: 600 },
     items: [{ itemId: 'hp_pot_m', qty: 5 }],
     text: 'Go inside and speak to Yaroslav. He will beg you to run. Do not. Break the ice that holds him, and do not let it break you.' },
   { giver: YAROSLAV, name: 'Something Warm', level: 10, talk: 'frost_wolf',

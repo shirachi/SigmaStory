@@ -1,3 +1,6 @@
+import {movingModel} from '../movingModels';
+import {models,outlined,changed} from '../jade';
+import {JadeWorld} from '../jadeWorld';
 import { GameMap } from '../../sim/types';
 import { COURTYARD_MATERIAL, courtyardPropGeometry } from '../courtyardArt';
 import { addBlackOutline, OUTLINE_MAT } from '../outline';
@@ -16,7 +19,8 @@ import { buildTownFurnitureProp } from './townFurniture';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWorld): void {
+export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWorld): JadeWorld {
+  const jade=new JadeWorld();
   const getChunkGroup = (x: number, z: number): THREE.Group => {
     const cx = Math.floor(x / PROP_CHUNK);
     const cz = Math.floor(z / PROP_CHUNK);
@@ -34,11 +38,13 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
   const courtyardChunkGeos = new Map<number, THREE.BufferGeometry[]>();
   const courtyardOutlines = new Map<number,THREE.BufferGeometry[]>();
   const staticRoots=new Map<THREE.Group,THREE.Object3D[]>();
-  const batchable=new Set(['tree','tree_pine','tree_snow_pine','tree_dead','bush','rock','rock_spire','boulder_large','flower_bed','fence_h','fence_v']);
+  const batchable=new Set(['tree','tree_pine','tree_snow_pine','tree_dead','bush','rock','rock_spire','boulder_large','flower_bed','log_bench','ice_crystal','hay_bale','bounce_shroom','coral_arch','fence_h','fence_v','broken_pillar','pillar','brazier','obsidian_crystal','plum_tree','bamboo','tea_bush','reeds']);
 
   for (let pi = 0; pi < map.props.length; pi++) {
     const prop = map.props[pi];
-    const propsGroup = getChunkGroup(prop.x, prop.z);
+    const chunk=getChunkGroup(prop.x,prop.z);
+    const alternate=jade.route(prop,pi,chunk);
+    const propsGroup=alternate??chunk;
     const landmarkGeo = placeLandmarkGeometry(prop);
     if (landmarkGeo && isTallLandmark(prop)) {
       const tall = new THREE.Group();
@@ -49,11 +55,32 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
       body.receiveShadow = true;
       tall.add(body);
       addBlackOutline(body, 1.06, 1.012, 1.06);
+      const site=models.get('Tower_'+prop.id.replaceAll('-','_'));
+      if(site){
+        const replacement=outlined(site.clone());
+        replacement.position.copy(body.position);
+        replacement.rotation.y=prop.rotationY??0;
+        replacement.scale.set(prop.halfWidth,prop.height,prop.halfDepth);
+        tall.add(replacement);
+        changed(on=>{replacement.visible=on;body.visible=!on;});
+      }
       chunks.tallLandmarks.push(tall);
       continue;
     }
     const courtyardGeo = landmarkGeo ?? regionalBuildingGeometry(prop) ?? regionalScenery(prop) ?? courtyardPropGeometry(prop) ?? pizzaPropGeometry(prop);
     if (courtyardGeo) {
+      if(alternate){
+        const item=new THREE.Mesh(courtyardGeo,COURTYARD_MATERIAL);
+        item.castShadow=item.receiveShadow=true;
+        alternate.add(item);
+        courtyardGeo.computeBoundingBox();
+        const c=courtyardGeo.boundingBox!.getCenter(new THREE.Vector3());
+        const shell=new THREE.Mesh(courtyardGeo,OUTLINE_MAT);
+        shell.scale.set(1.047,1.035,1.047);
+        shell.position.copy(c).sub(c.clone().multiply(shell.scale));
+        alternate.add(shell);
+        continue;
+      }
       const cx = Math.floor(prop.x / PROP_CHUNK);
       const cz = Math.floor(prop.z / PROP_CHUNK);
       const key = cz * 256 + cx;
@@ -95,7 +122,8 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
       });
       for(const mesh of detail)addBlackOutline(mesh,1.035,1.035,1.035);
     }
-    if(batchable.has(prop.kind)){
+    if(!alternate)movingModel(prop,added,world);
+    if(!alternate&&batchable.has(prop.kind)){
       let roots=staticRoots.get(propsGroup);
       if(!roots){roots=[];staticRoots.set(propsGroup,roots);}
       roots.push(...added);
@@ -121,5 +149,7 @@ export function buildWorldProps(map: GameMap, chunks: WorldChunks, world: PropWo
     for(const geo of geos)geo.dispose();
     if(outline)chunks.propChunks.get(key)?.add(new THREE.Mesh(outline,OUTLINE_MAT));
   }
+  jade.finish(map,getChunkGroup);
   chunks.update(map.spawn.x, map.spawn.z);
+  return jade;
 }

@@ -14,7 +14,8 @@ const MAIN_QUESTS_BY_ID = new Map(MAIN_QUESTS.map(q => [q.id, q]));
 export const MAIN_GATE_QUEST_ID = MAIN_QUESTS.find(q => q.rewardItems?.some(r => r.itemId === 'q_xenon_gate_key'))?.id;
 
 export function syncMainLine(player: PlayerState, events: SimEvent[], justCompleted?: string): QuestDef | null {
-  if (!player.quests.some(q => MAIN_IDS.has(q.questId))) {
+  const starting = !player.quests.some(q => MAIN_IDS.has(q.questId));
+  if (starting && !player.journal.conversations.pathOffer) {
     const start = mainBracketStart(player.level);
     const first = MAIN_QUESTS.findIndex(q => q.minLevel >= start);
     const skipped = first < 0 ? MAIN_QUESTS.length : first;
@@ -32,8 +33,9 @@ export function syncMainLine(player: PlayerState, events: SimEvent[], justComple
     }
     return null;
   }
-  player.quests.push({ questId: next.id, status: 'active', count: next.objectiveType === 'talk' ? 1 : 0 });
-  events.push({ type: 'toast', text: questLabel(next), tone: 'epic' });
+  if (!justCompleted || MAIN_IDS.has(justCompleted)) {
+    events.push({ type: 'toast', text: 'Available in Quests [V] · ' + questLabel(next), tone: 'info' });
+  }
   return next;
 }
 

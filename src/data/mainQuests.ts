@@ -1,4 +1,5 @@
 import type { MobKind, QuestDef } from '../sim/types';
+import { mainQuestXpForLevel } from '../sim/xpTables';
 import { payFor } from './townQuests';
 
 type Reward = { itemId: string; qty: number };
@@ -18,31 +19,31 @@ const TRAVELLER_THRONE = 'npc_path_traveller_throne';
 
 export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: TRAVELLER, name: 'Waking in the Tall Grass', level: 1, talk: 'slime',
-    text: 'You open your eyes in the tall grass of the Training Meadow with no memory of who you are or how you got here. A traveller in a plain cloak sits on a stone nearby, as if he has been waiting for you to wake. Speak with him.',
+    text: 'You wake in the Training Meadow. You remember no name, no home. In your fist is a scrap of paper in your own handwriting. “If I forget, find the others.” A traveller on a stone offers you half his bread. Ask him who brought you here.',
     items: [{ itemId: 'apple_snack', qty: 3 }] },
   { giver: 'npc_spawn_wizard', name: 'Ask the Old Wizard', level: 1, talk: 'slime',
-    text: '“Who you were can wait,” the traveller said kindly. “Who you become is the better question.” He pointed you toward Wizard Aldric, who teaches every newcomer in the meadow. Ask Aldric what he makes of a hero who woke up out of nowhere.',
+    text: '“You did,” the traveller says. “You walked in carrying someone.” Then why is there only one set of footprints? Ask Wizard Aldric by the training dummies who else arrived this morning.',
     items: [{ itemId: 'hp_pot_s', qty: 3 }] },
   { giver: 'npc_hb_archivist', name: 'The Town on the Hill', level: 2, visit: 'havenbrook-town', ref: 'slime',
-    text: 'Aldric has trained a thousand beginners and never seen your face. “Havenbrook keeps a record of everyone who ever arrived,” he says. Walk north to Havenbrook Town and ask Archivist Pemberton whether your name is in any of his ledgers.' },
+    text: 'Aldric saw you come through the mist, arms wrapped around an empty coat. Its brass tag belongs to Havenbrook. Walk north to town and ask Archivist Pemberton to look up the number.' },
   { giver: 'npc_mentor', name: 'Strength Before Answers', level: 3, kill: 'slime', count: 10, zones: ['east-wilds'],
-    text: 'Pemberton searched every ledger twice and found no trace of you. Elder Marcus says answers come easier to those strong enough to go looking for them. Defeat 10 Slimes in the East Wilds and report back to him.',
+    text: 'The tag belongs to a child lost on the east road. Someone has cut her page out of the ledger. Clear 10 Slimes from the East Wilds so the search party can get through. Report to Elder Marcus.',
     items: [{ itemId: 'hp_pot_s', qty: 5 }] },
   { giver: 'npc_alchemist', name: 'A Tonic for Forgetting', level: 4, deliver: 'spore_cap', count: 6, from: 'mushroom', zones: ['east-wilds', 'whispering-woods'],
-    text: 'Alchemist Lyra swears she can brew a tonic for lost memories if you bring her 6 Glowing Spore Caps from the mushrooms of the East Wilds or Whispering Woods. She has also noticed the faint glow in your hands when you fight. “Everyone with a gift like that got it from somewhere,” she says.' },
+    text: 'Marcus found the child safe in her own bed. Her parents have forgotten they ever had a daughter. Bring Lyra 6 Glowing Spore Caps from mushrooms in the East Wilds or Whispering Woods. She wants to test a memory tonic.' },
   { giver: 'npc_friendly_goblin', name: 'Where the Snow Starts', level: 5, visit: 'frostpeak-mountains', ref: 'snow_slime',
-    text: 'Lyra’s tonic tasted of old socks and did nothing at all. Still, a hero should see the world. Climb west into the heart of the Frostpeak Mountains, then find Chef Snaggle, the friendly snow goblin who feeds every traveller who passes his pot.',
+    text: 'The tonic brings back one sound. A little girl is counting bells in the snow. Climb to the heart of the Frostpeak Mountains and find Chef Snaggle. His pot is the last warm stop on the pass.',
     items: [{ itemId: 'mp_pot_s', qty: 4 }] },
   { giver: 'npc_friendly_mushroom', name: 'Wings in the Woods', level: 7, kill: 'bat', count: 10, zones: ['whispering-woods'],
-    text: 'Snaggle sends you east with a full belly and a favour to ask. Elder Cap of the Whispering Woods is tired of Shadow Bats nesting in his hat. Defeat 10 Shadow Bats in the Whispering Woods and let Elder Cap know.' },
+    text: 'Snaggle fed a girl in a coat much too big for her. She left a folded note in Elder Cap’s hat. Clear 10 Shadow Bats from the Whispering Woods so he can get it back.' },
 
   { giver: 'npc_friendly_wolf', name: 'The Wolf Who Watches the Ridge', level: 8, visit: 'glacier-ridge', ref: 'frost_wolf',
-    text: 'Elder Cap says a talking wolf named Frostpaw watches every road over Glacier Ridge and forgets nothing. Climb to the heart of the ridge, then find Frostpaw and ask whether he saw you arrive.' },
+    text: 'Inside the note is a drawing of a wolf carrying a lantern. Elder Cap knows that wolf. Reach the heart of Glacier Ridge and ask Frostpaw which way the girl went.' },
   { giver: 'npc_snowline_finch', name: 'A Map With No Road', level: 9, deliver: 'wolf_fang', count: 5, from: 'frost_wolf', zones: ['glacier-ridge', 'frostpeak-mountains'],
-    text: 'Frostpaw never saw you, but the morning you woke he smelled cedar smoke and fresh bread drifting toward the meadow. Cartographer Finch of Snowline has mapped every path on the ridge and will check them all for you. Finch only asks for 5 Alpha Frost Fangs to pin the charts to the ice.',
+    text: 'Frostpaw followed her tracks to the edge of a cliff. There they simply stopped. Bring Cartographer Finch 5 Alpha Frost Fangs to pin down the charts in the wind.',
     items: [{ itemId: 'hp_pot_m', qty: 4 }] },
   { giver: 'npc_hollow_pilgrim', name: 'No Road Leads There', level: 10, visit: 'hollowvale-hamlet', ref: 'bat',
-    text: 'Finch’s maps are perfect, and not one road leads to the spot where you woke. Finch suggests a man who has walked further than anyone: Brother Thomas, a wandering witness staying in Hollowvale Hamlet. Travel to Hollowvale and speak with him.' },
+    text: 'Finch holds the charts up to the sun. Tiny holes mark a road someone has carefully scraped away. Follow the last mark to Hollowvale Hamlet and speak to Brother Thomas.' },
   { giver: 'npc_hollow_cultist', name: 'The Choir’s Bargain', level: 10, talk: 'bat',
     text: 'Brother Thomas had barely begun to speak when Choir Warden Malakor swept in with an offer. Sing the Choir’s sermons, give what the Choir asks, and its hidden god will make you strong by morning. Thomas only says, “Listen, then decide.” Hear Malakor out.' },
   { giver: 'npc_basalt_grindle', name: 'Stones That Bite', level: 11, kill: 'crag_hopper', count: 10, zones: ['obsidian-cinderlands'],
@@ -63,12 +64,12 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_storm_vey', name: 'The Eye of the Storm', level: 19, visit: 'storm-sanctuary', ref: 'cloud_zombie',
     text: 'Jin’s strangest passenger paid his fare with a kind word and asked to be let off below Storm Sanctuary, where the storm never ends. Climb to the heart of the sanctuary. The Stormbound, who worship the Stratus Colossus as the giver of their lightning, have sent Stormcaller Vey to meet you.' },
   { giver: TRAVELLER_STORM, name: 'Calm in the Storm', level: 20, kill: 'cloud_colossus', count: 1, zones: ['storm-sanctuary'],
-    text: 'Vey’s Stormbound call down the Colossus’s lightning to prove its favour, and it strikes them as readily as anyone. Through the chaos, the plain-cloaked traveller from the meadow stands calm, his cloak barely stirring. “Now use your strength for others,” he says. Defeat the Stratus Colossus.',
+    text: 'Lightning tears the roof off the Stormbound shelter. Vey is still praying to the beast that did it. Below, the traveller holds a door open for the children. Defeat the Stratus Colossus before the next bolt falls.',
     items: [{ itemId: 'golden_elixir', qty: 2 }] },
   { giver: 'npc_storm_vey', name: 'When the Thunder Stopped', level: 21, talk: 'cloud_zombie',
     text: 'With the Colossus gone, Vey’s hands are only hands again, and he does not know what the Stormbound are for. He watched the traveller quiet the last of the wind with a single word and ask nothing in return. Sit with Vey while he works out what to do next.' },
   { giver: TRAVELLER_STORM, name: 'A Token for the Road', level: 21, talk: 'cloud_zombie',
-    text: 'Vey has decided the Stormbound will mend the sky folk’s roofs instead of calling lightning down on them. Before you go, the traveller has something to give you. Speak with him once more.',
+    text: 'Vey has taken up a hammer to mend the roofs. The traveller has something for you, a little cedar token with the same number as the coat. Speak to him before you leave.',
     items: [{ itemId: 'shepherd_cedar_token', qty: 1 }] },
 
   { giver: 'hamlet-host-bamboo-court', name: 'East Along the Silk Road', level: 22, visit: 'kingfisher-grove', ref: 'bamboo_marten',
@@ -84,10 +85,10 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Tea Master Yun will not talk business before tea, and there will be no tea while Tea Hares strip the rows bare. Defeat 14 Tea Hares and report to Picker Dot.',
     items: [{ itemId: 'hp_pot_l', qty: 3 }] },
   { giver: 'npc_tea_yun', name: 'The Question in the Cup', level: 28, talk: 'tea_hare',
-    text: 'Yun pours you a cup and asks the question every traveller on this road asks sooner or later: where does our strength come from? Some say training, some say the old ruins, and some speak of a Master no one can quite describe. Sit with Tea Master Yun and talk it over.' },
+    text: 'Yun holds the scrap over a steaming cup. A second line appears under your writing. “Eight bells for the lost.” Sit with Tea Master Yun and ask what happens when the ninth rings.' },
 
   { giver: 'npc_tea_yun', name: 'A Cup for a Pilgrim', level: 29, deliver: 'hot_cocoa', count: 3, from: 'tea_hare', zones: ['cloudstep-tea'],
-    text: 'Yun knows a pilgrim at the Vermilion Kilns who never refuses a warm drink and knows more about that Master than anyone. Bring Yun 3 Frostpeak Hot Cocoa from the Tea Hares. Yun insists it is for the pilgrim.' },
+    text: 'Yun knows a pilgrim at the Vermilion Kilns who never refuses a warm drink and knows the pilgrim road by heart. Bring Yun 3 Frostpeak Hot Cocoa from the Tea Hares. Yun insists it is for the pilgrim.' },
   { giver: 'npc_pilgrim_ezra', name: 'The Red Clay Road', level: 30, visit: 'vermilion-kilns', ref: 'cinder_gecko',
     text: 'Carry Yun’s gift east to the Vermilion Kilns, where the clay glows red day and night. Walk to the heart of the kilns, then find Pilgrim Ezra, the one who keeps the testimony.' },
   { giver: 'npc_pilgrim_ezra', name: 'Geckos on the Pilgrim Road', level: 31, kill: 'cinder_gecko', count: 12, zones: ['vermilion-kilns'],
@@ -98,7 +99,7 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Miri tells how a stranger bound her burns with strips of his own cloak, carried her out of the fire, and asked for nothing. The kiln that burned her is still ruled by Kilnmaster Su, who stokes it hotter every year. Defeat Kilnmaster Su and report to Ezra.',
     items: [{ itemId: 'weapon_scroll_60', qty: 1 }] },
   { giver: 'npc_pilgrim_ezra', name: 'Ezra’s Testimony', level: 35, talk: 'cinder_gecko',
-    text: 'Ezra has waited a long time to tell this to someone who would listen. Some pilgrims call the stranger the Master Sigma, though Ezra admits nobody agrees on what the name means. Sit with Ezra and hear the rest of his testimony.',
+    text: 'Ezra knew the child. She came looking for you, carrying a list of missing people. “The man who helped her, we call him Master Sigma.” Ask Ezra where she took the list.',
     items: [{ itemId: 'hp_pot_l', qty: 4 }] },
 
   { giver: 'npc_monk_lian', name: 'The Nine Bells', level: 36, visit: 'nine-bells', ref: 'bell_crane',
@@ -106,9 +107,9 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_bell_tobiah', name: 'Cranes in the Bell Tower', level: 37, kill: 'bell_crane', count: 12, zones: ['nine-bells'],
     text: 'Lian’s chronicles are kept in the bell tower, and so are the Bell Cranes. Ringer Tobiah of Bell Village will help you reach them once the cranes are gone. Defeat 12 Bell Cranes around Nine Bells.' },
   { giver: 'npc_bell_hesper', name: 'The Bell That Is Never Rung', level: 38, talk: 'bell_crane',
-    text: 'Tobiah says the ninth bell has never once been rung, and only the bellfounder knows why. Ask Bellfounder Hesper about the words cast into its lip.' },
+    text: 'Eight bells bear the names of the dead. The ninth has a slip of paper wedged under its tongue. Ask Bellfounder Hesper to read the inscription above it.' },
   { giver: 'npc_monk_lian', name: 'The Keeper of Nine Bells', level: 40, kill: 'bell_keeper', count: 1, zones: ['nine-bells'],
-    text: 'The words read: “Rung for the One who comes back.” The Keeper of Nine Bells lets no one near the bell. Defeat the Keeper and bring word to Brother Lian.',
+    text: '“Rung for the One who comes back.” The paper is the missing ledger page. Your name is on it too. Defeat the Keeper of Nine Bells and show Brother Lian what you found.',
     items: [{ itemId: 'power_elixir', qty: 1 }] },
   { giver: 'npc_salt_nerissa', name: 'The Lighthouse Above the Sea', level: 41, visit: 'brineglass-reach', ref: 'tide_crab',
     text: 'Lian’s oldest record describes a light burning on a high sea where even the sky tastes of salt. Climb to the heart of Brineglass Reach, then find Keeper Nerissa, who tends the lighthouse at Salt Quay.' },
@@ -123,7 +124,7 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Tide-Priest Coralie of the Pearl Synod stops you on the quay. The Synod pays the Pearl Regent a tithe of every diver’s pearls, and in return, she says, the deep will never drown its faithful. She wants to know whether you will tithe too.',
     items: [{ itemId: 'mp_pot_l', qty: 4 }] },
   { giver: 'npc_salt_nerissa', name: 'A Light Kept for Strangers', level: 46, talk: 'reef_lancer',
-    text: 'Keeper Nerissa has never asked a single pearl of anyone, and her lamp has brought home more divers than the Synod’s tithes ever did. “Someone kept a light burning for me once, when I was lost,” she says. Climb to the top of the lighthouse and hear the rest.' },
+    text: 'Nerissa lights the lamp for every boat, even the ones the Synod strikes off its rolls. Last night a girl flashed a signal back from the empty sea. Climb the lighthouse and ask Nerissa what it meant.' },
   { giver: 'npc_tidekeeper', name: 'The Sounding Choir', level: 47, kill: 'brine_seer', count: 10, zones: ['brineglass-reach'],
     text: 'Brine Seers sing beneath the waves, and their song draws divers too deep. Defeat 10 Brine Seers and tell Tidekeeper Mara the water is quiet again.' },
   { giver: 'npc_salt_nerissa', name: 'A Clearer Lens', level: 49, deliver: 'seer_lens', count: 3, from: 'brine_seer', zones: ['brineglass-reach'],
@@ -152,14 +153,14 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'npc_star_quartz', name: 'Shadow on the Shutters', level: 58, deliver: 'shadow_scale', count: 4, from: 'eclipse_moth', zones: ['dusk-orrery'],
     text: 'Stargazer Quartz needs 4 Shadow Scales to coat the observatory shutters before the next clear night. Gather them from the Eclipse Moths.' },
   { giver: 'npc_star_quartz', name: 'The Star That Does Not Move', level: 59, talk: 'eclipse_moth',
-    text: 'Through the clean lens, Quartz shows you a single light that never wanders while every other star turns around it. The old astronomers called it the First Light and wrote that every other light was borrowed from it. Ask Quartz what else the charts say.' },
+    text: 'Through the lens, one star stands still, the First Light. Quartz turns the chart upside down. The holes Finch found line up exactly with its reflections in the water. Ask Quartz where the hidden road ends.' },
   { giver: 'hamlet-host-star-houses', name: 'The Last Watch', level: 60, kill: 'eclipse_moth', count: 16, zones: ['dusk-orrery'],
     text: 'Quartz wants one undisturbed night to chart the First Light properly. Neighbour Miri Cedarvale asks you to stand watch and defeat 16 Eclipse Moths before they reach Star Houses.',
     items: [{ itemId: 'power_elixir', qty: 1 }] },
   { giver: 'npc_hb_archivist', name: 'Letters Home', level: 62, talk: 'eclipse_moth',
-    text: 'You have gathered stories from a ridge, a ferry, a kiln, a bell tower, a lighthouse and an observatory. Go home to Havenbrook and lay them all before Archivist Pemberton. He has kept a ledger open for you.' },
+    text: 'The road leads home. Take the torn page and the girl’s signal to Archivist Pemberton in Havenbrook. Ask him who had the key to the ledger cabinet.' },
   { giver: 'npc_mentor', name: 'What the Elder Knows', level: 63, talk: 'eclipse_moth',
-    text: 'Pemberton laid every story side by side: a plain cloak, kind eyes, a kindness that never asked anything back. Elder Marcus has heard enough to speak plainly. Ask him what lies beyond the great wall in the south.' },
+    text: '“I cut out the page,” Pemberton admits. “You begged me to.” Every name left in the book was being read aloud beyond the southern wall. Ask Elder Marcus who was listening.' },
 
   { giver: 'npc_pilgrim_ezra', name: 'A Key for the Rift', level: 64, talk: 'plasma_fiend',
     text: 'Marcus says the road goes on past the Alien Containment Wall, and that Pilgrim Ezra can forge a key for its gate. Return to Ezra at the Vermilion Kilns. He has been expecting you.',
@@ -177,7 +178,7 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     items: [{ itemId: 'power_elixir', qty: 1 }] },
 
   { giver: 'npc_alien_scholar', name: 'The Visitor in the Old Song', level: 71, talk: 'plasma_fiend',
-    text: 'High Envoy Lyrix sends you to Astro-Scholar Nemi, who keeps Zephira’s oldest songs. The very first is about a Visitor who came to a world that did not know Him, and stayed anyway. Ask Nemi to sing it for you.' },
+    text: 'Nemi plays the oldest song in Zephira. Under the last verse you hear the eight bells, then a child reading names. Ask Astro-Scholar Nemi to play it again, slowly.' },
   { giver: 'npc_zeph_navigator', name: 'Beacon Static', level: 72, kill: 'plasma_fiend', count: 12, zones: ['xenon-expanse'],
     text: 'Plasma Monsters are nesting in Zephira’s beacon conduits. Navigator Oon asks you to defeat 12 of them before the beacon goes dark.' },
   { giver: 'npc_aurora_pelli', name: 'Grazers in the Garden', level: 74, kill: 'space_reindeer', count: 10, zones: ['xenon-expanse'],
@@ -186,21 +187,21 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
     text: 'Forgemaster Vex can temper armour plates from Cosmic Antler Shards. Bring Vex 5 shards from the Space Reindeer.',
     items: [{ itemId: 'weapon_scroll_30', qty: 1 }] },
   { giver: 'npc_crown_ylla', name: 'Footprints on the Water', level: 76, talk: 'space_reindeer',
-    text: 'Archivist Ylla of the Crown Quarter writes down everybody’s history, not only the rulers’. Her oldest entry, copied from a colonist’s diary, tells of a man in a plain cloak who walked across the harbor water at dawn. Ask Ylla to read you the rest.' },
+    text: 'The names belong to survivors. Ylla’s diary describes a stranger walking across the harbor to guide their boats in. Ask Archivist Ylla who sent the signal that brought him there.' },
   { giver: 'npc_crown_orrun', name: 'The Herd at the Castle Steps', level: 77, kill: 'space_reindeer', count: 14, zones: ['xenon-expanse'],
     text: 'Steward Orrun keeps the Crown Quarter swept, but Space Reindeer have started grazing in the great hall itself. Defeat 14 Space Reindeer for Steward Orrun.' },
 
   { giver: 'npc_zeph_comms', name: 'Jesters on the Frequency', level: 78, kill: 'clown_astronaut', count: 10, zones: ['xenon-expanse'],
     text: 'Clown Astronauts are jamming Zephira’s signal hut with honks and confetti. Comms Officer Tisk asks you to defeat 10 of them.' },
   { giver: 'npc_alien_scholar', name: 'What the Visors Saw', level: 79, deliver: 'jester_visor', count: 5, from: 'clown_astronaut', zones: ['xenon-expanse'],
-    text: 'Astro-Scholar Nemi believes the jesters’ visors recorded the Overlord’s last day in the open. Bring her 5 Clown Astro Visors.' },
+    text: 'The jesters have been drowning out a distress call. Bring Astro-Scholar Nemi 5 Clown Astro Visors so she can recover the last clear recording.' },
   { giver: 'npc_crown_orrun', name: 'Mercy Refused', level: 80, talk: 'clown_astronaut',
-    text: 'The visors show a plain-cloaked stranger offering the Overlord mercy and asking nothing in return, the day before the Overlord fled into the deep crater. Steward Orrun served him then. Ask Orrun what the Overlord said.' },
+    text: 'You see the traveller offer the Overlord mercy. Behind them a child is calling names into the beacon. She is guiding people home. Ask Steward Orrun why the Overlord shut it down.' },
   { giver: 'npc_zeph_navigator', name: 'Clear the Crater Road', level: 81, kill: 'clown_astronaut', count: 14, zones: ['xenon-expanse'],
     text: 'Clown Astronauts guard the road down to the castle crater. Defeat 14 of them and report to Navigator Oon.',
     items: [{ itemId: 'power_elixir', qty: 1 }] },
   { giver: 'npc_alien_envoy', name: 'Before the Crater', level: 83, talk: 'clown_astronaut',
-    text: 'Orrun says the Overlord laughed at the stranger and hid in the crater rather than be forgiven. High Envoy Lyrix wants to speak with you before you follow him down.' },
+    text: 'The Overlord could bear losing his throne. He could never bear hearing the names of the people he abandoned. Speak to High Envoy Lyrix before you descend into the crater.' },
   { giver: 'hamlet-host-xenon-crown', name: 'The Castle in the Crater', level: 84, visit: 'xenon-castle', ref: 'clown_astronaut',
     text: 'Descend into the deep crater until you stand before Octopus Castle and see what the Overlord has become. Then return to Envoy Orix Windvale of the Crown Quarter and tell him what you saw.' },
 
@@ -216,7 +217,7 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'hotdog_smith', name: 'Lance Tips for the Guard', level: 89, deliver: 'hotdog_lance_tip', count: 6, from: 'hotdog_knight', zones: ['hot-dog-kingdom'],
     text: 'Senfwick says the city guard is down to bare skewers. Forgemaster Grillwright needs 6 Frank Lance Tips from the Hot Dog Elite Knights to arm them.' },
   { giver: 'hotdog_princess', name: 'The Heir Who Waited', level: 90, talk: 'hotdog_knight',
-    text: 'Princess Bunhilde has lived in hiding while her grandfather refused to let go of the crown. She wants to meet the adventurer who has been asking the whole kingdom about a plain-cloaked stranger. Speak with her.' },
+    text: 'Bunhilde opens a hidden door. A roomful of children are stitching brass tags into coats. The princess knows the little girl from Havenbrook. Speak to her about the tags.' },
   { giver: 'hotdog_gate_knight', name: 'The King’s Knights', level: 91, kill: 'hotdog_knight', count: 14, zones: ['hot-dog-kingdom'],
     text: 'Bunhilde says the king’s Elite Knights hold every road to Throne Hill. Sir Relishton, the causeway gatekeeper, asks you to defeat 14 of them.',
     items: [{ itemId: 'weapon_scroll_30', qty: 1 }] },
@@ -228,38 +229,43 @@ export const MAIN_QUEST_STEPS: readonly MainStep[] = [
   { giver: 'hotdog_crumbs', name: 'Bread for a Village', level: 94, talk: 'hotdog_dragon',
     text: 'Old Crumbs, the homeless bun-peddler, swears a man in a plain cloak once fed all of Stale Bun Hollow from a single basket. He says he saw the same man walking up Throne Hill this morning. Ask Crumbs what he saw.' },
   { giver: 'hotdog_herald', name: 'The Creed of the Crown', level: 94, talk: 'hotdog_dragon',
-    text: 'Herald Mustardine leads the court in its devotions to the Everlasting Crown, which the court believes keeps the king alive and lends every loyal knight his strength. He warns you, not unkindly, that no one can stand against a crown that cannot end. Hear the Herald’s creed before you climb the hill.' },
+    text: 'The Herald says each name sewn into the royal cloak adds a year to the king’s life. You recognize the stitching. Hear Herald Mustardine’s account before you climb the hill.' },
   { giver: TRAVELLER_THRONE, name: 'Throne Hill', level: 95, visit: 'frank-throne', ref: 'hotdog_dragon',
     text: 'Climb Throne Hill to the Throne Grill, where King Frankfurt the Everlasting waits. The plain-cloaked traveller is already standing there, as calm as he was in the meadow.' },
   { giver: TRAVELLER_THRONE, name: 'The Everlasting King', level: 95, kill: 'frank_king', count: 1, zones: ['hot-dog-kingdom'],
     text: '“He has held on so long that he has forgotten how to rest,” the traveller says, watching the old king. “Help him lay it down.” Defeat King Frankfurt the Everlasting.',
     items: [{ itemId: 'power_elixir', qty: 2 }] },
   { giver: 'hotdog_princess', name: 'A Crown Set Down', level: 97, talk: 'hotdog_dragon',
-    text: 'With the long reign over, Princess Bunhilde must decide what kind of queen to be. She asks for your counsel, and for the name of the stranger who stood beside you on the hill. Speak with her in Royal Frankfurt.' },
+    text: 'Inside the fallen cloak you find hundreds of empty loops. Bunhilde had been cutting the tags free and sewing them into children’s coats. Meet her in Royal Frankfurt and ask who carried the first one out.' },
 
   { giver: 'hotdog_herald', name: 'A New Proclamation', level: 99, talk: 'hotdog_dragon',
     text: 'The crown that could not end has ended, and Herald Mustardine has nothing left to proclaim. At the last, he saw the traveller kneel beside the old king and gently close his eyes. Help the Herald find words for something truer.' },
   { giver: TRAVELLER_THRONE, name: 'The Long Way Round', level: 99, talk: 'hotdog_dragon',
-    text: 'Neither Bunhilde nor the Herald could name the stranger. Return to the Throne Grill, where the traveller is still waiting, and ask him the question you have carried all the way from the meadow.' },
+    text: 'The first coat was yours. The child carried it all the way to the meadow. Return to the Throne Grill and ask the traveller why you remember carrying her instead.' },
   { giver: 'npc_hb_archivist', name: 'Given, Not Made', level: 99, talk: 'hotdog_dragon',
-    text: 'The traveller only smiled and said, “Go home first.” In Havenbrook, Archivist Pemberton reads you the last line on the Founders’ Lamp: “This light was given to us, not made by us. Pass it on.” Ask him what he thinks it means.' },
+    text: '“Ask the one who wrote the last line.” Return to Pemberton in Havenbrook. The missing page is back in the book. At the bottom, in a child’s hand, are the words “He came back for me.”' },
   { giver: 'npc_spawn_wizard', name: 'Where It Began', level: 99, talk: 'hotdog_dragon',
-    text: 'Wizard Aldric is still teaching beginners in the Training Meadow, just as he was the day you woke. Tell him everything that happened on the road.' },
+    text: 'The girl remembers both journeys. You carried her out of the storm. When you fell, she put your coat over you and ran for help. Ask Aldric who answered her call.' },
   { giver: TRAVELLER, name: 'The Stone in the Meadow', level: 100, visit: 'training-meadow', ref: 'hotdog_dragon',
-    text: 'Aldric points past the training dummies. On the same stone where you first saw him, the traveller sits in the morning light, as if he never left. Walk back to the place where your journey began.' },
+    text: 'Aldric points across the Training Meadow. The girl sits on the stone beside the traveller, sharing a loaf of bread. Walk back to the stone. This time you remember the way.' },
   { giver: TRAVELLER, name: 'The Source', level: 100, talk: 'hotdog_dragon',
-    text: '“You asked me where you came from,” he says. “Every Trace of Sigma you have ever carried was My gift, and you were never once alone on the road.” He tells you His name, Jesus, as simply as a friend would. Speak with Him.',
+    text: '“You carried her as far as you could,” the traveller says. “Then I carried you both.” The ninth bell rings. He tells you His name, Jesus. Speak with Him about the Trace of Sigma He gave you and the names still waiting on the page.',
     items: [{ itemId: 'alpha_omega_seal', qty: 1 }] },
 ];
 
-export function mainStepPay(step: MainStep): { rewardXp: number; rewardGold: number } {
+const EARLY_MAIN_QUEST_XP: readonly number[] = [50, 100, 150, 200];
+
+export function mainStepPay(step: MainStep, index?: number): { rewardXp: number; rewardGold: number } {
   const { giver, name, level, text } = step;
   const base = { giver, name, level, text };
   const pay = 'visit' in step ? payFor({ ...base, talk: step.ref })
     : 'talk' in step ? payFor({ ...base, talk: step.talk })
     : 'kill' in step ? payFor({ ...base, kill: step.kill, count: step.count, zones: step.zones })
     : payFor({ ...base, deliver: step.deliver, count: step.count, from: step.from, zones: step.zones });
-  return { rewardXp: pay.rewardXp * 2, rewardGold: pay.rewardGold };
+  const rewardXp = index !== undefined && index < EARLY_MAIN_QUEST_XP.length
+    ? EARLY_MAIN_QUEST_XP[index]
+    : mainQuestXpForLevel(step.level);
+  return { rewardXp, rewardGold: pay.rewardGold };
 }
 
 export const MAIN_QUESTS: QuestDef[] = MAIN_QUEST_STEPS.map((step, i) => {
@@ -272,7 +278,7 @@ export const MAIN_QUESTS: QuestDef[] = MAIN_QUEST_STEPS.map((step, i) => {
     mainLine: true,
     objectiveType: 'visit' in step ? 'visit' : 'talk' in step ? 'talk' : 'kill' in step ? 'kill' : 'deliver',
     requiredCount: 'kill' in step || 'deliver' in step ? step.count : 1,
-    ...mainStepPay(step),
+    ...mainStepPay(step, i),
   };
   if (i > 0) quest.prereqQuestId = mainQuestId(i - 1);
   if ('visit' in step) {

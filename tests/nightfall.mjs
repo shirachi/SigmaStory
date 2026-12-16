@@ -34,9 +34,9 @@ try {
   assert(!inBrineglassTown(183.99 + P, 61.98, 6));
   assert(!world.mobs.some((mob) => inBrineglassTown(mob.spawnX, mob.spawnZ, 6)));
   for (const [kinds, min, max] of [
-    [['bell_crane'], 425, 750],
-    [['tide_crab', 'reef_lancer', 'brine_seer'], 800, 1200],
-    [['plasma_fiend', 'space_reindeer', 'clown_astronaut', 'xenon_octopus'], 10000, 29000],
+    [['bell_crane'], 400, 400],
+    [['tide_crab', 'reef_lancer', 'brine_seer'], 467, 595],
+    [['plasma_fiend', 'space_reindeer', 'clown_astronaut', 'xenon_octopus'], 1147, 15180],
   ]) {
     for (const kind of kinds) {
       const mobs = world.mobs.filter((mob) => mob.kind === kind);
@@ -66,10 +66,12 @@ try {
       const skills = getActiveClassSkills(className, tier);
       for (const skill of skills) {
         const delay = className !== 'Warrior' && skill.slot === 0 ? 0.45 : 0;
+        const archerScale = className === 'Archer' && skill.slot === 0 ? 0.67 : 1;
         for (const [rank, haste] of [[1, 0], [10, 17]]) {
           const factor = 1 - Math.min(0.55, Math.min(0.25, (rank - 1) * 0.025) + Math.min(0.4, haste * 0.025));
           const previous = Math.max(0.18, Number((skill.cooldown * factor).toFixed(2)));
-          assert.equal(player.getEffectiveSkillCooldown(skill, rank, haste), Number((previous + delay).toFixed(2)));
+          const ranged = Number((previous + delay).toFixed(2));
+          assert.equal(player.getEffectiveSkillCooldown(skill, rank, haste), Number((ranged * archerScale).toFixed(2)));
         }
       }
       if (className === 'Warrior') continue;

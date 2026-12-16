@@ -1,3 +1,5 @@
+import {models} from './jade';
+import {meadowTiles} from './meadowTiles';
 import { TileTextureSet } from '../assets/tileTextures';
 import { getTileAt } from '../sim/map';
 import { GameMap, MapTile } from '../sim/types';
@@ -7,9 +9,7 @@ import { PondMeshes } from './pondMeshes';
 import { createTerrainAtlas } from './terrainAtlas';
 import { TERRAIN_CHUNK, WorldChunks } from './worldChunks';
 import * as THREE from 'three';
-
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x11151d });
-
 export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldChunks, ponds: PondMeshes): void {
   const terrainGroup = chunks.terrainRoot;
   const getTerrainChunk = (cx: number, cz: number): THREE.Group => {
@@ -21,11 +21,12 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     }
     return grp;
   };
-
   const surfaces=tiles.surfaces;
   const cliffTextures=[tiles.cliffEarthWall,tiles.mountainRockWall,tiles.snowCliffWall,
     tiles.obsidianWall,tiles.stoneWall,tiles.ruinWall,tiles.cloudWallSide,tiles.woodSide];
-  const atlas=createTerrainAtlas([...Object.values(surfaces).flat(),...cliffTextures]);
+  const meadow=meadowTiles(surfaces);
+  const atlas=createTerrainAtlas([...Object.values(surfaces).flat(),...cliffTextures,...meadow.extra]);
+  meadow.bind(atlas);
   type TerrainInstance={x:number;y:number;z:number;tint:[number,number,number];rect:readonly number[]};
   type WallInstance=TerrainInstance&{h:number;direction:number};
   const flatBuckets=new Map<number,TerrainInstance[]>();
@@ -69,7 +70,6 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     }
     arr.push(x0, y, z0, x1, y, z1);
   };
-
   const tileHash = (tx: number, tz: number): number => {
     let h = (tx * 374761393 + tz * 668265263) ^ 0x5bf03635;
     h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -117,7 +117,7 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     const cz = tile.tz + 0.5;
     const variants = surfaces[tile.surface];
     const vIdx = tileHash(tile.tx, tile.tz) % variants.length;
-    const topMat = variants[vIdx];
+    const topMat = meadow.choose(variants[vIdx],cx,cz);
 
     if (tile.surface === 'water' || tile.surface === 'lava') {
       const underSurface = tile.surface === 'lava' ? 'volcanic_ash' : tile.tx < WEST_PAD ? 'bun_turf' : authoredX(tile.tx,authoredZ(tile.tz)) < 168 ? (authoredZ(tile.tz) < 206 ? 'snow' : 'mountain_rock') : 'grass';
@@ -225,10 +225,15 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     }
   }
 
-  const flatGeo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  const faceGeo=new THREE.PlaneGeometry(1,1);
+  const ground=models.get('Ground') as THREE.Mesh|undefined;
+  const flatGeo=ground?.geometry.clone()??new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const pos=flatGeo.getAttribute('position'),uv=[];
+  for(let i=0;i<pos.count;i++)uv.push(pos.getX(i)+.5,.5-pos.getZ(i));
+  flatGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  flatGeo.deleteAttribute('color');
+  const faceGeo=flatGeo.clone().rotateX(Math.PI/2);
   const transform=new THREE.Object3D(), color=new THREE.Color();
-  const addBatch=<T extends TerrainInstance>(key:number,list:T[],plane:THREE.PlaneGeometry,pose:(item:T)=>void)=>{
+  const addBatch=<T extends TerrainInstance>(key:number,list:T[],plane:THREE.BufferGeometry,pose:(item:T)=>void)=>{
     const geo=plane.clone();
     const rects=new Float32Array(list.length*4);
     geo.setAttribute('atlasRect',new THREE.InstancedBufferAttribute(rects,4));
@@ -293,5 +298,9 @@ export function buildTerrain(map: GameMap, tiles: TileTextureSet, chunks: WorldC
     terrainGroup.add(cone);
   }
 
+  for(const group of chunks.terrainChunks.values()){
+    group.updateMatrixWorld(true);
+    group.traverse(node=>{node.matrixAutoUpdate=node.matrixWorldAutoUpdate=false;});
+  }
   chunks.outdoors.add(terrainGroup);
 }

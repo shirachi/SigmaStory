@@ -1,11 +1,24 @@
-import { TIDAL_PUSH_DISTANCE } from '../data/items';
+import { skillHeight } from './skillHeight';
+import { getActiveClassSkills, TIDAL_PUSH_DISTANCE } from '../data/items';
 import { recordFieldKill } from './fieldJournal';
 import { getTrainingDummies, getZoneInfoAt } from './map';
 import { damageMob, shoveMob } from './mobs';
 import { recordQuestKill } from './playerQuests';
 import { recalcPlayerDerivedStats } from './playerStats';
 import { inTidalWave } from './tidalWave';
-import { GameMap, MobState, PlayerState, SimEvent, WorldDrop } from './types';
+import { DamageKind, GameMap, MobState, PlayerState, SimEvent, WorldDrop } from './types';
+
+export function inferSkillDamageKind(player: Readonly<PlayerState>, isFlaming: boolean): DamageKind {
+  if (isFlaming) return 'fire';
+  const skill = getActiveClassSkills(player.className, player.jobTier)[player.lastSkillSlot];
+  if (!skill) return 'basic';
+  if (skill.kind === 'flaming_melee' || skill.kind === 'fire_pulse' || skill.kind === 'fireball') return 'fire';
+  if (skill.kind === 'blink' || skill.kind === 'tidal_wave' || skill.kind === 'summon_spirit') return 'ice';
+  if (skill.kind === 'chain_lightning') return 'lightning';
+  if (skill.kind === 'poison_volley') return 'poison';
+  if (skill.kind === 'arcane_beam' || skill.kind === 'projectile' || (player.className === 'Mage' && skill.kind === 'ascendant')) return 'arcane';
+  return player.lastSkillSlot === 0 ? 'basic' : 'skill';
+}
 
 const DAMAGE_LINE_RISE = 0.32;
 const AIM_CONE_COSINE = 0.5;
@@ -62,12 +75,13 @@ export function applyConeHit(
 ): void {
   const dirX = Math.cos(slashAngle);
   const dirZ = Math.sin(slashAngle);
+  const damageKind = inferSkillDamageKind(player, isFlaming);
 
   for (const prop of getTrainingDummies(map)) {
     const dx = prop.x - player.x;
     const dz = prop.z - player.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= reach + prop.halfWidth * 0.35 && Math.abs(prop.baseY - player.y) < 1.35) {
+    if (dist <= reach + prop.halfWidth * 0.35 && Math.abs(prop.baseY - player.y) < skillHeight(1.35)) {
       if (dist < 0.4 || (dx * dirX + dz * dirZ) / dist >= Math.cos(halfArc)) {
         const nx = dist > 0.001 ? dx / dist : dirX;
         const nz = dist > 0.001 ? dz / dist : dirZ;
@@ -85,6 +99,7 @@ export function applyConeHit(
             hitDirZ: nz,
             isCrit,
             isFlaming,
+            damageKind,
           });
         }
       }
@@ -96,7 +111,7 @@ export function applyConeHit(
     const dx = mob.x - player.x;
     const dz = mob.z - player.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= reach + mob.radius * 0.35 && Math.abs(mob.y - player.y) < 1.5) {
+    if (dist <= reach + mob.radius * 0.35 && Math.abs(mob.y - player.y) < skillHeight(1.5)) {
       if (dist < 0.42 || (dx * dirX + dz * dirZ) / dist >= Math.cos(halfArc)) {
         const nx = dist > 0.001 ? dx / dist : dirX;
         const nz = dist > 0.001 ? dz / dist : dirZ;
@@ -105,7 +120,7 @@ export function applyConeHit(
           const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
           if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
           const prevLen = events.length;
-          const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch);
+          const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch, damageKind);
           if (line > 0) {
             for (let ei = prevLen; ei < events.length; ei++) {
               const ev = events[ei];
@@ -126,6 +141,7 @@ export function applyConeHit(
 export function hitDummyLines(
   player: PlayerState, prop: ReturnType<typeof getTrainingDummies>[number], lines: number,
   minDmg: number, maxDmg: number, nx: number, nz: number, isFlaming: boolean, events: SimEvent[],
+  damageKind = inferSkillDamageKind(player, isFlaming),
 ): void {
   for (let line = 0; line < lines; line++) {
     const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
@@ -133,7 +149,7 @@ export function hitDummyLines(
     events.push({
       type: 'dummy_hit', propId: prop.id,
       x: prop.x + (line - (lines - 1) / 2) * 0.14, y: prop.baseY + prop.height + line * 0.28, z: prop.z,
-      damage: dmg, hitDirX: nx, hitDirZ: nz, isCrit, isFlaming,
+      damage: dmg, hitDirX: nx, hitDirZ: nz, isCrit, isFlaming, damageKind,
     });
   }
 }
@@ -141,13 +157,14 @@ export function hitDummyLines(
 export function hitMobLines(
   player: PlayerState, mob: MobState, lines: number, minDmg: number, maxDmg: number,
   nx: number, nz: number, isFlaming: boolean, drops: WorldDrop[], events: SimEvent[], flinch = true,
+  damageKind = inferSkillDamageKind(player, isFlaming),
 ): void {
   for (let line = 0; line < lines; line++) {
     if (!mob.alive) break;
     const { dmg, isCrit } = rollDamage(player, minDmg, maxDmg);
     if (line === 0) events.push({ type: 'sfx', sound: isCrit ? 'crit' : 'hit' });
     const prevLen = events.length;
-    const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch);
+    const killed = damageMob(mob, dmg, nx, nz, isFlaming, isCrit, drops, events, flinch, damageKind);
     if (line > 0) {
       for (let ei = prevLen; ei < events.length; ei++) {
         const ev = events[ei];
@@ -173,7 +190,7 @@ export function applyLineHit(
     const along = dx * dirX + dz * dirZ;
     const side = Math.abs(dx * dirZ - dz * dirX);
     if (along >= -0.3 && along <= reach + prop.halfWidth * 0.35 && side <= halfWidth + prop.halfWidth * 0.35
-      && Math.abs(prop.baseY - player.y) < 1.35) {
+      && Math.abs(prop.baseY - player.y) < skillHeight(1.35)) {
       hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dirX, dirZ, isFlaming, events);
     }
   }
@@ -184,7 +201,7 @@ export function applyLineHit(
     const along = dx * dirX + dz * dirZ;
     const side = Math.abs(dx * dirZ - dz * dirX);
     if (along >= -0.3 && along <= reach + mob.radius * 0.35 && side <= halfWidth + mob.radius * 0.6
-      && Math.abs(mob.y - player.y) < 1.5) {
+      && Math.abs(mob.y - player.y) < skillHeight(1.5)) {
       hitMobLines(player, mob, hitLines, minDmg, maxDmg, dirX, dirZ, isFlaming, drops, events);
     }
   }
@@ -198,7 +215,7 @@ export function applyCircleHit(
     const dx = prop.x - cx;
     const dz = prop.z - cz;
     const dist = Math.hypot(dx, dz);
-    if (dist <= radius + prop.halfWidth * 0.35 && Math.abs(prop.baseY - cy) < dyLimit) {
+    if (dist <= radius + prop.halfWidth * 0.35 && Math.abs(prop.baseY - cy) < skillHeight(dyLimit)) {
       hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dist > 0.01 ? dx / dist : 1, dist > 0.01 ? dz / dist : 0, isFlaming, events);
     }
   }
@@ -207,7 +224,7 @@ export function applyCircleHit(
     const dx = mob.x - cx;
     const dz = mob.z - cz;
     const dist = Math.hypot(dx, dz);
-    if (dist <= radius + mob.radius * 0.35 && Math.abs(mob.y - cy) < dyLimit) {
+    if (dist <= radius + mob.radius * 0.35 && Math.abs(mob.y - cy) < skillHeight(dyLimit)) {
       hitMobLines(player, mob, hitLines, minDmg, maxDmg, dist > 0.01 ? dx / dist : 1, dist > 0.01 ? dz / dist : 0, isFlaming, drops, events);
     }
   }
@@ -220,19 +237,19 @@ export function applyTidalHit(
   const dirX = Math.cos(angle);
   const dirZ = Math.sin(angle);
   for (const prop of getTrainingDummies(map)) {
-    if (Math.abs(prop.baseY - player.y) < 1.35 && inTidalWave(prop.x - player.x, prop.z - player.z, angle, prop.halfWidth * 0.6)) {
-      hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dirX, dirZ, false, events);
+    if (Math.abs(prop.baseY - player.y) < skillHeight(1.35) && inTidalWave(prop.x - player.x, prop.z - player.z, angle, prop.halfWidth * 0.6)) {
+      hitDummyLines(player, prop, hitLines, minDmg, maxDmg, dirX, dirZ, false, events, 'ice');
     }
   }
   for (const mob of mobs) {
-    if (!mob.alive || Math.abs(mob.y - player.y) >= 1.5) continue;
+    if (!mob.alive || Math.abs(mob.y - player.y) >= skillHeight(1.5)) continue;
     const dx = mob.x - player.x;
     const dz = mob.z - player.z;
     if (!inTidalWave(dx, dz, angle, mob.radius * 0.6)) continue;
     const dist = Math.hypot(dx, dz);
     const nx = dist > 0.001 ? dx / dist : dirX;
     const nz = dist > 0.001 ? dz / dist : dirZ;
-    hitMobLines(player, mob, hitLines, minDmg, maxDmg, nx, nz, false, drops, events, false);
+    hitMobLines(player, mob, hitLines, minDmg, maxDmg, nx, nz, false, drops, events, false, 'ice');
     if (mob.alive) shoveMob(mob, nx, nz, TIDAL_PUSH_DISTANCE);
   }
 }
@@ -243,7 +260,7 @@ export function pickCometTarget(player: PlayerState, mobs: MobState[], angle: nu
   let best: MobState | null = null;
   let bestScore = Infinity;
   for (const mob of mobs) {
-    if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - player.y) > 3) continue;
+    if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - player.y) > skillHeight(3)) continue;
     const dx = mob.x - player.x;
     const dz = mob.z - player.z;
     const dist = Math.hypot(dx, dz);

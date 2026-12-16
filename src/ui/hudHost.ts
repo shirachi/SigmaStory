@@ -5,9 +5,7 @@ import { FrameCap } from '../render/framePacing';
 import { TierSp } from '../sim/progression';
 import { CharacterAppearance, EquipSlot, GameMap, InventoryEntry, PlayerClass, StatAllocation } from '../sim/types';
 import { GuideActions } from './fieldGuide';
-
 export type HudModal = 'menu' | 'inventory' | 'character' | 'quests' | 'settings' | 'npc' | 'admin' | 'journal' | 'dead' | null;
-
 export interface HudCallbacks {
   guide: GuideActions;
   onLeaveGame: () => void;
@@ -37,10 +35,12 @@ export interface HudCallbacks {
   onUnequipSlot: (slot: EquipSlot) => void;
   onUseItem: (itemId: string) => void;
   onBuyItem: (itemId: string) => void;
+  onBag:(action:import('../sim/bagActions').BagAction,ids:string[],slot?:EquipSlot)=>boolean;
+  onTrack:(id:string,route:boolean)=>boolean;
   onSellItem: (itemId: string) => void;
   onAllocateStat: (stat: keyof StatAllocation, count?: number) => void;
-  onUpgradeSkill: (tier: 1 | 2 | 3, slot: 0 | 1 | 2 | 3, count?: number) => void;
-  onSetJobTier: (tier: 1 | 2 | 3) => void;
+  onUpgradeSkill: (tier: 1 | 2 | 3 | 4, slot: 0 | 1 | 2 | 3, count?: number) => void;
+  onSetJobTier: (tier: 1 | 2 | 3 | 4) => void;
   onRespawn: () => boolean;
   onAcceptQuest: (questId: string) => void;
   onCompleteQuest: (questId: string) => void;

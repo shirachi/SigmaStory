@@ -1,4 +1,5 @@
 import type { PlayerClass, StatAllocation } from './types.ts';
+import { playerXpForNextLevel } from './xpTables.ts';
 
 export const MAX_LEVEL = 100;
 export const HP_PER_LEVEL = 8;
@@ -9,8 +10,8 @@ export const MAX_SKILL_LEVEL = 10;
 export const SKILL_UNLOCK_LEVELS = [1, 4, 7, 10] as const;
 
 export const MAX_TIER_SP = 4 * MAX_SKILL_LEVEL;
-export const SKILL_TIERS = 3;
-export const JOB_TIER_LEVELS = [1, 15, 30, 60] as const;
+export const SKILL_TIERS = 4;
+export const JOB_TIER_LEVELS = [1, 15, 35, 60] as const;
 
 export type SlotRanks = [number, number, number, number];
 export type TierRanks = [SlotRanks, SlotRanks, SlotRanks, SlotRanks];
@@ -24,7 +25,7 @@ export function totalSpForLevel(level: number): number {
 export function tierSpBudget(level: number): TierSp {
   const total = totalSpForLevel(level);
   const fill = (tier: number) => Math.max(0, Math.min(MAX_TIER_SP, total - tier * MAX_TIER_SP));
-  return [fill(0), fill(1), fill(2), Math.max(0, total - SKILL_TIERS * MAX_TIER_SP)];
+  return [fill(0), fill(1), fill(2), Math.max(0, total - (SKILL_TIERS - 1) * MAX_TIER_SP)];
 }
 
 export function skillRankReqLevel(tier: number, slot: number): number {
@@ -128,9 +129,7 @@ export function skillTreeSaveFields(tree: SkillTree): SkillTree & { sp: number }
 }
 
 export function xpForNextLevel(level: number): number {
-  if (level >= MAX_LEVEL) return 0;
-  const decadeMultiplier = 2 ** Math.floor((level - 1) / 10);
-  return Math.round(75 * level ** 1.32 * decadeMultiplier);
+  return playerXpForNextLevel(level);
 }
 
 export function startingStats(className: PlayerClass): StatAllocation {

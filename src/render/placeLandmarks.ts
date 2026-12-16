@@ -229,12 +229,62 @@ function travellerFacade(p: ReturnType<typeof painter>, kind: PropKind, w: numbe
 export function placeLandmarkGeometry(prop: MapProp): THREE.BufferGeometry | undefined {
   if (!SUPPORTED.has(prop.kind)) return undefined;
   const { kind, halfWidth: w, halfDepth: d, height: h } = prop;
-  const key = [kind, w, d, h].join('/');
+  const key = [prop.id.startsWith('road-')?prop.id:kind, w, d, h].join('/');
   let model = cache.get(key);
   if (!model) {
     const parts: Parts = [];
     const p = painter(parts);
-    if (kind === 'ice_shrine') iceShrine(p, w, d, h);
+    if(prop.id==='road-hollow'){
+      for(let i=0;i<6;i++)p.round(0,.38+i*.7,-.28,2.35-i*.31,2.64-i*.31,.82,['#37303f','#483e50','#504758'][i%3],9);
+      p.box(0,1.05,d+.06,2.06,2.1,.35,'#060611');
+      for(const side of [-1,1]){
+        for(let i=0;i<4;i++)p.box(side*(1.22-i*.065),.3+i*.56,d+.12,.64,.58,.81,i%2?'#645b65':'#81767b',0,side*.12);
+        for(let i=0;i<4;i++)p.cone(side*(.18+i*.21),2.03,d+.23,.13,.27+.24*(i%2),'#9e8c90',5,true);
+        p.cone(side*1.83,.85,.94,.72,2.8,'#4c404f');
+      }
+      p.box(0,2.36,d+.11,2.5,.42,.8,'#5f565d');
+      p.round(0,2.23,d+.58,.16,.26,.32,'#e4a553');
+    }else if(prop.id==='road-pottery'){
+      p.round(0,1,0,w,w+.05,2,'#bf6442',10);
+      p.round(0,2.4,0,.45,w+.18,.91,'#904335',10);
+      p.round(0,3.24,0,.4,.5,.9,'#702f2b');
+      p.round(0,3.72,0,.53,.53,.21,'#eba056');
+      p.box(0,.84,d,1.12,1.68,.12,'#361e29');
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        const x=side*(.9+.22*(i%2)),z=d+.21*i;
+        p.round(x,.3,z,.18,.24,.53,i===1?'#60b6ad':'#e3a562');
+        p.round(x,.6,z,.16,.12,.12,'#683b39');
+      }
+    }else if(prop.id.startsWith('road-onyx')){
+      const c=['#686178','#4f485c','#888394'],trim='#dca55e';
+      for(let i=0;i<6;i++)p.box(0,.25+i*.5,0,w*2,.49,d*2,c[i%3]);
+      for(const side of [-1,1]){
+        p.round(side*(w-.35),1.5,d,.26,.34,3,'#343041',6);
+        for(const y of [.2,2.8])p.round(side*(w-.35),y,d,.39,.39,.19,trim);
+      }
+      p.box(0,1,d+.03,1.32,2,.12,'#100e1c');
+      for(let i=0;i<4;i++)p.box(0,3+i*.21,0,2*w+.65-.55*i,.23,2*d+.65-.55*i,c[(i+1)%3]);
+      p.box(0,2.57,d+.14,.65,.65,.2,trim,0,.785);
+      p.box(0,2.57,d+.26,.42,.42,.16,'#292137',0,.785);
+      p.cone(0,3.72+(h-3.72)/2,0,.72,h-3.72,'#241f33',5);
+    }else if(prop.id==='wave-engine'){
+      const brass='#e4a353',blue='#393153',aqua='#55e8df';
+      p.round(0,.28,0,3,3.2,.56,blue,12);
+      p.round(0,.62,0,2.8,3,.14,brass,12);
+      for(const d of [-1,1]){
+        p.box(d*1.46,1.55,1.7,.62,3.1,1,blue);
+        p.box(d*1.46,1.6,2.23,.18,2.9,.12,aqua);
+        p.add(new THREE.TorusGeometry(2.65,.18,6,28),0,4.1,0,brass,d*.68,0,d*.45);
+      }
+      p.box(0,1.45,1.92,2.32,2.9,.35,'#140f27');
+      p.box(0,2.97,1.96,3.8,.3,.8,brass);
+      p.add(new THREE.OctahedronGeometry(1.34),0,4.52,0,aqua);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        p.box(2.53*Math.sin(a),4.4+2.53*Math.cos(a),0,.29,.65,.46,i%3?brass:aqua,0,-a);
+      }
+      p.round(0,1.37,-.1,1.6,2.55,2.6,blue);
+    }else if (kind === 'ice_shrine') iceShrine(p, w, d, h);
     else if (kind === 'cobble_tower') cobbleTower(p, w, h);
     else if (kind === 'watchtower') watchtower(p, w, h);
     else if (kind === 'outpost_tent') tent(p, w, d, h);

@@ -8,6 +8,7 @@ export interface AuthUser {
 }
 
 export interface PlayerSavePayload {
+  schemaVersion?: number;
   journal?: import('../sim/fieldJournal').FieldJournal;
   className: PlayerClass;
   appearance?: CharacterAppearance;

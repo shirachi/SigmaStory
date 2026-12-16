@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { applyImpactFlash, attachSpriteFlashShader, type FlashUniforms, setSpriteFlash } from './spriteFlashShader';
 
 interface DummyVisual {
   mesh: THREE.Mesh;
   material: THREE.MeshBasicMaterial;
+  flash?: FlashUniforms;
   baseX: number;
   baseY: number;
   baseZ: number;
@@ -45,8 +47,10 @@ export class TrainingDummies {
       d.mesh.rotation.z = d.bendZ;
       d.mesh.rotation.x = d.bendX;
       if (d.flashTimer > 0) {
+        d.flash ??= attachSpriteFlashShader(d.material);
         d.flashTimer = Math.max(0, d.flashTimer - dt);
-        d.material.color.setHex(d.flashTimer > 0 ? 0xffe8a3 : 0xffffff);
+        if (d.flashTimer > 0) applyImpactFlash(d.flash, d.flashTimer * 1.4, 'skill');
+        else setSpriteFlash(d.flash, 0xffffff, 0);
       }
     }
   }

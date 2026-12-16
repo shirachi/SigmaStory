@@ -1,3 +1,4 @@
+import {tracked} from '../sim/questRoute';
 import { AudioSettings } from '../audio/audioEngine';
 import { QUEST_BY_ID } from '../data/quests';
 import { formatKeyCode, KeybindMap } from '../input/keybinds';
@@ -133,7 +134,7 @@ export class HudController {
     this.feed = new CombatFeed(container);
     this.debug = new DebugPanel(container, host);
     this.status = new StatusEffects(container);
-    this.pin = new PinArrow(container);
+    this.pin = new PinArrow(container,host.callbacks.guide.mobs);
     this.portraitImg = container.querySelector('[data-role="hero-portrait"]') as HTMLImageElement;
     this.levelPill = container.querySelector('[data-role="level-pill"]')!;
     this.classNameEl = container.querySelector('[data-role="class-name"]')!;
@@ -517,9 +518,7 @@ export class HudController {
 
     this.status.update(player);
 
-    const activeQs = player.quests.filter((q) => q.status === 'active')
-      .sort((a, b) => Number(Boolean(QUEST_BY_ID[b.questId]?.mainLine)) - Number(Boolean(QUEST_BY_ID[a.questId]?.mainLine)))
-      .slice(0, 2);
+    const activeQs=tracked(player).map(id=>player.quests.find(q=>q.questId===id)!);
     if (activeQs.length > 0) {
       this.questTracker.classList.remove('hidden');
       const nextQuestHtml = activeQs
@@ -528,7 +527,7 @@ export class HudController {
           if (!def) return '';
           const st = getQuestStatus(player, q.questId);
           const cur = getQuestCount(player, def, q);
-          return `<div>${st === 'ready' ? '★' : '•'} <strong>${questTitleHtml(def)}</strong>: ${st === 'ready' ? '<span class="quest-reward">Turn in!</span>' : `${cur}/${def.requiredCount}`}</div>`;
+          return `<div>${st === 'ready' ? '★' : '•'} <strong>${questTitleHtml(def)}</strong>: ${st === 'ready' ? this.questLog.turnIn(def) : `${cur}/${def.requiredCount}`}</div>`;
         })
         .join('');
       if (nextQuestHtml !== this.lastQuestTrackerHtml) {
@@ -558,7 +557,7 @@ export class HudController {
     } else if (nearbyNpc && this.activeModal === null) {
       this.npcPrompt.classList.remove('hidden');
       this.npcPrompt.textContent = `[${formatKeyCode(this.settings.keybinds.interact)}] ${nearbyNpc.name}`;
-      const pt = project(nearbyNpc.x, nearbyNpc.baseY + 2.35, nearbyNpc.z);
+      const pt = project(nearbyNpc.x, nearbyNpc.baseY + (nearbyNpc.id==='lumi'?5.1:nearbyNpc.id==='baloney'?(player.journal.conversations.baloney?1.45:4.8):2.35), nearbyNpc.z);
       const sx = Math.max(76, Math.min(window.innerWidth - 76, Math.round(pt.x)));
       const sy = Math.max(58, Math.min(window.innerHeight - 86, Math.round(pt.y)));
       this.npcPrompt.classList.add('world-anchored');

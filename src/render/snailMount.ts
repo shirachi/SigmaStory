@@ -1,3 +1,4 @@
+import {models,outlined,changed} from './jade';
 import { SNAIL_DISMOUNT_ANIM_TIME, SNAIL_MOUNT_ANIM_TIME } from '../sim/player';
 import { PlayerState } from '../sim/types';
 import { CameraController } from './camera';
@@ -27,7 +28,7 @@ export class SnailMount {
 
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 2.05), bodyMat);
     body.position.set(0, 0.24, 0);
-    body.castShadow = true;
+    body.castShadow = false;
     addBlackOutline(body, 1.06, 1.1, 1.05);
     this.snailMountGroup.add(body);
 
@@ -38,7 +39,7 @@ export class SnailMount {
     const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.92, 10), shellMat);
     shell.rotation.z = Math.PI / 2;
     shell.position.set(0, 0.96, -0.22);
-    shell.castShadow = true;
+    shell.castShadow = false;
     addBlackOutline(shell, 1.06, 1.06, 1.06);
     this.snailMountGroup.add(shell);
 
@@ -83,6 +84,13 @@ export class SnailMount {
       this.snailHeadlights.add(lens, spotlight, spotlight.target);
     }
 
+    const mount=models.get('MoonSnail');
+    if(mount){
+      const legacy=[...this.snailMountGroup.children];
+      const shell=outlined(mount.clone());shell.traverse(n=>{n.castShadow=false;});
+      this.snailMountGroup.add(shell);
+      changed(on=>{shell.visible=on;for(const mesh of legacy)mesh.visible=!on;});
+    }
     this.snailHeadlights.visible = false;
     this.snailMountGroup.add(this.snailHeadlights);
     this.snailMountGroup.visible = false;

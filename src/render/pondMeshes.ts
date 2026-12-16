@@ -4,6 +4,22 @@ import { PlayerState, PondDef } from '../sim/types';
 import { ParticlePool } from './particlePool';
 import * as THREE from 'three';
 
+export function pondSurface(pond: PondDef, mult: number) {
+      const segments = 40;
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        const sc = organicOvalRadiusScale(a, pond.seed) * mult;
+        const px0 = Math.cos(a) * pond.rx * sc;
+        const pz0 = Math.sin(a) * pond.rz * sc;
+        if (i === 0) shape.moveTo(px0, -pz0);
+        else shape.lineTo(px0, -pz0);
+      }
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+}
+
 export class PondMeshes {
   private readonly waterMeshes: Array<{ mesh: THREE.Mesh; tex: THREE.CanvasTexture; baseY: number; isLava: boolean; cx: number; cz: number }> = [];
 
@@ -11,6 +27,7 @@ export class PondMeshes {
 
   update(player: Readonly<PlayerState>, dt: number, elapsedTime: number): void {
     for (const wm of this.waterMeshes) {
+      if (Math.abs(player.x - wm.cx) > 48 || Math.abs(player.z - wm.cz) > 48) continue;
       const speed = wm.isLava ? 0.045 : 0.065;
       wm.tex.offset.x = (elapsedTime * speed) % 1;
       wm.tex.offset.y = Math.sin(elapsedTime * (wm.isLava ? 0.8 : 1.3) + wm.cx) * 0.08;
@@ -27,24 +44,9 @@ export class PondMeshes {
   }
 
   build(pond: PondDef, parent: THREE.Group, tiles: TileTextureSet): void {
-    const segments = 40;
     const bankY = pond.waterY;
 
-    const makeShape = (mult: number) => {
-      const shape = new THREE.Shape();
-      for (let i = 0; i <= segments; i++) {
-        const a = (i / segments) * Math.PI * 2;
-        const sc = organicOvalRadiusScale(a, pond.seed) * mult;
-        const px0 = Math.cos(a) * pond.rx * sc;
-        const pz0 = Math.sin(a) * pond.rz * sc;
-        if (i === 0) shape.moveTo(px0, -pz0);
-        else shape.lineTo(px0, -pz0);
-      }
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      return geo;
-    };
-
+    const makeShape = (mult:number) => pondSurface(pond,mult);
     const ink = new THREE.Mesh(
       makeShape(1.1),
       new THREE.MeshBasicMaterial({ color: 0x12161f, polygonOffset: true, polygonOffsetFactor: -1 }),
@@ -102,7 +104,7 @@ export class PondMeshes {
     const waterMesh = new THREE.Mesh(makeShape(0.83), waterMat);
     const surfaceY = bankY + 0.044;
     waterMesh.position.set(pond.cx, surfaceY, pond.cz);
-    waterMesh.frustumCulled = false;
+    waterMesh.frustumCulled = true;
     waterMesh.receiveShadow = !pond.lava;
     parent.add(waterMesh);
     this.waterMeshes.push({ mesh: waterMesh, tex, baseY: surfaceY, isLava: Boolean(pond.lava), cx: pond.cx, cz: pond.cz });

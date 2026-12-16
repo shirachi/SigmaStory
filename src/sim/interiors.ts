@@ -1,3 +1,5 @@
+import { houseVoices } from './houseVoices';
+import { dunn } from './newGuests';
 import { localDialogue } from './regionalDialogue';
 import { worldX, worldZ } from './worldLayout';
 import { BUILDING_KINDS, getTileAt, getZoneInfoAt, isPositionBlocked } from './map';
@@ -5,7 +7,6 @@ import { FOUNDRY_SHOP_ITEMS } from '../data/gearExpansion';
 import { placeHouse } from './placeHouses';
 import type { FieldJournal } from './fieldJournal';
 import type { GameMap, MapProp, MobKind, NpcDef, RoamBounds, SurfaceType, Vec3, ZoneInfo } from './types';
-
 type Furnishing = 'bed' | 'table' | 'rack' | 'hearth' | 'shelf' | 'anvil' | 'pillar' | 'altar' | 'wall' | 'stair';
 export interface Fixture {
   type: Furnishing;
@@ -14,7 +15,6 @@ export interface Fixture {
   w: number;
   d: number;
 }
-
 export interface House {
   id: string;
   name: string;
@@ -35,7 +35,6 @@ export interface House {
   style?: 'ice_shrine' | 'cobble_tower';
   encounter?: RoomEncounter;
 }
-
 export interface RoomEncounter {
   boss: MobKind;
   triggerNpcId: string;
@@ -46,9 +45,7 @@ export interface RoomEncounter {
   wakeText: string;
   winText: string;
 }
-
 const fixture = (type: Furnishing, x: number, z: number, w: number, d: number): Fixture => ({ type, x, z, w, d });
-
 export const houses: House[] = [
   {
     id: 'willow-inn',
@@ -156,7 +153,6 @@ export const houses: House[] = [
     ],
     note: 'A rubbing of the monastery bells shows three ripples. Read the gaps before the second peal.',
   },
-
   {
     id: 'reed-apothecary',
     name: 'Lantern Pier Apothecary',
@@ -225,7 +221,6 @@ export const houses: House[] = [
       ],
     },
   },
-
   {
     id: 'brine-apothecary',
     name: 'Saltmist Apothecary',
@@ -384,13 +379,14 @@ export const insideDoor = (h: House): Vec3 => ({
 });
 
 export const roomZone = (h: House, settled = false): ZoneInfo => {
+  if(h.id==='road-hollow')return {id:h.id,name:h.name,region:h.townName,subtitle:'Deep cave · Triple strength',safeZone:false,bgmTheme:'wilds'};
   const wild = Boolean(h.encounter) && !settled;
   return {
     id: h.id,
     name: h.name,
     region: h.townName,
-    subtitle: wild ? 'Something stirs beneath the ice' : h.interiorNpc ? `${h.interiorNpc.title} · Safe Interior` : 'Safe Interior',
-    bgmTheme: wild ? 'snow' : 'town',
+    subtitle: wild ? h.id==='wave-engine'?'Heavyweight chamber':'Something stirs beneath the ice' : h.interiorNpc ? `${h.interiorNpc.title} · Safe Interior` : 'Safe Interior',
+    bgmTheme: wild ? h.id==='wave-engine'?'wilds':'snow' : 'town',
     safeZone: !wild,
   };
 };
@@ -457,6 +453,7 @@ export function roomAction(
   if (Math.hypot(x - exit.x, z - exit.z) < 1.85) {
     return { label: `Return to ${h.townName}`, anchor: { x: exit.x, y: 1.2, z: exit.z }, kind: 'exit' };
   }
+  if(h.id==='ice-shrine'&&Math.hypot(x-3.96,z-4.26)<2)return {kind:'fixture',label:'Inspect ice chest',anchor:{x:3.96,y:1.35,z:4.26}};
   let nearest: NpcDef | undefined;
   let range = 2.4;
   for (const npc of residents) {
@@ -465,7 +462,7 @@ export function roomAction(
   }
   if (nearest) return {
     label: nearest.interactionLabel ?? (nearest.shopItemIds ? 'Shop: ' : 'Talk: ') + nearest.name,
-    anchor:{x:nearest.x,y:1.85,z:nearest.z},kind:'npc',npc:nearest,
+    anchor:{x:nearest.x,y:nearest.id==='dunn'?3.05:nearest.id.startsWith('dave')?3.9:1.85,z:nearest.z},kind:'npc',npc:nearest,
   };
   const f = h.fixtures.find(
     (fx) =>
@@ -605,7 +602,9 @@ export function catalogHouses(map:GameMap):House[] {
     if(h.id==='cult-basement')continue;
     if(Math.floor((i+1)*occupied/lived.length)===Math.floor(i*occupied/lived.length))h.residents=[];
   }
-  return [...originals,...generated,...places];
+  const hut=generated.find(h=>h.id==='interior-ruined_hut_743');
+  if(hut){hut.residents=[{...dunn}];hut.fixtures[0]={...hut.fixtures[0],x:3.38,z:3.85};}
+  const all=[...originals,...generated,...places];houseVoices(all,map.npcs);return all;
 }
 
 function doorFor(prop:MapProp,map:GameMap):Pick<House,'door'|'facade'> {

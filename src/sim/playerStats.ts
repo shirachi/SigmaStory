@@ -1,6 +1,5 @@
 import { equippedSets } from '../data/frontierGear';
 import {
-  CLASS_SKILLS_TIER2,
   computeSocialRank,
   getActiveClassSkills,
   IRON_BASTION_BONUS,
@@ -8,7 +7,6 @@ import {
   SECOND_JOB_LEVEL,
   skillStrikes,
   THIRD_JOB_LEVEL,
-  TIER3_DAMAGE_MULT,
 } from '../data/items';
 import { EQUIP_SLOTS } from './gearSlots';
 import {
@@ -18,28 +16,36 @@ import {
   MAX_SKILL_LEVEL,
   MP_PER_LEVEL,
   skillRankReqLevel,
-  tierSpBudget,
+  JOB_TIER_LEVELS, tierSpBudget,
   xpForNextLevel,
 } from './progression';
 import { PlayerState, SimEvent, SkillDef, StatAllocation } from './types';
-
 export const DOUBLE_JUMP_LEVEL = 10;
-const GLOBAL_HERO_DAMAGE_SCALE = 2 / 3;
-
+const ARCHER_BASIC_COOLDOWN_SCALE = 0.67;
+const TIER_SLOT_BASE_PERCENT: Record<1 | 2 | 3 | 4, readonly [number, number, number, number]> = {
+  1: [100, 135, 120, 164],
+  2: [200, 270, 240, 328],
+  3: [400, 510, 460, 592],
+  4: [550, 1100, 1800, 3600],
+};
+const TIER_PERCENT_PER_RANK: Record<1 | 2 | 3 | 4, number> = { 1: 4, 2: 8, 3: 12, 4: 20 };
 export function getCdrPercent(cdrStat: number): number {
   return Math.min(40, Math.max(0, Math.round(cdrStat * 2.5)));
 }
-
 export function isRangedBasicSkill(skill: SkillDef): boolean {
   return skill.slot === 0 && (skill.classId === 'Mage' || skill.classId === 'Archer');
 }
 
 export function getEffectiveSkillCooldown(skill: SkillDef, skillLevel: number, cdrStat = 0): number {
+  if (skill.tier === 4 && skill.cooldown === 0) return 0;
   const skillRed = Math.min(0.25, (Math.max(1, skillLevel) - 1) * 0.025);
   const statRed = Math.min(0.4, Math.max(0, cdrStat * 0.025));
   const totalRed = Math.min(0.55, skillRed + statRed);
   const reduced = Math.max(0.18, Number((skill.cooldown * (1 - totalRed)).toFixed(2)));
-  return isRangedBasicSkill(skill) ? Number((reduced + 0.45).toFixed(2)) : reduced;
+  const ranged = isRangedBasicSkill(skill) ? Number((reduced + 0.45).toFixed(2)) : reduced;
+  return skill.classId === 'Archer' && skill.slot === 0
+    ? Number((ranged * ARCHER_BASIC_COOLDOWN_SCALE).toFixed(2))
+    : ranged;
 }
 
 export function getMaxJumpsForLevel(level: number): number {
@@ -60,28 +66,28 @@ export function isSkillUnlocked(player: Readonly<PlayerState>, slot: number): bo
 
 export function spendableSp(player: Readonly<PlayerState>): number {
   let total = 0;
-  for (let tier = 1; tier <= 3; tier++) {
+  for (let tier = 1; tier <= 4; tier++) {
     const open = [0, 1, 2, 3].some((slot) => canRankSkill(player.level, tier, slot) && skillRank(player, tier, slot) < MAX_SKILL_LEVEL);
     if (open) total += player.tierSp[tier - 1] ?? 0;
   }
   return total;
 }
 
-const TIER_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
+const TIER_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' } as const;
 
-export function maxJobTierForLevel(level: number): 1 | 2 | 3 {
-  return level >= THIRD_JOB_LEVEL ? 3 : level >= SECOND_JOB_LEVEL ? 2 : 1;
+export function maxJobTierForLevel(level: number): 1 | 2 | 3 | 4 {
+  return level >= JOB_TIER_LEVELS[3] ? 4 : level >= THIRD_JOB_LEVEL ? 3 : level >= SECOND_JOB_LEVEL ? 2 : 1;
 }
 
-export function usableJobTier(player: Readonly<PlayerState>, tier: number): 1 | 2 | 3 {
+export function usableJobTier(player: Readonly<PlayerState>, tier: number): 1 | 2 | 3 | 4 {
   let t = Math.min(tier, maxJobTierForLevel(player.level));
   while (t > 1 && skillRank(player, t, 0) < 1) t--;
-  return Math.max(1, t) as 1 | 2 | 3;
+  return Math.max(1, t) as 1 | 2 | 3 | 4;
 }
 
-export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: SimEvent[]): boolean {
+export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3 | 4, events: SimEvent[]): boolean {
   if (tier > maxJobTierForLevel(player.level)) {
-    const req = tier === 3 ? THIRD_JOB_LEVEL : SECOND_JOB_LEVEL;
+    const req = JOB_TIER_LEVELS[tier - 1];
     events.push({ type: 'toast', text: `${TIER_ORDINAL[tier]} Arch Sigma Skills unlock at Level ${req}!`, tone: 'warn' });
     return false;
   }
@@ -97,48 +103,49 @@ export function setPlayerJobTier(player: PlayerState, tier: 1 | 2 | 3, events: S
   return true;
 }
 
-export function getScaledSkillDamage(
-  skill: SkillDef,
-  player: Readonly<PlayerState>,
-): { min: number; max: number } {
-  const rank = skillRankOf(player, skill);
-  if (skill.tier === 3) {
-    const base = CLASS_SKILLS_TIER2[skill.classId][skill.slot];
-    const raw = rawSkillDamage(base, player, rank);
-    const k = (TIER3_DAMAGE_MULT * skillStrikes(base)) / skillStrikes(skill);
-    return { min: Math.max(1, Math.round(raw.min * k)), max: Math.max(1, Math.round(raw.max * k)) };
-  }
-  const raw = rawSkillDamage(skill, player, rank);
-  return { min: Math.max(1, Math.round(raw.min)), max: Math.max(1, Math.round(raw.max)) };
+export function getSkillDamagePercent(skill: Readonly<SkillDef>, rank: number): number {
+  const tier: 1 | 2 | 3 | 4 = skill.tier ?? 1;
+  const skillLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(rank) || 1));
+  const basePct = TIER_SLOT_BASE_PERCENT[tier][skill.slot] ?? TIER_SLOT_BASE_PERCENT[tier][0];
+  return basePct + (skillLv - 1) * TIER_PERCENT_PER_RANK[tier];
 }
 
-function rawSkillDamage(skill: SkillDef, player: Readonly<PlayerState>, rank: number): { min: number; max: number } {
+function playerBasePower(player: Readonly<PlayerState>): number {
   const lvBonus = Math.max(0, player.level - 1);
-  const skillLv = Math.max(1, rank);
-  let skillMult = 1 + (skillLv - 1) * 0.12;
-  if (player.activeGearSet === 'parallax' && player.mp >= player.maxMp * 0.75) skillMult *= 1.14;
-  if (player.activeGearSet === 'nightjar' && !player.grounded) skillMult *= 1.2;
-  const levelScale = 1 + lvBonus * 0.16;
-
   const primaryStat =
     player.className === 'Warrior'
       ? player.stats.str
       : player.className === 'Mage'
         ? player.stats.int
         : player.stats.dex;
-  const statAtk = Math.floor(primaryStat * 0.45);
   const warCryAtk = player.buffTimer > 0 ? 4 : 0;
   const pillAtk = player.atkBuffTimer > 0 ? 6 : 0;
-  const starAtk = player.weaponStars * 3;
 
-  const totalAtk = player.bonusAtk + statAtk + warCryAtk + pillAtk + starAtk;
-  const atkWeight = skill.slot === 0 ? 0.65 : 1.15;
-  const atkAdd = Math.round(totalAtk * atkWeight);
+  return (2 + lvBonus * 1.1 + primaryStat + player.bonusAtk * 1.4 + warCryAtk + pillAtk) * (player.fourth?.empowered ? 1.5 : 1);
+}
 
+export function getPlayerBaseDamage(player: Readonly<PlayerState>): { min: number; max: number } {
+  const power = playerBasePower(player);
   return {
-    min: (skill.baseMinDmg * levelScale + lvBonus * 0.55 + atkAdd) * skillMult * GLOBAL_HERO_DAMAGE_SCALE,
-    max: (skill.baseMaxDmg * levelScale + lvBonus * 0.95 + atkAdd) * skillMult * GLOBAL_HERO_DAMAGE_SCALE,
+    min: Math.max(1, Math.round(power * 0.75)),
+    max: Math.max(1, Math.round(power * 1.1)),
   };
+}
+
+export function getScaledSkillDamage(
+  skill: SkillDef,
+  player: Readonly<PlayerState>,
+): { min: number; max: number } {
+  const rank = skillRankOf(player, skill);
+  const pct = getSkillDamagePercent(skill, rank);
+  let setMult = 1;
+  if (player.activeGearSet === 'parallax' && player.mp >= player.maxMp * 0.75) setMult *= 1.14;
+  if (player.activeGearSet === 'nightjar' && !player.grounded) setMult *= 1.2;
+  const scale = (pct / 100) * setMult / skillStrikes(skill);
+  const power = playerBasePower(player);
+  const min = Math.max(1, Math.round(power * 0.75 * scale));
+  const max = Math.max(min, Math.round(power * 1.1 * scale));
+  return { min, max };
 }
 
 export function recalcPlayerDerivedStats(player: PlayerState): void {
@@ -177,7 +184,9 @@ export function recalcPlayerDerivedStats(player: PlayerState): void {
     speed += set.twoPiece.moveSpeed ?? 0;
     if (count >= 4) player.activeGearSet = set.id;
   }
-  player.bonusAtk = atk;
+  const upgrades=player.inventory.find(e=>e.itemId===player.equipped.weapon)?.upgrades??[];
+  player.weaponStars=upgrades.length;
+  player.bonusAtk=atk+upgrades.reduce((a,b)=>a+b,0);
   player.bonusDef = def + Math.floor(player.stats.str * 0.25);
   player.critChance = Math.min(0.75, crit);
   player.moveSpeedBonus = speed;
@@ -211,7 +220,7 @@ export function allocateStatPoint(
 
 export function upgradeSkillLevel(
   player: PlayerState,
-  tier: 1 | 2 | 3,
+  tier: 1 | 2 | 3 | 4,
   slot: 0 | 1 | 2 | 3,
   events: SimEvent[],
   count = 1,
@@ -278,6 +287,7 @@ export function grantPlayerXp(player: PlayerState, rawAmount: number, events: Si
     if (player.level === SECOND_JOB_LEVEL) {
       events.push({ type: 'toast', text: '2nd Arch Sigma Skills unlocked! Put 2nd Job SP into them in [K], then activate the tier.', tone: 'epic' });
     }
+    if (player.level === JOB_TIER_LEVELS[3]) events.push({ type: 'toast', text: '4th Arch Sigma unlocked! Learn and activate your final skills in [K].', tone: 'epic' });
     if (player.level === THIRD_JOB_LEVEL) {
       events.push({ type: 'toast', text: '3rd Arch Sigma Skills unlocked! Put 3rd Job SP into them in [K], then activate the tier.', tone: 'epic' });
     }

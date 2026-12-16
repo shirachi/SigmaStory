@@ -1,3 +1,5 @@
+import {roadHouse} from './stoneRoad';
+import {waveHouse} from './newGuests';
 import { HOMESTEADS, travellerHouse } from './travellerHomes';
 import type { House } from './interiors';
 import type { MapProp } from './types';
@@ -13,5 +15,6 @@ export const PLACE_FOOTPRINTS: readonly Rect[] = [around(ICE_SHRINE, 0.6), aroun
 export function placeHouse(prop: MapProp): Omit<House, 'door' | 'facade'> | undefined {
   if (prop.id === ICE_SHRINE_PROP_ID) return iceShrineHouse(prop);
   if (prop.id === CINDER_TOWER_PROP_ID) return cinderTowerHouse(prop);
-  return travellerHouse(prop);
+  if(prop.id==='wave-engine')return waveHouse(prop);
+  return roadHouse(prop)??travellerHouse(prop);
 }

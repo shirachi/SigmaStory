@@ -3,7 +3,7 @@ import { skillIconHtml } from '../assets/skillIcons';
 import { MAIN_LINE_LABEL } from '../sim/mainLine';
 import { TextCache } from './textCache';
 
-const MAX_FLOATING_NUMBERS = 64;
+const MAX_FLOATING_NUMBERS = 96;
 
 export class CombatFeed {
   private damageWindow: Array<{ time: number; dmg: number }> = [];
@@ -12,6 +12,8 @@ export class CombatFeed {
   private readonly minimapDps: HTMLElement;
   private readonly pickupFeed: HTMLElement;
   private readonly text = new TextCache();
+  private readonly targetStacks = new Map<string, { count: number; lastMs: number }>();
+  private arcSide = 1;
 
   constructor(container: HTMLElement) {
     this.damageLayer = container.querySelector('[data-role="damage-layer"]')!;
@@ -79,20 +81,55 @@ export class CombatFeed {
     window.setTimeout(() => el.remove(), 3000);
   }
 
-  spawnFloatingText(screenX: number, screenY: number, text: string, cssClass = ''): void {
+  spawnFloatingText(screenX: number, screenY: number, text: string, cssClass = '', targetKey?: string): void {
     if (this.damageLayer.childElementCount >= MAX_FLOATING_NUMBERS) return;
     const el = document.createElement('div');
-    el.className = `damage-number ${cssClass}`.trim();
-    if (cssClass.includes('crit-hit')) {
+    const isMaple = Boolean(targetKey);
+    el.className = `damage-number ${isMaple ? 'maple-line ' : ''}${cssClass}`.trim();
+    const isCrit = cssClass.includes('crit-hit');
+    const isBanner = cssClass.includes('level-up-banner');
+    if (isCrit) {
       const cleanNum = text.replace(/★/g, '');
       el.innerHTML = `<span class="crit-val">${cleanNum}</span><span class="crit-star">★</span>`;
     } else {
       el.textContent = text;
     }
-    const jitterX = (Math.random() - 0.5) * 24;
+    const popScale = isCrit ? 1.42 : cssClass.includes('kind-basic') ? 1.08 : 1.22;
+    el.style.setProperty('--pop-scale', popScale.toFixed(2));
+    if (isMaple && targetKey) {
+      const now = performance.now();
+      let stack = this.targetStacks.get(targetKey);
+      if (!stack || now - stack.lastMs > 460 || stack.count >= 12) {
+        stack = { count: 0, lastMs: now };
+        this.targetStacks.set(targetKey, stack);
+      }
+      const lineIndex = stack.count++;
+      stack.lastMs = now;
+      if (this.targetStacks.size > 48) {
+        for (const [k, v] of this.targetStacks) if (now - v.lastMs > 1000) this.targetStacks.delete(k);
+      }
+      const staggerMs = Math.min(lineIndex * 42, 340);
+      const zigX = lineIndex === 0 ? 0 : (lineIndex % 2 === 0 ? 4 : -4);
+      el.style.left = `${Math.round(screenX + zigX)}px`;
+      el.style.top = `${Math.round(screenY - 14 - lineIndex * 24)}px`;
+      el.style.zIndex = String(10 + lineIndex);
+      if (staggerMs > 0) el.style.animationDelay = `${staggerMs}ms`;
+      this.damageLayer.appendChild(el);
+      window.setTimeout(() => el.remove(), (isCrit ? 940 : 860) + staggerMs);
+      return;
+    }
+    this.arcSide = -this.arcSide;
+    const arcReach = isBanner ? 0 : (isCrit ? 22 + Math.random() * 16 : 13 + Math.random() * 14) * this.arcSide;
+    const peakY = isBanner ? -54 : isCrit ? -64 - Math.random() * 12 : -48 - Math.random() * 10;
+    const endY = peakY + (isBanner ? -16 : 16 + Math.random() * 8);
+    el.style.setProperty('--arc-mid-x', `${Math.round(arcReach * 0.62)}px`);
+    el.style.setProperty('--arc-end-x', `${Math.round(arcReach)}px`);
+    el.style.setProperty('--arc-peak-y', `${Math.round(peakY)}px`);
+    el.style.setProperty('--arc-end-y', `${Math.round(endY)}px`);
+    const jitterX = (Math.random() - 0.5) * 14;
     el.style.left = `${Math.round(screenX + jitterX)}px`;
     el.style.top = `${Math.round(screenY - 10)}px`;
     this.damageLayer.appendChild(el);
-    window.setTimeout(() => el.remove(), 780);
+    window.setTimeout(() => el.remove(), isCrit ? 880 : 800);
   }
 }

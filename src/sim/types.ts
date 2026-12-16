@@ -1,9 +1,7 @@
+export type DamageKind = 'basic' | 'skill' | 'fire' | 'ice' | 'lightning' | 'poison' | 'arcane';
 export type Direction8 = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
-
 export type PlayerClass = 'Warrior' | 'Mage' | 'Archer';
-
 export type PlayerAnimState = 'idle' | 'walk' | 'jump' | 'fall';
-
 export type SurfaceType =
   | 'grass'
   | 'grass_flower'
@@ -35,7 +33,6 @@ export type SurfaceType =
   | 'reed_silt' | 'bamboo_loam' | 'tea_earth' | 'kiln_clay' | 'temple_slate' | 'river_jade'
   | 'alien_turf' | 'alien_crater'
   | 'bun_turf' | 'mustard_cobble' | 'grill_plate';
-
 export type PropKind =
   | 'regional_scenery'
   | 'xenon_escape'
@@ -110,7 +107,6 @@ export type PropKind =
   | 'golden_bell'
   | 'espresso_keep' | 'crane_pagoda' | 'marsh_cottage' | 'sand_keep'
   | 'ice_shrine' | 'cobble_tower' | 'watchtower' | 'outpost_tent';
-
 export type MobKind =
   | 'healing_pillar'
   | 'hotdog_dog'
@@ -141,8 +137,7 @@ export type MobKind =
   | 'reed_heron' | 'bamboo_marten' | 'tea_hare' | 'cinder_gecko' | 'bell_crane' | 'kilnmaster' | 'bell_keeper'
   | 'plasma_fiend' | 'space_reindeer' | 'clown_astronaut' | 'xenon_octopus'
   | 'crag_hopper' | 'hollow_goblin'
-  | 'rimebound_yaroslav';
-
+  | 'rimebound_yaroslav' | 'wave_ape' | 'fault_maw' | 'chime_fiend' | 'bell_strigoi';
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
 export type CoreSlot = 'weapon' | 'helmet' | 'armor' | 'boots' | 'accessory';
@@ -183,6 +178,7 @@ export type BodyBuild = 'slim' | 'balanced' | 'broad';
 
 export interface CharacterAppearance {
   skinColor: string;
+  gender?: 'male' | 'female';
   hairStyle: HairStyle;
   hairColor: string;
   build: BodyBuild;
@@ -245,7 +241,7 @@ export interface ItemDef {
   exclusiveFrom?: MobKind;
 }
 
-export interface InventoryEntry {
+export interface InventoryEntry { upgrades?:number[];
   itemId: string;
   qty: number;
 }
@@ -267,13 +263,13 @@ export interface SkillDef {
   unlockLevel?: number;
   hitLines?: number;
   shots?: number;
-  tier?: 1 | 2 | 3;
+  tier?: 1 | 2 | 3 | 4;
   kind:
     | 'melee' | 'flaming_melee' | 'dash_melee' | 'warcry_aoe' | 'projectile' | 'fireball' | 'blink' | 'chain_lightning'
     | 'arrow' | 'volley' | 'vault_shot' | 'arrow_rain'
     | 'rapid_thrust' | 'guard_buff' | 'wing_scissor'
     | 'arrow_burst' | 'poison_volley' | 'sky_volley' | 'bounce_arrow'
-    | 'arcane_beam' | 'tidal_wave' | 'summon_spirit' | 'fire_pulse';
+    | 'ascendant' | 'arcane_beam' | 'tidal_wave' | 'summon_spirit' | 'fire_pulse';
   description: string;
 }
 
@@ -282,7 +278,7 @@ export type ResidentKind = 'human'|'elder'|'golem'|'skeleton'|'goblin'|'alien';
 export interface NpcDef {
   rotatingDialogue?: boolean;
   interactionLabel?: string;
-  resident?: ResidentKind;
+  resident?: ResidentKind; wardrobe?:number;
   look?: 'bald' | 'tearful';
   dialogueZone?: string;
   child?: boolean;
@@ -434,12 +430,14 @@ export interface InputState {
   jumpHeld: boolean;
   jumpPressedThisTick: boolean;
   skillSlotPressed: number | null;
+  heldRepeat?:boolean;
   skillFromMouse: boolean;
   interactPressed: boolean;
   useHpPotionPressed: boolean;
   useMpPotionPressed: boolean;
   mountPressed?: boolean;
   aimWorld?: { x: number; z: number } | null;
+  combatView?: readonly number[];
   cursorAim?: { x: number; z: number } | null;
 }
 
@@ -578,6 +576,8 @@ export interface MobState {
   targetZ: number;
   animTime: number;
   hitFlashTimer: number;
+  hitKind?: DamageKind;
+  stunTime?: number; iceTime?: number;
   freezeTimer?: number;
   cosmicBeamTimer?: number;
   cosmicWarned?: boolean;
@@ -612,7 +612,7 @@ export interface PlayerState {
   stats: StatAllocation;
   skillRanks: import('./progression').TierRanks;
   tierSp: import('./progression').TierSp;
-  jobTier: 1 | 2 | 3;
+  jobTier: 1 | 2 | 3 | 4;
   dead: boolean;
   deathCause: string;
   respawnAvailableAt: number;
@@ -669,8 +669,8 @@ export interface PlayerState {
   attackAnimTimer: number;
   attackAnimDuration: number;
   lastSkillSlot: SkillDef['slot'];
-  pendingStrike: { min: number; max: number; delay: number; pulse?: number; tier?: 1 | 2 | 3; tx?: number; tz?: number } | null;
-  bufferedSkill: { slot: number; aim: InputState['aimWorld'] } | null;
+  pendingStrike: { min: number; max: number; delay: number; pulse?: number; tier?: 1 | 2 | 3 | 4; tx?: number; tz?: number } | null;
+  bufferedSkill: { slot: number; aim: InputState['aimWorld']; ttl?: number } | null;
   travelAttack: { dx: number; dz: number; remaining: number; angle: number; min: number; max: number; strike: boolean } | null;
   leapSlamAttack?: {
     dx: number;
@@ -684,7 +684,9 @@ export interface PlayerState {
     speed: number;
   } | null;
   inferno?: {x:number; y:number; z:number; radius:number; age:number; ticks:number; min:number; max:number};
+  fourth?: import('./fourthCombat').FourthState;
   skyVolley?: {
+    following?: number;
     elapsed: number; hover: number; x: number; z: number; y: number; min: number; max: number; lines: number;
     waves: number; nextWave: number; peaked: boolean;
   } | null;
@@ -714,50 +716,11 @@ export type SimEvent =
   | { type: 'dash_blink'; fromX: number; fromZ: number; toX: number; toZ: number; y: number; color: number }
   | { type: 'camera_lock'; duration: number }
   | { type: 'sfx'; sound: string }
-  | {
-      type: 'dummy_hit';
-      propId: string;
-      x: number;
-      y: number;
-      z: number;
-      damage: number;
-      hitDirX: number;
-      hitDirZ: number;
-      isCrit?: boolean;
-      isFlaming?: boolean;
-    }
-  | {
-      type: 'mob_hit';
-      mobId: string;
-      kind: MobKind;
-      x: number;
-      y: number;
-      z: number;
-      damage: number;
-      hitDirX: number;
-      hitDirZ: number;
-      killed: boolean;
-      isCrit?: boolean;
-      isFlaming?: boolean;
-    }
-  | {
-      type: 'mob_attack';
-      mobId: string;
-      kind: MobKind;
-      x: number;
-      y: number;
-      z: number;
-      dirX: number;
-      dirZ: number;
-    }
-  | {
-      type: 'player_hit';
-      x: number;
-      y: number;
-      z: number;
-      damage: number;
-      respawned: boolean;
-    }
+  | { type: 'dummy_hit'; propId: string; x: number; y: number; z: number; damage: number; hitDirX: number; hitDirZ: number; isCrit?: boolean; isFlaming?: boolean; damageKind?: DamageKind }
+  | { type: 'mob_hit'; mobId: string; kind: MobKind; x: number; y: number; z: number; damage: number; hitDirX: number; hitDirZ: number; killed: boolean; isCrit?: boolean; isFlaming?: boolean; damageKind?: DamageKind }
+  | { type: 'mob_attack'; mobId: string; kind: MobKind; x: number; y: number; z: number; dirX: number; dirZ: number }
+  | { type: 'player_hit'; x: number; y: number; z: number; damage: number; respawned: boolean }
+  | { type: 'prop_shatter'; propId: string; kind: 'crate' | 'barrel'; x: number; y: number; z: number }
   | { type: 'level_up'; level: number; x: number; y: number; z: number }
   | { type: 'rank_up'; rank: string; x: number; y: number; z: number }
   | { type: 'pickup_gold'; amount: number; x: number; y: number; z: number }
@@ -795,15 +758,17 @@ export type SimEvent =
   | { type: 'cast_art'; id:string; x:number; y:number; z:number; reach:number; angle:number }
   | { type: 'inferno_pulse'; x: number; y: number; z: number; radius: number }
   | { type: 'affliction_fx'; x: number; y: number; z: number; color: number }
+  | { type: 'rock_splash'; x: number; y: number; z: number; size: import('./waterRocks').RockSize; inWater: boolean }
   | { type: 'toast'; text: string; tone?: 'info' | 'loot' | 'warn' | 'epic'; icon?: string };
 
 export interface WorldSnapshot {
-  earthRoutine?: number;
+  earthRoutine?: number; mouseTime?:number; wakeTimer?:number;
   time: import('./worldClock').WorldTime;
   room: GameMap | null;
   doorway: string | null;
   doorAnchor: Vec3 | null;
   tick: number;
+  nearbyMobs?:readonly Readonly<MobState>[];
   alpha: number;
   renderPos: Readonly<Vec3>;
   player: Readonly<PlayerState>;
@@ -818,8 +783,14 @@ export interface WorldSnapshot {
   xenonGateUnlocked: boolean;
   hotDogGateOpen: boolean;
   guardAlert: { x: number; y: number; z: number; text: string } | null;
+  brokenPropIds?: readonly string[];
+  waterRocks?: readonly Readonly<import('./waterRocks').WaterRock>[];
+  heldRock?: Readonly<import('./waterRocks').HeldRock> | null;
+  thrownRocks?: readonly Readonly<import('./waterRocks').ThrownRock>[];
   events: readonly SimEvent[];
 }
+
+export type { HeldRock, RockSize, ThrownRock, WaterRock } from './waterRocks';
 
 export function vectorToDirection8(dx: number, dz: number, fallback: Direction8): Direction8 {
   if (Math.abs(dx) < 0.001 && Math.abs(dz) < 0.001) {

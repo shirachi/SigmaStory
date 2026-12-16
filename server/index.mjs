@@ -22,6 +22,7 @@ const STATIC_MIME = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -55,7 +56,7 @@ function tryServeStatic(req, res, pathname) {
   }
   const ext = path.extname(target).toLowerCase();
   const mime = STATIC_MIME[ext] || 'application/octet-stream';
-  const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+  const cacheControl = ext === '.html' || ext === '.glb' ? 'no-cache' : 'public, max-age=31536000, immutable';
   const data = fs.readFileSync(target);
   res.writeHead(200, {
     'Content-Type': mime,

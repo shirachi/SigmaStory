@@ -1,7 +1,6 @@
 import type { GameMap, MobKind, MobState, PlayerState, SimEvent } from './types';
 import { WORLD_DEPTH, WORLD_WIDTH } from './worldLayout';
 import { HOT_DOG_GATED_WAYSTONES, isHotDogGateOpen } from './hotDogGate';
-
 export const REVEAL_RADIUS = 21;
 export const REVEAL_CELL = 4;
 export const REVEAL_COLS = Math.ceil(WORLD_WIDTH / REVEAL_CELL);
@@ -9,19 +8,15 @@ export const REVEAL_ROWS = Math.ceil(WORLD_DEPTH / REVEAL_CELL);
 export const REVEAL_BYTES = Math.ceil((REVEAL_COLS * REVEAL_ROWS) / 8);
 const REVEAL_B64_LENGTH = Math.ceil(REVEAL_BYTES / 3) * 4;
 const BASE64 = new RegExp(`^[A-Za-z0-9+/]*${'='.repeat((3 - (REVEAL_BYTES % 3)) % 3)}$`);
-
 export interface RevealGrid {
   bits: Uint8Array;
   count: number;
   dirty: boolean;
 }
-
 const revealGrids = new WeakMap<object, RevealGrid>();
-
 function validRevealed(value: unknown): string {
   return typeof value === 'string' && value.length === REVEAL_B64_LENGTH && BASE64.test(value) ? value : '';
 }
-
 function decodeRevealed(value: string): Uint8Array {
   const bits = new Uint8Array(REVEAL_BYTES);
   if (!value) return bits;
@@ -34,13 +29,11 @@ function decodeRevealed(value: string): Uint8Array {
   }
   return bits;
 }
-
 function encodeRevealed(bits: Uint8Array): string {
   let raw = '';
   for (let i = 0; i < bits.length; i += 1024) raw += String.fromCharCode(...bits.subarray(i, i + 1024));
   return btoa(raw);
 }
-
 export function revealGrid(journal: FieldJournal): RevealGrid {
   let grid = revealGrids.get(journal);
   if (!grid) {
@@ -52,7 +45,6 @@ export function revealGrid(journal: FieldJournal): RevealGrid {
   }
   return grid;
 }
-
 export function flushRevealed(journal: FieldJournal): void {
   const grid = revealGrids.get(journal);
   if (!grid || !grid.dirty) return;
@@ -117,6 +109,10 @@ export const HUNTS: readonly Hunt[] = [
 ];
 
 export interface FieldJournal {
+  favorites?:string[];
+  locks?:string[];
+  tracked?:string[];
+  route?:string;
   roomId?: string;
   worldLayout?: number;
   clockSeconds?: number;
@@ -138,32 +134,82 @@ export interface FieldJournal {
   revealed: string;
 }
 
-export function restoreJournal(saved?: Partial<FieldJournal>): FieldJournal {
-  if (saved && revealGrids.has(saved)) flushRevealed(saved as FieldJournal);
-  const hunt = saved?.hunt;
-  const def = HUNTS.find(h => h.id === hunt?.id);
+function sanitizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function sanitizeDefeats(raw: unknown): Partial<Record<MobKind, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Partial<Record<MobKind, number>> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      out[key as MobKind] = Math.min(1_000_000_000, Math.floor(val));
+    }
+  }
+  return out;
+}
+
+function sanitizeConversations(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) as Array<[string, number]>,
+  );
+}
+
+export function restoreJournal(saved?: Partial<FieldJournal> | null): FieldJournal {
+  const safe = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : undefined;
+  if (safe && revealGrids.has(safe)) flushRevealed(safe as FieldJournal);
+  const rawHunt = safe?.hunt && typeof safe.hunt === 'object' && !Array.isArray(safe.hunt) ? safe.hunt : null;
+  const def = rawHunt && typeof rawHunt.id === 'string' ? HUNTS.find(h => h.id === rawHunt.id) : undefined;
+  const rawPin = safe?.customPin && typeof safe.customPin === 'object' ? safe.customPin : null;
+  const bestCombo = typeof safe?.bestCombo === 'number' && Number.isFinite(safe.bestCombo) && safe.bestCombo > 0
+    ? Math.floor(safe.bestCombo)
+    : 0;
+  const huntsFinished = typeof safe?.huntsFinished === 'number' && Number.isFinite(safe.huntsFinished) && safe.huntsFinished > 0
+    ? Math.floor(safe.huntsFinished)
+    : 0;
   return {
-    roomId: saved?.roomId,
-    worldLayout: saved?.worldLayout,
-    clockSeconds: saved?.clockSeconds,
-    waystones: [...new Set(['training-meadow', 'havenbrook-town', ...(saved?.waystones ?? [])])],
-    waypoint: saved?.waypoint ?? null,
-    customPin: saved?.customPin && Number.isFinite(saved.customPin.x) && Number.isFinite(saved.customPin.z)
-      ? { x: saved.customPin.x, z: saved.customPin.z }
+    ...(safe?.favorites?.length?{favorites:sanitizeStringList(safe.favorites)}:{}),
+    ...(safe?.locks?.length?{locks:sanitizeStringList(safe.locks)}:{}),
+    ...(Array.isArray(safe?.tracked)?{tracked:sanitizeStringList(safe.tracked).slice(0,3)}:{}),
+    ...(typeof safe?.route==='string'?{route:safe.route}:{}),
+    roomId: typeof safe?.roomId === 'string' && safe.roomId.length > 0 ? safe.roomId : undefined,
+    worldLayout: typeof safe?.worldLayout === 'number' && Number.isFinite(safe.worldLayout) ? Math.floor(safe.worldLayout) : undefined,
+    clockSeconds: typeof safe?.clockSeconds === 'number' && Number.isFinite(safe.clockSeconds) && safe.clockSeconds >= 0 ? safe.clockSeconds : undefined,
+    waystones: [...new Set(['training-meadow', 'havenbrook-town', ...sanitizeStringList(safe?.waystones)])],
+    waypoint: typeof safe?.waypoint === 'string' && safe.waypoint.length > 0 ? safe.waypoint : null,
+    customPin: rawPin && typeof rawPin.x === 'number' && Number.isFinite(rawPin.x) && typeof rawPin.z === 'number' && Number.isFinite(rawPin.z)
+      ? { x: rawPin.x, z: rawPin.z }
       : null,
-    defeats: { ...saved?.defeats },
-    bestCombo: saved?.bestCombo ?? 0,
-    huntsFinished: saved?.huntsFinished ?? 0,
-    hunt: hunt && def ? { ...hunt, progress: Math.min(def.count, Math.max(0, hunt.progress)) } : null,
-    seals: [...(saved?.seals ?? [])],
-    expBuffRemaining: Number.isFinite(saved?.expBuffRemaining) ? Math.max(0,saved!.expBuffRemaining!) : 0,
-    conversations: Object.fromEntries(Object.entries(saved?.conversations ?? {}).filter(([,v])=>Number.isSafeInteger(v) && v>=0)),
-    openedChests: [...new Set(saved?.openedChests ?? [])],
-    clearedEncounters: [...new Set((saved?.clearedEncounters ?? []).filter((id): id is string => typeof id === 'string'))],
-    exploredZones: [...new Set(saved?.exploredZones ?? [])],
-    reachedAreas: [...new Set(saved?.reachedAreas ?? [])],
-    fogSeeded: saved?.fogSeeded ?? false,
-    revealed: validRevealed(saved?.revealed),
+    defeats: sanitizeDefeats(safe?.defeats),
+    bestCombo,
+    huntsFinished,
+    hunt: rawHunt && def
+      ? {
+          id: def.id,
+          progress: Math.min(def.count, Math.max(0, Math.floor(Number(rawHunt.progress) || 0))),
+          xp: Math.max(0, Math.floor(Number(rawHunt.xp) || 0)),
+          gold: Math.max(0, Math.floor(Number(rawHunt.gold) || 0)),
+        }
+      : null,
+    seals: sanitizeStringList(safe?.seals),
+    expBuffRemaining: typeof safe?.expBuffRemaining === 'number' && Number.isFinite(safe.expBuffRemaining) ? Math.max(0, safe.expBuffRemaining) : 0,
+    conversations: sanitizeConversations(safe?.conversations),
+    openedChests: sanitizeStringList(safe?.openedChests),
+    clearedEncounters: sanitizeStringList(safe?.clearedEncounters),
+    exploredZones: sanitizeStringList(safe?.exploredZones),
+    reachedAreas: sanitizeStringList(safe?.reachedAreas),
+    fogSeeded: typeof safe?.fogSeeded === 'boolean' ? safe.fogSeeded : false,
+    revealed: validRevealed(safe?.revealed),
   };
 }
 

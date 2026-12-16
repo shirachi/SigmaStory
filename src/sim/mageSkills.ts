@@ -1,3 +1,4 @@
+import { skillHeight } from './skillHeight';
 import { ICE_SPIRIT_BOLT_SHARE, ICE_SPIRIT_LIFETIME } from '../data/items';
 import { isPositionBlocked, sampleSupportHeight } from './map';
 import { damageMob } from './mobs';
@@ -71,7 +72,7 @@ export function releaseMageSkill(cast: SkillCast): void {
       for (const mob of mobs) {
         if (!mob.alive) continue;
         const dist = Math.hypot(mob.x - player.x, mob.z - player.z);
-        if (dist <= freezeRadius + mob.radius * 0.35 && Math.abs(mob.y - player.y) < 2.2) {
+        if (dist <= freezeRadius + mob.radius * 0.35 && Math.abs(mob.y - player.y) < skillHeight(2.2)) {
           mob.freezeTimer = Math.max(mob.freezeTimer ?? 0, 1.0);
         }
       }
@@ -102,7 +103,7 @@ export function releaseMageSkill(cast: SkillCast): void {
           if (!target.alive) break;
           const { dmg, isCrit } = rollDamage(player, min, max);
           const prevLen = events.length;
-          const killed = damageMob(target, dmg, dx / d, dz / d, true, isCrit, drops, events);
+          const killed = damageMob(target, dmg, dx / d, dz / d, true, isCrit, drops, events, true, 'lightning');
           if (line > 0) {
             for (let ei = prevLen; ei < events.length; ei++) {
               const ev = events[ei];

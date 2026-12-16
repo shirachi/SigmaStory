@@ -1,7 +1,8 @@
+import {heroMark,shop,nearbyShops} from './atlasMarkers';
+import {destination} from '../sim/questRoute';
 import { getPropWorldHalfExtents } from '../sim/map';
 import { getNpcQuestMarker } from '../sim/player';
 import { GameMap, MobState, PlayerState, SurfaceType, WorldDrop } from '../sim/types';
-
 const EXPANDED_PIXELS_PER_TILE = 3.1;
 const SMALL_PIXELS_PER_TILE = 4.45;
 const MARKER_REFRESH_SECONDS = 0.25;
@@ -283,6 +284,7 @@ export class MinimapController {
       ctx.fillRect(rx - 6, ry - 6, 12, 12);
       ctx.fillStyle = '#ffd43b';
       ctx.fillRect(rx - 4, ry - 4, 8, 8);
+      shop(ctx,npc,rx,ry);
       const marker = this.npcMarkers.get(npc.id);
       if (marker) {
         const glyph = marker === 'ready' ? '?' : '!';
@@ -293,6 +295,10 @@ export class MinimapController {
       }
     }
 
+    if(!player.journal.roomId)for(const door of nearbyShops(this.map)){
+      const [x,y]=toLocal(door.x,door.z);
+      if(x>=-16&&y>=-16&&x<this.size+16&&y<this.size+16)shop(ctx,door.npc,x,y);
+    }
     for (const mob of mobs) {
       if (!mob.alive) continue;
       if (Math.abs(mob.x - player.x) > 48 || Math.abs(mob.z - player.z) > 48) continue;
@@ -316,7 +322,7 @@ export class MinimapController {
       }
     }
 
-    const pin = this.map.fastTravelPoints.find(pt => pt.id === player.journal.waypoint);
+    const pin = player.journal.roomId?null:destination(player,this.map,mobs)??player.journal.customPin??this.map.fastTravelPoints.find(pt => pt.id === player.journal.waypoint);
     if (pin) {
       const [sx, sy] = toLocal(pin.x, pin.z);
       const dx = sx - half;
@@ -338,18 +344,7 @@ export class MinimapController {
       ctx.restore();
     }
 
-    const fx = Math.cos(player.facingAngle);
-    const fz = Math.sin(player.facingAngle);
-    const aimScreenX = (fx - fz) * INV_SQRT2;
-    const aimScreenY = (fx + fz) * INV_SQRT2;
-
-    ctx.fillStyle = '#0b0e16';
-    ctx.fillRect(half - 4, half - 4, 8, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(half - 3, half - 3, 6, 6);
-    ctx.fillStyle = '#ffd43b';
-    ctx.fillRect(Math.round(half + aimScreenX * 5) - 2, Math.round(half + aimScreenY * 5) - 2, 4, 4);
-
+    heroMark(ctx,half,half,player.facingAngle,9.6);
     ctx.restore();
 
     this.traceDiamond(ctx, pad + 1);

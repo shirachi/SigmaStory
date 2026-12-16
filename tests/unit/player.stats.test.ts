@@ -65,9 +65,9 @@ describe('a new hero', () => {
       return [className, hero.maxHp, hero.maxMp, hero.bonusAtk, hero.bonusDef, Number(hero.critChance.toFixed(3)), Number(hero.moveSpeedBonus.toFixed(3)), hero.socialRank];
     });
     expect(sheet).toEqual([
-      ['Warrior', 34, 44, 2, 2, 0.08, 0.12, 'Wanderer'],
-      ['Mage', 24, 76, 2, 1, 0.08, 0.12, 'Wanderer'],
-      ['Archer', 24, 44, 2, 1, 0.192, 0.22, 'Wanderer'],
+      ['Warrior', 34, 44, 2, 2, 0.08, 0.12, 'Goy Slop'],
+      ['Mage', 24, 76, 2, 1, 0.08, 0.12, 'Goy Slop'],
+      ['Archer', 24, 44, 2, 1, 0.192, 0.22, 'Goy Slop'],
     ]);
   });
 
@@ -89,10 +89,18 @@ describe('a new hero', () => {
       return [hero.maxHp, hero.maxMp, hero.bonusAtk, hero.bonusDef, hero.socialRank, hero.maxJumps];
     });
     expect(sheet(30)).toEqual([
-      [266, 189, 9, 2, 'Realm Guardian', 2], [256, 221, 9, 1, 'Realm Guardian', 2], [256, 189, 9, 1, 'Realm Guardian', 2],
+      [266, 189, 9, 2, 'Adept Slop', 2], [256, 221, 9, 1, 'Adept Slop', 2], [256, 189, 9, 1, 'Adept Slop', 2],
     ]);
     expect(sheet(100)).toEqual([
-      [826, 539, 50, 2, 'Ascended Legend', 2], [816, 571, 50, 1, 'Ascended Legend', 2], [816, 539, 50, 1, 'Ascended Legend', 2],
+      [826, 539, 50, 2, 'Sigma', 2], [816, 571, 50, 1, 'Sigma', 2], [816, 539, 50, 1, 'Sigma', 2],
+    ]);
+  });
+
+  it('ranks up every 10 levels from Goy Slop (Lv.1) to Sigma (Lv.100)', () => {
+    const ranks = [1, 9, 10, 20, 30, 40, 50, 60, 70, 80, 99, 100].map((level) => computeSocialRank(level, 0).name);
+    expect(ranks).toEqual([
+      'Goy Slop', 'Goy Slop', 'Novice Slop', 'Apprentice', 'Adept Slop', 'Veteran Slop',
+      'Elite', 'Master', 'Grandmaster', 'Legendary', 'Legendary', 'Sigma',
     ]);
   });
 });
@@ -336,9 +344,9 @@ describe('spending SP and job tiers', () => {
     expect([hero.tierSp[0], hero.skillRanks[0][1]]).toEqual([Number.NaN, Number.NaN]);
   });
 
-  it('opens job tiers at Lv.15 and Lv.30, and only uses a tier whose basic attack is learned', () => {
-    expect([1, 14, 15, 29, 30, 100].map(maxJobTierForLevel)).toEqual([1, 1, 2, 2, 3, 3]);
-    const hero = makeHero('Archer', { level: 30 });
+  it('opens job tiers at Lv.15 and Lv.35, and only uses a tier whose basic attack is learned', () => {
+    expect([1, 14, 15, 34, 35, 59, 60, 100].map(maxJobTierForLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    const hero = makeHero('Archer', { level: 35 });
     expect(usableJobTier(hero, 3)).toBe(1);
     const events: SimEvent[] = [];
     expect(setPlayerJobTier(hero, 3, events)).toBe(false);
@@ -347,11 +355,11 @@ describe('spending SP and job tiers', () => {
     expect(usableJobTier(hero, 3)).toBe(3);
     expect(usableJobTier(hero, 2)).toBe(1);
     expect(setPlayerJobTier(hero, 3, [])).toBe(true);
-    hero.level = 29;
+    hero.level = 34;
     recalcPlayerDerivedStats(hero);
-    expect(hero.jobTier).toBe(1); // tier 3 is closed below Lv.30 and tier 2 has no basic attack
+    expect(hero.jobTier).toBe(1); // tier 3 is closed below Lv.35 and tier 2 has no basic attack
     expect(setPlayerJobTier(hero, 3, events)).toBe(false);
-    expect(toasts(events)[1]).toBe('3rd Arch Sigma Skills unlock at Level 30!');
+    expect(toasts(events)[1]).toBe('3rd Arch Sigma Skills unlock at Level 35!');
   });
 
   it('gives a second jump from Lv.10', () => {
@@ -365,12 +373,16 @@ describe('cooldown reduction', () => {
     expect(getCdrPercent(Number.NaN)).toBeNaN(); // no guard; the stat is only NaN after the allocateStatPoint bug above
   });
 
-  it('never shortens a cooldown by more than 55% or below 0.18 s, and adds 0.45 s to ranged basic attacks', () => {
+  it('never shortens a cooldown by more than 55% or below 0.18 s, adds 0.45 s to ranged basics, and lowers Archer slot 0 by 33%', () => {
     for (const className of CLASSES) {
       for (const tier of [1, 2, 3] as const) {
         for (const skill of getActiveClassSkills(className, tier)) {
           const ranged = skill.slot === 0 && className !== 'Warrior';
-          const floor = Math.max(0.18, Number((skill.cooldown * 0.45).toFixed(2))) + (ranged ? 0.45 : 0);
+          const archerScale = skill.slot === 0 && className === 'Archer' ? 0.67 : 1;
+          const baseFloor = Number((Math.max(0.18, Number((skill.cooldown * 0.45).toFixed(2))) + (ranged ? 0.45 : 0)).toFixed(2));
+          const floor = Number((baseFloor * archerScale).toFixed(2));
+          const lv1Base = Number((skill.cooldown + (ranged ? 0.45 : 0)).toFixed(2));
+          const lv1 = Number((lv1Base * archerScale).toFixed(2));
           let previous = Number.POSITIVE_INFINITY;
           for (let rank = 0; rank <= 10; rank++) {
             const cooldown = getEffectiveSkillCooldown(skill, rank, 2);
@@ -379,7 +391,7 @@ describe('cooldown reduction', () => {
           }
           expect(getEffectiveSkillCooldown(skill, 10, 1000), skill.id).toBeCloseTo(floor, 9);
           expect(getEffectiveSkillCooldown(skill, 0, 0), skill.id).toBe(getEffectiveSkillCooldown(skill, 1, 0));
-          expect(getEffectiveSkillCooldown(skill, 1, 0), skill.id).toBeCloseTo(skill.cooldown + (ranged ? 0.45 : 0), 9);
+          expect(getEffectiveSkillCooldown(skill, 1, 0), skill.id).toBeCloseTo(lv1, 9);
         }
       }
     }
@@ -387,6 +399,6 @@ describe('cooldown reduction', () => {
 
   it('pins the 1st job cooldowns at rank 1 with the starting 2 CDR', () => {
     expect(CLASSES.map((className) => CLASS_SKILLS[className].map((skill) => getEffectiveSkillCooldown(skill, 1, 2))))
-      .toEqual([[0.32, 2.85, 4.27, 14.25], [0.79, 2.85, 3.8, 14.25], [0.73, 2.85, 3.8, 14.25]]);
+      .toEqual([[0.32, 2.85, 4.27, 14.25], [0.79, 2.85, 3.8, 14.25], [0.49, 2.85, 3.8, 14.25]]);
   });
 });

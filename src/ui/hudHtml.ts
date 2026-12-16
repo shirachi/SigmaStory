@@ -99,7 +99,7 @@ export function hudHtml(
         <div class="hud-hero-id">
           <span class="hud-class-name" data-role="class-name">Warrior</span>
           <span class="hud-level-pill" data-role="level-pill">LV.1</span>
-          <span class="hud-rank-badge" data-role="rank">Unranked</span>
+          <span class="hud-rank-badge" data-role="rank">Goy Slop</span>
         </div>
         <div class="hud-bars-stack">
           <div class="hud-hp-mp-row">

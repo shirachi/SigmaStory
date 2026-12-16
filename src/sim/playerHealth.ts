@@ -4,10 +4,8 @@ import { resolveEntityPosition } from './map';
 import { AUTO_STEP_HEIGHT } from './playerMotion';
 import { getMaxJumpsForLevel, recalcPlayerDerivedStats } from './playerStats';
 import { GameMap, PlayerState, SimEvent } from './types';
-
 const RESPAWN_DELAY_MS = 5_000;
 const BORDER_LASER_HP_FRACTION = 0.25;
-
 export function respawnSecondsRemaining(player: Readonly<PlayerState>, now = performance.now()): number {
   return player.dead ? Math.max(0, Math.ceil((player.respawnAvailableAt - now) / 1000)) : 0;
 }
@@ -26,6 +24,7 @@ export function triggerPlayerDeath(player: PlayerState, cause: string, events: S
   player.travelAttack = null;
   player.leapSlamAttack = null;
   player.inferno = undefined;
+  player.fourth = undefined;
   player.skyVolley = null;
   player.beamTimer = 0;
   if (player.guardBuffTimer > 0) {
@@ -53,6 +52,7 @@ export function respawnPlayer(player: PlayerState, map: GameMap, events: SimEven
   player.travelAttack = null;
   player.leapSlamAttack = null;
   player.inferno = undefined;
+  player.fourth = undefined;
   player.skyVolley = null;
   player.beamTimer = 0;
   player.mountState = 'none';

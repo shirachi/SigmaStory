@@ -20,6 +20,7 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       mesh.receiveShadow = true;
       addBlackOutline(mesh, 1.08, 1.07, 1.08);
       propsGroup.add(mesh);
+      world.ambience.breakableVisuals.set(prop.id, mesh);
       break;
     }
     case 'barrel': {
@@ -28,6 +29,7 @@ export function buildTownFurnitureProp(prop: MapProp, propsGroup: THREE.Group, k
       mesh.castShadow = true;
       addBlackOutline(mesh, 1.08, 1.06, 1.08);
       propsGroup.add(mesh);
+      world.ambience.breakableVisuals.set(prop.id, mesh);
       break;
     }
     case 'stall': {

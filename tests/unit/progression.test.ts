@@ -7,10 +7,8 @@ import {
 import type { SkillTree } from '../../src/sim/progression';
 import { SECOND_JOB_LEVEL, THIRD_JOB_LEVEL } from '../../src/data/items';
 import { CLASSES } from './helpers/hero';
-
 // Characterization tests for src/sim/progression.ts (EXP curve, AP/SP budgets, per-job skill ranks, save migration).
 // A pinned number that changes means behaviour changed; if intended, update the pin and say so in the commit message.
-
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 /** Every skill point a tree holds: spent ranks plus unspent pools. */
 const treePoints = (tree: SkillTree) => sum(tree.skillRanks.flat()) + sum(tree.tierSp);
@@ -36,22 +34,26 @@ describe('EXP curve', () => {
   it('pins the curve at the levels the budgets are checked at', () => {
     const pinned = [1, 2, 9, 10, 11, 14, 15, 20, 21, 28, 30, 41, 50, 90, 99].map((level) => [level, xpForNextLevel(level)]);
     expect(pinned).toEqual([
-      [1, 75], [2, 187], [9, 1364], [10, 1567], [11, 3554], [14, 4886], [15, 5352], [20, 7824], [21, 16690],
-      [28, 24399], [30, 26725], [41, 161457], [50, 209808], [90, 7292918], [99, 16541302],
+      [1, 600], [2, 816], [9, 3097], [10, 3525], [11, 3980], [14, 5520], [15, 6080], [20, 9520], [21, 10130],
+      [28, 16610], [30, 18880], [41, 34090], [50, 50800], [90, 187600], [99, 237000],
     ]);
   });
 
-  it('doubles the multiplier at the start of every decade (Lv.11, 21, 31 …)', () => {
-    for (const level of [10, 20, 30, 40, 50, 60, 70, 80, 90]) {
-      const smooth = ((level + 1) / level) ** 1.32;
-      expect(xpForNextLevel(level + 1) / xpForNextLevel(level)).toBeCloseTo(2 * smooth, 2);
+  it('matches every 10-level bracket boundary in the reference XP table', () => {
+    const brackets = [
+      [1, 10, 600, 3525], [11, 20, 3980, 9520], [21, 30, 10130, 18880], [31, 40, 19770, 32400], [41, 50, 34090, 50800],
+      [51, 60, 53050, 74800], [61, 70, 77700, 105120], [71, 80, 108730, 142480], [81, 90, 146890, 187600], [91, 99, 192890, 237000],
+    ];
+    for (const [start, end, xpStart, xpEnd] of brackets) {
+      expect(xpForNextLevel(start), `Lv.${start}`).toBe(xpStart);
+      expect(xpForNextLevel(end), `Lv.${end}`).toBe(xpEnd);
     }
   });
 
-  it('takes 257,715,333 EXP in total to reach Lv.100', () => {
+  it('takes 7,299,830 EXP in total to reach Lv.100', () => {
     let total = 0;
     for (let level = 1; level < MAX_LEVEL; level++) total += xpForNextLevel(level);
-    expect(total).toBe(257_715_333);
+    expect(total).toBe(7_299_830);
   });
 
   it('does not guard levels below 1', () => {
@@ -123,7 +125,7 @@ describe('SP budget by level', () => {
     for (let level = 1; level <= MAX_LEVEL; level++) {
       const pools = tierSpBudget(level);
       expect(sum(pools), `Lv.${level}`).toBe(totalSpForLevel(level));
-      expect(pools.slice(0, SKILL_TIERS).every((pool) => pool >= 0 && pool <= MAX_TIER_SP), `Lv.${level}`).toBe(true);
+      expect(pools.slice(0, SKILL_TIERS - 1).every((pool) => pool >= 0 && pool <= MAX_TIER_SP), `Lv.${level}`).toBe(true);
     }
   });
 
@@ -145,19 +147,19 @@ describe('SP budget by level', () => {
 });
 
 describe('skill rank rules per job tier', () => {
-  it('opens the 1st job slots at Lv.1/4/7/10 and the later tiers at Lv.15, 30 and 60', () => {
+  it('opens the 1st job slots at Lv.1/4/7/10 and the later tiers at Lv.15, 35 and 60', () => {
     expect([...SKILL_UNLOCK_LEVELS]).toEqual([1, 4, 7, 10]);
-    expect([...JOB_TIER_LEVELS]).toEqual([1, 15, 30, 60]);
+    expect([...JOB_TIER_LEVELS]).toEqual([1, 15, 35, 60]);
     expect(JOB_TIER_LEVELS[1]).toBe(SECOND_JOB_LEVEL);
     expect(JOB_TIER_LEVELS[2]).toBe(THIRD_JOB_LEVEL);
     expect([0, 1, 2, 3].map((slot) => skillRankReqLevel(1, slot))).toEqual([1, 4, 7, 10]);
     expect([0, 1, 2, 3].map((slot) => skillRankReqLevel(2, slot))).toEqual([15, 15, 15, 15]);
-    expect([0, 1, 2, 3].map((slot) => skillRankReqLevel(3, slot))).toEqual([30, 30, 30, 30]);
+    expect([0, 1, 2, 3].map((slot) => skillRankReqLevel(3, slot))).toEqual([35, 35, 35, 35]);
     expect(skillRankReqLevel(4, 0)).toBe(60);
     expect(skillRankReqLevel(5, 0)).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('lets a hero rank a skill only at or above its level, and never in the reserved 4th tier', () => {
+  it('lets a hero rank a skill only at or above its level, including the final tier at 60', () => {
     expect(canRankSkill(1, 1, 0)).toBe(true);
     expect(canRankSkill(3, 1, 1)).toBe(false);
     expect(canRankSkill(4, 1, 1)).toBe(true);
@@ -165,9 +167,11 @@ describe('skill rank rules per job tier', () => {
     expect(canRankSkill(10, 1, 3)).toBe(true);
     expect(canRankSkill(14, 2, 0)).toBe(false);
     expect(canRankSkill(15, 2, 3)).toBe(true);
-    expect(canRankSkill(29, 3, 0)).toBe(false);
-    expect(canRankSkill(30, 3, 3)).toBe(true);
-    expect(canRankSkill(100, 4, 0)).toBe(false);
+    expect(canRankSkill(34, 3, 0)).toBe(false);
+    expect(canRankSkill(35, 3, 3)).toBe(true);
+    expect(canRankSkill(59, 4, 0)).toBe(false);
+    expect(canRankSkill(60, 4, 0)).toBe(true);
+    expect(canRankSkill(100, 4, 0)).toBe(true);
     expect(canRankSkill(100, 0, 0)).toBe(false);
     expect(canRankSkill(100, 1, 4)).toBe(false);
     expect(canRankSkill(100, 1, -1)).toBe(false);
@@ -184,7 +188,7 @@ describe('skill rank rules per job tier', () => {
         expect(sum(tree.skillRanks[tier]), `Lv.${level} tier ${tier + 1}`).toBeLessThanOrEqual(MAX_TIER_SP);
         expect(Math.max(...tree.skillRanks[tier]), `Lv.${level} tier ${tier + 1}`).toBeLessThanOrEqual(MAX_SKILL_LEVEL);
       }
-      expect(tree.skillRanks[3], `Lv.${level}`).toEqual(NONE);
+      expect(tree.skillRanks[3], `Lv.${level}`).toEqual(level >= 60 ? FULL : NONE);
       expect(treePoints(tree), `Lv.${level}`).toBe(totalSpForLevel(level));
     }
   });
@@ -198,7 +202,8 @@ describe('skill rank rules per job tier', () => {
     });
     // Lv.15: 3 SP in the 2nd job go to the first three skills, basic attack first.
     expect(placeSkillRanks(15, [FULL, FULL, FULL]).skillRanks).toEqual([FULL, [1, 1, 1, 0], NONE, NONE]);
-    expect(placeSkillRanks(30, [FULL, FULL, FULL])).toEqual({ skillRanks: [FULL, FULL, [2, 2, 2, 2], NONE], tierSp: [0, 0, 0, 0] });
+    expect(placeSkillRanks(30, [FULL, FULL, FULL])).toEqual({ skillRanks: [FULL, FULL, NONE, NONE], tierSp: [0, 0, 8, 0] });
+    expect(placeSkillRanks(35, [FULL, FULL, FULL])).toEqual({ skillRanks: [FULL, FULL, [6, 6, 6, 5], NONE], tierSp: [0, 0, 0, 0] });
   });
 
   it('reads junk ranks as 0 and clamps the rest to 0–10', () => {
@@ -242,22 +247,23 @@ describe('legacy save migration (one flat rank list and one SP pool)', () => {
     expect(normalizeSkillTree({ level: 1, skillLevels: FULL }).skillRanks).toEqual([[1, 0, 0, 0], NONE, NONE, NONE]);
     expect(normalizeSkillTree({ level: 5, skillLevels: FULL }).skillRanks).toEqual([[7, 6, 0, 0], NONE, NONE, NONE]);
     expect(normalizeSkillTree({ level: 20, skillLevels: FULL })).toEqual({ skillRanks: [FULL, [5, 5, 4, 4], NONE, NONE], tierSp: [0, 0, 0, 0] });
-    expect(normalizeSkillTree({ level: 30, skillLevels: FULL })).toEqual({ skillRanks: [FULL, FULL, [2, 2, 2, 2], NONE], tierSp: [0, 0, 0, 0] });
+    expect(normalizeSkillTree({ level: 30, skillLevels: FULL })).toEqual({ skillRanks: [FULL, FULL, NONE, NONE], tierSp: [0, 0, 8, 0] });
+    expect(normalizeSkillTree({ level: 35, skillLevels: FULL })).toEqual({ skillRanks: [FULL, FULL, [6, 6, 6, 5], NONE], tierSp: [0, 0, 0, 0] });
   });
 
   it('treats every legacy skill as at least rank 1, including missing and junk entries', () => {
-    expect(normalizeSkillTree({ level: 30, skillLevels: [3] })).toEqual({
-      skillRanks: [[3, 1, 1, 1], [3, 1, 1, 1], [3, 1, 1, 1], NONE], tierSp: [34, 34, 2, 0],
+    expect(normalizeSkillTree({ level: 35, skillLevels: [3] })).toEqual({
+      skillRanks: [[3, 1, 1, 1], [3, 1, 1, 1], [3, 1, 1, 1], NONE], tierSp: [34, 34, 17, 0],
     });
-    expect(normalizeSkillTree({ level: 30, skillLevels: ['7', 'x', null, -4] })).toEqual({
-      skillRanks: [[7, 1, 1, 1], [7, 1, 1, 1], [5, 1, 1, 1], NONE], tierSp: [30, 30, 0, 0],
+    expect(normalizeSkillTree({ level: 35, skillLevels: ['7', 'x', null, -4] })).toEqual({
+      skillRanks: [[7, 1, 1, 1], [7, 1, 1, 1], [7, 1, 1, 1], NONE], tierSp: [30, 30, 13, 0],
     });
   });
 });
 
 describe('per-tier saves and malformed input', () => {
   it('keeps a valid per-tier save exactly as it is', () => {
-    const save = { level: 30, skillRanks: [[5, 5, 5, 5], [3, 3, 3, 3], [1, 0, 0, 0], NONE], tierSp: [20, 28, 7, 0] };
+    const save = { level: 35, skillRanks: [[5, 5, 5, 5], [3, 3, 3, 3], [1, 0, 0, 0], NONE], tierSp: [20, 28, 22, 0] };
     expect(normalizeSkillTree(save)).toEqual({ skillRanks: save.skillRanks, tierSp: save.tierSp });
   });
 
@@ -273,8 +279,8 @@ describe('per-tier saves and malformed input', () => {
     expect(treePoints(tree)).toBe(sum(save.skillRanks.flat()));
   });
 
-  it('refunds ranks saved in the reserved 4th tier', () => {
-    const tree = normalizeSkillTree({ level: 100, skillRanks: [[1, 0, 0, 0], NONE, NONE, FULL], tierSp: [0, 0, 0, 0] });
+  it('refunds ranks saved below the 4th tier unlock', () => {
+    const tree = normalizeSkillTree({ level: 59, skillRanks: [[1, 0, 0, 0], NONE, NONE, FULL], tierSp: [0, 0, 0, 0] });
     expect(tree).toEqual({ skillRanks: [[1, 0, 0, 0], NONE, NONE, NONE], tierSp: [0, 0, 0, 40] });
   });
 
@@ -337,7 +343,7 @@ describe('migration is idempotent', () => {
     { level: 30 },
     { level: 5, skillRanks: [[5, 5, 5, 5], [3, 3, 3, 3], [1, 0, 0, 0], NONE], tierSp: [0, 0, 0, 0] },
     { level: 5, skillRanks: [[99, 99, 99, 99], [99, -9, 1.7, '4'], [1, 0, 0, 0], [7, 7, 7, 7]], tierSp: [999, -5, 'x', 2.9] },
-    { level: 100, skillRanks: [[1, 0, 0, 0], NONE, NONE, FULL], tierSp: [0, 0, 0, 0] },
+    { level: 59, skillRanks: [[1, 0, 0, 0], NONE, NONE, FULL], tierSp: [0, 0, 0, 0] },
     { level: Number.NaN, skillLevels: FULL },
   ];
 
@@ -352,7 +358,7 @@ describe('migration is idempotent', () => {
   });
 
   it('does not share arrays between the save fields and the tree', () => {
-    const tree = normalizeSkillTree({ level: 30, skillRanks: [[5, 5, 5, 5], [3, 3, 3, 3], [1, 0, 0, 0], NONE], tierSp: [20, 28, 7, 0] });
+    const tree = normalizeSkillTree({ level: 35, skillRanks: [[5, 5, 5, 5], [3, 3, 3, 3], [1, 0, 0, 0], NONE], tierSp: [20, 28, 7, 0] });
     const fields = skillTreeSaveFields(tree);
     fields.skillRanks[0][0] = 9;
     fields.tierSp[0] = 0;

@@ -1,4 +1,5 @@
 import type { CoreSlot, PlayerClass, QuestDef } from '../sim/types';
+import { sideQuestXpForLevel } from '../sim/xpTables';
 
 const mara = 'npc_tidekeeper';
 const ivo = 'npc_clockwarden';
@@ -120,3 +121,4 @@ export const FRONTIER_QUESTS: QuestDef[] = [
     rewardItems: [{ itemId: 'borrowed_minute', qty: 6 }, { itemId: 'sidereal_fruit', qty: 6 }],
   },
 ];
+for (const q of FRONTIER_QUESTS) q.rewardXp = sideQuestXpForLevel(q.minLevel);

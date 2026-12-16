@@ -1,6 +1,8 @@
 import { CLASS_SKILLS_TIER2, getActiveClassSkills, WING_CHARGE_TIME } from '../data/items';
+import { WHEEL_GROW, FLURRY_RATE, STREAM_RATE, fourthPulse, stepFourth } from './fourthCombat';
 import { stepAetherBeam, stepSkyVolley } from './heldSkills';
 import { isMountCombatLocked } from './playerMount';
+import { SKILL_BUFFER_TIME } from './playerMotion';
 import { getEffectiveSkillCooldown, getScaledSkillDamage, isSkillUnlocked, skillRankOf } from './playerStats';
 import { skillRankReqLevel } from './progression';
 import { applyCircleHit, applyConeHit, applyLineHit, nextProjectileId, rollDamage } from './skillHits';
@@ -17,19 +19,15 @@ import {
   vectorToDirection8,
   WorldDrop,
 } from './types';
-
 const TRIPLE_CLEAVE_AIM_OFFSETS = [0, -.12, .12];
-
 function isPulseSkill(skill: SkillDef): boolean {
-  return skill.id === 'w2_solar_cleave' || skill.id === 'w3_inferno_cleave' || skill.kind === 'rapid_thrust' || skill.kind === 'arrow_burst';
+  return (skill.kind === 'ascendant' && skill.slot === 0) || skill.id === 'w2_solar_cleave' || skill.id === 'w3_inferno_cleave' || skill.kind === 'rapid_thrust' || skill.kind === 'arrow_burst';
 }
-
 function pulseInterval(skill: SkillDef): number {
-  return skill.kind === 'rapid_thrust' ? 0.08 : skill.kind === 'arrow_burst' ? 0.06 : 0.115;
+  if(skill.tier===4)return skill.classId==='Warrior'?FLURRY_RATE:STREAM_RATE;
+  return skill.kind === 'rapid_thrust' ? FLURRY_RATE : skill.kind === 'arrow_burst' ? 0.06 : 0.115;
 }
-
 export const WING_FOLLOW_THROUGH = 0.24;
-
 function steerWingCharge(player: PlayerState, strike: NonNullable<PlayerState['pendingStrike']>, input: InputState): void {
   if (player.className !== 'Warrior') return;
   const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
@@ -47,10 +45,8 @@ function steerWingCharge(player: PlayerState, strike: NonNullable<PlayerState['p
   player.facingAngle = angle;
   player.facing = vectorToDirection8((dx - dz) * Math.SQRT1_2, (dx + dz) * Math.SQRT1_2, player.facing);
 }
-
 function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: InputState['aimWorld']): void {
   const { min, max } = getScaledSkillDamage(skill, player);
-
   player.mp -= skill.mpCost;
   if (player.activeGearSet === 'sounding' && skill.kind === 'blink') {
     player.mp = Math.min(player.maxMp, player.mp + Math.round(player.maxMp * 0.06));
@@ -64,6 +60,7 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
   const pulses = isPulseSkill(skill);
   const wing = skill.kind === 'wing_scissor';
   player.attackAnimTimer = pulses && skill.slot === 1 ? .45 : wing ? WING_CHARGE_TIME + WING_FOLLOW_THROUGH : skill.slot === 0 ? .24 : .38;
+  if (skill.tier===4) player.attackAnimTimer = skill.slot===0 ? pulseInterval(skill)*3 : skill.slot===3 ? .72 : .42;
   player.attackAnimDuration = player.attackAnimTimer;
   player.lastAttackAngle = angle;
   const contact = player.className === 'Archer' ? 0.56 : 0.32;
@@ -75,6 +72,11 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
         ? (skill.kind === 'rapid_thrust' ? .05 : skill.kind === 'arrow_burst' ? player.attackAnimDuration * contact : .085)
         : player.attackAnimDuration * contact;
   player.pendingStrike = { min, max, delay, pulse: pulses ? 0 : undefined, tier: skill.tier ?? 1 };
+  if(skill.tier===4){
+    if(skill.id==='w4_eclipse')player.pendingStrike.delay=WHEEL_GROW;
+    if(pulses) player.pendingStrike.delay=pulseInterval(skill)-1e-6;
+    if(aim){player.pendingStrike.tx=aim.x;player.pendingStrike.tz=aim.z;}
+  }
   if (skill.kind === 'fire_pulse') {
     player.pendingStrike.tx = player.x;
     player.pendingStrike.tz = player.z;
@@ -94,9 +96,9 @@ function beginSkill(player: PlayerState, skill: SkillDef, angle: number, aim: In
     player.pendingStrike.tz = tz;
   }
 }
-
 function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: GameMap, mobs: MobState[], drops: WorldDrop[],
   projectiles: ProjectileState[], min: number, max: number, events: SimEvent[]): void {
+  if(skill.tier===4)return fourthPulse({player,map,mobs,drops,events},min,max,skill.reach,pulse);
   events.push({type:'cast_art',id:skill.id,x:player.x,y:player.y+.56+pulse*.08,z:player.z,angle:player.lastAttackAngle+(pulse-1)*.12,reach:skill.reach});
   if (skill.kind === 'rapid_thrust') {
     const a = player.lastAttackAngle + [0, -.04, .04][pulse];
@@ -137,16 +139,13 @@ function releasePulse(player: PlayerState, skill: SkillDef, pulse: number, map: 
   if (enhanced) events.push({ type: 'ember_storm', x: player.x, y: player.y + .6 + pulse * .12, z: player.z, angle, reach: skill.reach });
   applyConeHit(player, map, mobs, drops, angle, skill.reach, (68 * (enhanced ? 1.15 : 1)) * Math.PI / 180, min, max, true, events, 1);
 }
-
 let lastSkillWarnTime = 0;
-
 function pushSkillWarn(events: SimEvent[], text: string): void {
   const now = performance.now();
   if (now - lastSkillWarnTime < 1200) return;
   lastSkillWarnTime = now;
   events.push({ type: 'toast', text, tone: 'warn' });
 }
-
 export function stepSkills(
   player: PlayerState,
   input: InputState,
@@ -171,6 +170,7 @@ export function stepSkills(
     }
     if(fire.ticks===5)player.inferno=undefined;
   }
+  stepFourth(player,map,mobs,drops,events,dt,input);
   stepSkyVolley(player, map, mobs, drops, dt, events);
   const strike = player.pendingStrike;
   if (strike && strike.pulse === undefined) steerWingCharge(player, strike, input);
@@ -181,35 +181,44 @@ export function stepSkills(
     } else {
       const pulse = strike.pulse;
       const skill = getActiveClassSkills(player.className, strike.tier ?? player.jobTier)[player.lastSkillSlot];
+      if(skill.tier===4 && input.cursorAim)player.lastAttackAngle=Math.atan2(input.cursorAim.z-player.z,input.cursorAim.x-player.x);
       releasePulse(player, skill, pulse, map, mobs, drops, projectiles, strike.min, strike.max, events);
       player.pendingStrike = pulse < 2 ? { ...strike, pulse: pulse + 1, delay: pulseInterval(skill) + strike.delay } : null;
     }
   }
-
   stepAetherBeam(player, input, map, mobs, drops, dt, events);
-  if (!isMountCombatLocked(player) && input.skillSlotPressed !== null) {
-    player.bufferedSkill = { slot: input.skillSlotPressed, aim: input.aimWorld ?? null };
+  if (input.skillSlotPressed !== null && !(input.heldRepeat && input.skillSlotPressed===0 && player.bufferedSkill?.slot && player.skillCooldowns[player.bufferedSkill.slot]<=SKILL_BUFFER_TIME) && player.mountState !== 'riding' && player.mountState !== 'summoning') {
+    player.bufferedSkill = { slot: input.skillSlotPressed, aim: input.aimWorld ?? null, ttl: SKILL_BUFFER_TIME };
   }
-  if (player.bufferedSkill && !player.pendingStrike) {
-    const { slot, aim } = player.bufferedSkill;
-    player.bufferedSkill = null;
-    const skills = getActiveClassSkills(player.className, player.jobTier);
-    let skill: SkillDef | undefined = skills[slot];
-    if (skill?.kind === 'arcane_beam' && player.beamTimer <= 0) skill = CLASS_SKILLS_TIER2[player.className][0];
-    if (skill) {
-      if (!isSkillUnlocked(player, slot)) {
+  if (player.bufferedSkill) {
+    const busyRecovering = isMountCombatLocked(player) || Boolean(player.pendingStrike);
+    if (!busyRecovering) {
+      const { slot, aim } = player.bufferedSkill;
+      const skills = getActiveClassSkills(player.className, player.jobTier);
+      let skill: SkillDef | undefined = skills[slot];
+      if (skill?.kind === 'arcane_beam' && player.beamTimer <= 0) skill = CLASS_SKILLS_TIER2[player.className][0];
+      if (skill?.kind === 'arcane_beam' && skill.tier === 4 && player.beamTimer > 0) {
+        player.bufferedSkill = null;
+        return;
+      }
+      if (!skill) {
+        player.bufferedSkill = null;
+      } else if (!isSkillUnlocked(player, slot)) {
+        player.bufferedSkill = null;
         const reqLv = skillRankReqLevel(player.jobTier, slot);
         pushSkillWarn(events, player.level < reqLv
           ? `${skill.name} unlocks at Level ${reqLv}!`
           : `Put a skill point in to unlock ${skill.name}! [K]`);
       } else if (player.skillCooldowns[skill.slot] <= 0) {
+        player.bufferedSkill = null;
         if (player.mp < skill.mpCost) {
           pushSkillWarn(events, `Need ${skill.mpCost} MP for ${skill.name}!`);
         } else {
+          const liveAim = aim ?? input.cursorAim ?? null;
           let angle = player.facingAngle;
-          if (aim) {
-            const adx = aim.x - player.x;
-            const adz = aim.z - player.z;
+          if (liveAim) {
+            const adx = liveAim.x - player.x;
+            const adz = liveAim.z - player.z;
             if (Math.hypot(adx, adz) > 0.05) {
               angle = Math.atan2(adz, adx);
               const screenDx = (adx - adz) * Math.SQRT1_2;
@@ -218,9 +227,16 @@ export function stepSkills(
               player.facingAngle = angle;
             }
           }
-          beginSkill(player, skill, angle, aim);
+          beginSkill(player, skill, angle, liveAim);
         }
+      } else if (skill.kind === 'arcane_beam') {
+        player.bufferedSkill = null;
       }
+    }
+    if (player.bufferedSkill) {
+      const nextTtl = (player.bufferedSkill.ttl ?? SKILL_BUFFER_TIME) - dt;
+      if (nextTtl <= 1e-6) player.bufferedSkill = null;
+      else player.bufferedSkill.ttl = nextTtl;
     }
   }
 }

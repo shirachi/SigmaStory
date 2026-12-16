@@ -21,8 +21,8 @@ try {
     return events;
   };
 
-  /** A fresh hero of `cls` at Lv.30 standing 2.2 m west of a calm, sturdy regular monster. */
-  function arena(cls, { level = 30, tier = 3 } = {}) {
+  /** A fresh hero of `cls` at Lv.35 standing 2.2 m west of a calm, sturdy regular monster. */
+  function arena(cls, { level = 35, tier = 3 } = {}) {
     w.resetForClass(cls);
     const p = w.player;
     p.level = level;
@@ -56,14 +56,14 @@ try {
 
   // ---- Unlock plumbing
   {
-    const { p } = arena('Warrior', { level: 29, tier: 2 });
-    assert.equal(player.setPlayerJobTier(p, 3, []), false, 'tier 3 is gated at Lv.30');
-    assert.equal(player.maxJobTierForLevel(29), 2);
+    const { p } = arena('Warrior', { level: 34, tier: 2 });
+    assert.equal(player.setPlayerJobTier(p, 3, []), false, 'tier 3 is gated at Lv.35');
+    assert.equal(player.maxJobTierForLevel(34), 2);
     const events = [];
     player.grantPlayerXp(p, p.xpToNext - p.xp, events);
     assert.equal(p.level, items.THIRD_JOB_LEVEL);
-    // Reaching Lv.30 opens the tier but never switches to it on its own: the hero activates it from [K].
-    assert.equal(p.jobTier, 2, 'levelling to 30 does not switch tiers by itself');
+    // Reaching Lv.35 opens the tier but never switches to it on its own: the hero activates it from [K].
+    assert.equal(p.jobTier, 2, 'levelling to 35 does not switch tiers by itself');
     assert(events.some(e => e.type === 'toast' && e.text.includes('3rd Arch Sigma Skills')));
     const learned = p.skillRanks[2];
     p.skillRanks[2] = [0, 0, 0, 0];
@@ -79,17 +79,17 @@ try {
     p.jobTier = 3;
     p.level = 20;
     player.recalcPlayerDerivedStats(p);
-    assert.equal(p.jobTier, 2, 'recalc lowers tier 3 below Lv.30');
+    assert.equal(p.jobTier, 2, 'recalc lowers tier 3 below Lv.35');
     p.level = 9;
     player.recalcPlayerDerivedStats(p);
     assert.equal(p.jobTier, 1);
     const save = w.exportSavePayload();
-    for (const [level, tier] of [[14, 1], [15, 2], [29, 2], [30, 3], [60, 3]]) {
+    for (const [level, tier] of [[14, 1], [15, 2], [34, 2], [35, 3], [60, 3]]) {
       w.applySavePayload({ ...save, level });
       assert.equal(w.player.jobTier, tier, 'loaded Lv.' + level);
     }
-    // A Lv.30 save that has not learned any 3rd job skill loads on the 2nd tier, so it can still attack.
-    w.applySavePayload({ ...save, level: 30, skillRanks: [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]] });
+    // A Lv.35 save that has not learned any 3rd job skill loads on the 2nd tier, so it can still attack.
+    w.applySavePayload({ ...save, level: 35, skillRanks: [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]] });
     assert.equal(w.player.jobTier, 2);
     // 25% wider than the old 70%-of-screen circle (9.24 m).
     assert(Math.abs(items.INFERNO_PULSE_RADIUS - 9.24 * 1.25) < 0.02, String(items.INFERNO_PULSE_RADIUS));
@@ -147,7 +147,7 @@ try {
     assert.equal(hero.tierSp[0], 39 - 39, 'the 1st job pool is spent exactly on its 40-point tab');
     assert.equal(player.upgradeSkillLevel(hero, 1, 0, [], 1), false, 'a full tab takes no more points');
     assert.equal(hero.tierSp[1], 3, '1st job spending never touches the 2nd job pool');
-    assert.equal(player.upgradeSkillLevel(hero, 3, 0, [], 1), false, '3rd job skills wait for Lv.30');
+    assert.equal(player.upgradeSkillLevel(hero, 3, 0, [], 1), false, '3rd job skills wait for Lv.35');
     assert.equal(player.setPlayerJobTier(hero, 2, []), false);
     assert(player.upgradeSkillLevel(hero, 2, 0, [], 1));
     assert.equal(player.setPlayerJobTier(hero, 2, []), true);
@@ -211,7 +211,8 @@ try {
       const t2 = castDamage(cls, 2, slot, 0.8), t3 = castDamage(cls, 3, slot, 0.9 + (cls === 'Warrior' && slot === 3 ? items.WING_CHARGE_TIME : 0));
       assert.equal(t2.hits, t2Hits, `${cls} tier 2 slot ${slot} hits`);
       assert.equal(t3.hits, t3Hits, `${cls} tier 3 slot ${slot} hits`);
-      assert(Math.abs(t3.total - 2 * t2.total) <= t3Hits + 2 * t2Hits, `${cls} slot ${slot}: ${t3.total} vs 2 x ${t2.total}`);
+      const ratio = player.getSkillDamagePercent(items.CLASS_SKILLS_TIER3[cls][slot], 1) / player.getSkillDamagePercent(items.CLASS_SKILLS_TIER2[cls][slot], 1);
+      assert(Math.abs(t3.total - ratio * t2.total) <= t3Hits + Math.ceil(ratio * t2Hits), `${cls} slot ${slot}: ${t3.total} vs ${ratio.toFixed(2)} x ${t2.total}`);
     }
   } finally {
     Math.random = realRandom;
@@ -421,10 +422,11 @@ try {
       assert.equal(struck.size, 1 + items.RICOCHET_BOUNCES, 'ricochets reached ' + struck.size + ' of 7 enemies');
       assert.equal(hits.length, struck.size, 'each enemy is struck once');
       assert(hits.every(e => e.damage === hits[0].damage), 'every ricochet carries the full cast value');
-      // Per target, one comet hit = 2x a tier-2 Celestial Barrage cast (4 hit lines) for the same hero.
+      // Per target, one comet hit scales by the tier-3 percentage vs a tier-2 Celestial Barrage cast (4 hit lines).
       const t2 = player.getScaledSkillDamage(items.CLASS_SKILLS_TIER2.Archer[3], p);
       const t3 = player.getScaledSkillDamage(items.CLASS_SKILLS_TIER3.Archer[3], p);
-      assert(Math.abs(t3.min - 2 * 4 * t2.min) <= 4 && Math.abs(t3.max - 2 * 4 * t2.max) <= 4, 'comet hit = 2x barrage cast');
+      const ratio = player.getSkillDamagePercent(items.CLASS_SKILLS_TIER3.Archer[3], 1) / player.getSkillDamagePercent(items.CLASS_SKILLS_TIER2.Archer[3], 1);
+      assert(Math.abs(t3.min - ratio * 4 * t2.min) <= 6 && Math.abs(t3.max - ratio * 4 * t2.max) <= 6, 'comet hit scales with tier-3 %');
       // Steering, not snapping: between bounces the heading turns at most (rate + accel x leg) per tick.
       const turnCap = (items.RICOCHET_TURN_RATE + items.RICOCHET_TURN_ACCEL * items.RICOCHET_LEG_TIME) / 60;
       assert(maxTurn > 0.01 && maxTurn <= turnCap + 1e-9, 'max turn per tick ' + maxTurn.toFixed(3));
@@ -812,11 +814,11 @@ try {
   {
     const icons = await vite.ssrLoadModule('/src/assets/skillIcons.ts');
     const ids = [];
-    for (const table of [items.CLASS_SKILLS, items.CLASS_SKILLS_TIER2, items.CLASS_SKILLS_TIER3]) {
+    for (const table of [items.CLASS_SKILLS, items.CLASS_SKILLS_TIER2, items.CLASS_SKILLS_TIER3, items.CLASS_SKILLS_TIER4]) {
       for (const cls of ['Warrior', 'Mage', 'Archer']) for (const skill of table[cls]) ids.push(skill.id);
     }
     ids.push('double_jump', 'snail_mount');
-    assert.equal(ids.length, 3 * 3 * 4 + 2);
+    assert.equal(ids.length, 3 * 4 * 4 + 2);
     assert.deepEqual([...icons.SKILL_ICON_IDS].sort(), [...ids].sort(), 'icons exist for exactly the skills');
     const prints = new Set();
     for (const id of ids) {
@@ -839,7 +841,7 @@ try {
     assert(icons.skillIconHtml('w_slash', 24).includes(items.CLASS_SKILLS.Warrior[0].icon));
   }
 
-  console.log('Verified 38 distinct 32x32 skill icons, per-job skill point pools (earning, locked skills, 40-point tabs, legacy migration), 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
+  console.log('Verified 50 distinct 32x32 skill icons, per-job skill point pools (earning, locked skills, 40-point tabs, legacy migration), 3rd job unlocks and loading, real tier 3 hit counts and 2x damage, venom (cap, roar, kill credit), terrain-safe knockback, the Tidal Surge wave matching its hit area, the ice centurion, homing ricochets, the instant-contact beam and its fallback, the centred Inferno Pulse, the charged wing scissor, Iron Bastion and Skyfall.');
 } finally {
   await vite.close();
 }

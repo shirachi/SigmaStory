@@ -1,5 +1,8 @@
+import {roadReward} from './roadRewards';
+import {hollowPack} from './hollowPack';
+import { skillHeight } from './skillHeight';
 import type { House } from './interiors';
-import { authoredX, authoredZ, migrateWorldPosition, WEST_PAD, WORLD_LAYOUT, worldZ } from './worldLayout';
+import { authoredX, authoredZ, worldZ } from './worldLayout';
 import { START_TIME, worldTime } from './worldClock';
 import { buildRoom, insideDoor, outsideDoor, presentResidents, roomAction, roomZone } from './interiors';
 import { PlayerSavePayload } from '../api/client';
@@ -8,18 +11,20 @@ import {
   RICOCHET_TURN_RATE,
 } from '../data/items';
 import { seedFog, trackExploration } from './exploration';
-import { emptyGear, normalizeEquipped } from './gearSlots';
-import { canTravel, discoverWaystone, HUNTS, huntPay, restoreJournal, SEALS } from './fieldJournal';
+import { canTravel, discoverWaystone, HUNTS, huntPay, SEALS } from './fieldJournal';
 import {
   ALIEN_Z,
   createTrainingMeadowMap,
-  getTileAt,
   getTrainingDummies,
   getZoneInfoAt,
   sampleSupportHeight,
   XENON_GATE_X,
 } from './map';
-import { COUPON, EARTH, HOMESTEADS } from './travellerHomes';
+import { COUPON, EARTH } from './travellerHomes';
+import { serializeSavePayload, validateAndApplySavePayload } from './saveSchema';
+import { WorldInteractables } from './worldInteractables';
+import { openIceChest } from './newGuests';
+import { WaterRockSystem } from './waterRocks';
 import { applyVenom, createInitialMobs, createRoomMob, damageMob, resetAllMobsOnPlayerDeath, stepMobs, venomTickDamage } from './mobs';
 import { stepFrontierFloor } from './frontierCombat';
 import { checkSimulationInvariants, INVARIANTS_ENABLED } from './invariants';
@@ -37,7 +42,6 @@ import {
   equipInventoryItem,
   grantPlayerXp,
   onMobKilledByPlayer,
-  recalcPlayerDerivedStats,
   rollPlayerDamage,
   respawnPlayer,
   respawnSecondsRemaining,
@@ -48,13 +52,11 @@ import {
   TOWN_TELEPORT_COOLDOWN_SEC,
   unequipSlot,
   upgradeSkillLevel,
-  usableJobTier,
   useConsumableItem,
-  xpForNextLevel,
 } from './player';
-import { normalizeSkillTree, skillTreeSaveFields } from './progression';
 import {
   CharacterAppearance,
+  DamageKind,
   DEFAULT_APPEARANCE,
   EquipSlot,
   GameMap,
@@ -72,13 +74,17 @@ import {
   WorldDrop,
   WorldSnapshot,
 } from './types';
-
 export const FIXED_DT = 1 / 60;
 const INTERP_MAX_STEP = 2.5;
 const SAVE_KEY = 'become_sigma_save_v3';
 const SPIRIT_STARE_SECONDS_AFTER_THROW = 0.8;
-
+import { bagAction,type BagAction } from './bagActions';
+import { chooseQuest } from './questRoute';
+import { Neighborhood } from './neighborhood';
 export class GameWorld {
+  private readonly neighborhood=new Neighborhood();
+  private get nearby(){return this.neighborhood.query(this.liveMobs,this.player.x,this.player.z,this.tickCount);}
+  private pendingRepeat=false;
   readonly map: GameMap;
   player: PlayerState;
   readonly mobs: MobState[];
@@ -87,7 +93,6 @@ export class GameWorld {
   readonly summons: SummonState[] = [];
   readonly hazards: HazardTelegraph[] = [];
   private onCloudSave?: (payload: PlayerSavePayload) => void;
-
   private tickCount = 0;
   private overlapTicks = 0;
   private accumulator = 0;
@@ -112,19 +117,26 @@ export class GameWorld {
   private readonly roomMobs: MobState[] = [];
   private readonly roomDrops: WorldDrop[] = [];
   private wakeTimer = 0;
+  private mouseTime=0;
+  shrinkBaloney(){
+    if(this.player.journal.conversations.baloney)return;
+    this.player.journal.conversations.baloney=1;
+    this.mouseTime=2.5;
+    this.pendingEvents.push({type:'sfx',sound:'baloney'});
+    this.saveToStorage();
+  }
   private earthRoutine?: number;
   private get liveMobs(): MobState[] { return this.room ? this.roomMobs : this.mobs; }
   private get liveMap(): GameMap { return this.room ?? this.map; }
   private get liveDrops(): WorldDrop[] { return this.room ? this.roomDrops : this.drops; }
-
   private resetRoomEncounter(): void {
     this.roomMobs.length = 0;
     this.roomDrops.length = 0;
     this.wakeTimer = 0;
     const h = this.house;
+    if(this.room&&h?.id==='road-hollow')this.roomMobs.push(...hollowPack(this.room));
     if (this.room && h?.encounter) this.room.npcs = presentResidents(h, this.player.journal);
   }
-
   private wakeRoomBoss(events: SimEvent[]): void {
     const h = this.house, e = h?.encounter, room = this.room;
     if (!h || !e || !room || this.roomMobs.length || this.player.journal.clearedEncounters.includes(e.boss)) return;
@@ -138,7 +150,6 @@ export class GameWorld {
     events.push({ type: 'aoe_burst', x: boss.x, y: 1, z: boss.z, radius: 3.2, color: 0x9be7ff });
     events.push({ type: 'toast', text: e.wakeText, tone: 'warn' });
   }
-
   private settleRoomEncounter(events: SimEvent[]): void {
     const h = this.house, e = h?.encounter, room = this.room;
     if (!h || !e || !room) return;
@@ -154,13 +165,11 @@ export class GameWorld {
     events.push({ type: 'toast', text: e.winText, tone: 'epic' });
     this.saveToStorage();
   }
-
   private roomFor(h:House): GameMap {
     let room=this.rooms.get(h.id);
     if (!room) { room=buildRoom(h,this.map); this.rooms.set(h.id,room); }
     return room;
   }
-
   private entrance() {
     if (this.room) return;
     let closest:House|undefined;
@@ -173,9 +182,8 @@ export class GameWorld {
     }
     return closest;
   }
-
   private changeRoom(h?: House):void {
-    this.player.inferno = undefined;
+    this.player.fourth = this.player.inferno = undefined;
     const previous=this.house;
     if(!h && !previous) return;
     this.earthRoutine = undefined;
@@ -190,11 +198,10 @@ export class GameWorld {
     this.projectiles.length=this.hazards.length=this.summons.length=0;
     this.resetRoomEncounter();
   }
-
   private interactWithHouse(events: SimEvent[]): boolean {
     const h = this.house;
     if (h) {
-      const action = roomAction(h, this.player.x, this.player.z, this.earthRoutine===undefined ? this.room?.npcs : []);
+      const action = roomAction(h, this.player.x, this.player.z, this.earthRoutine===undefined && !this.wakeTimer ? this.room?.npcs : []);
       if (!action) return false;
       if (action.kind === 'exit') {
         this.changeRoom();
@@ -220,6 +227,7 @@ export class GameWorld {
         }
         return true;
       } else {
+        if(h.id==='ice-shrine'){openIceChest(this.player,events);this.saveToStorage();return true;}
         if (h.id === 'willow-inn') {
           this.player.hp = this.player.maxHp;
           this.player.mp = this.player.maxMp;
@@ -235,11 +243,9 @@ export class GameWorld {
     this.saveToStorage();
     return true;
   }
-
   triggerInteract(): void {
     this.pendingInteract = true;
   }
-
   teleportToCoords(worldX: number, worldZ: number): boolean {
     const cx = Math.max(2, Math.min(this.map.width - 3, Math.floor(worldX)));
     const cz = Math.max(2, Math.min(this.map.depth - 3, Math.floor(worldZ)));
@@ -260,6 +266,7 @@ export class GameWorld {
     }
     if (!bestTile) return false;
     this.changeRoom();
+    this.player.fourth = undefined;
     this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = this.player.skyVolley = null;
     this.player.attackAnimTimer = this.player.beamTimer = 0;
     this.player.x = bestTile.tx + 0.5;
@@ -276,13 +283,14 @@ export class GameWorld {
     this.saveToStorage();
     return true;
   }
-
   private autoSaveTimer = 0;
   private mainLineLevel = 0;
   private alienGuardCooldown = 0;
+  private lastSpring?: MapProp;
   private bounceCooldown = 0;
   private campfireRegenTimer = 0;
-  private readonly signProps: MapProp[];
+  private readonly interactables: WorldInteractables;
+  readonly waterRocks: WaterRockSystem;
   private readonly alienGuardProps: MapProp[];
   private readonly alienGateSealProp: MapProp | null;
   private readonly hotDogGateBarrier: MapProp | null;
@@ -290,10 +298,11 @@ export class GameWorld {
   private readonly chestProps: MapProp[];
   private readonly bounceProps: MapProp[];
   private readonly campfireProps: MapProp[];
-
+  private bossMobs: MobState[] = [];
   constructor(initialClass: PlayerClass = 'Warrior') {
     this.map = createTrainingMeadowMap();
-    this.signProps = this.map.props.filter((p) => (p.kind === 'signpost' || p.kind === 'bulletin_board') && Boolean(p.signTitle));
+    this.interactables = new WorldInteractables(this.map);
+    this.waterRocks = new WaterRockSystem(this.map);
     this.alienGuardProps = this.map.props.filter((p) => p.kind === 'alien_guard');
     this.alienGateSealProp = this.map.props.find((p) => p.kind === 'alien_gate_seal') ?? null;
     this.hotDogGateBarrier = this.map.props.find((p) => p.id === HOT_DOG_GATE_BARRIER_ID) ?? null;
@@ -305,12 +314,11 @@ export class GameWorld {
     seedFog(this.player, this.map);
     syncHotDogGate(this.hotDogGateBarrier, this.player);
     this.mobs = createInitialMobs(this.map);
+    this.bossMobs = this.mobs.filter((m) => m.isBoss);
   }
-
   isHotDogGateOpen(): boolean {
     return isHotDogGateOpen(this.player);
   }
-
   isXenonGateUnlocked(): boolean {
     if (this.player.quests.some((q) => (q.questId === 'q_xenon_gate_3' || q.questId === MAIN_GATE_QUEST_ID) && q.status === 'completed')) {
       return true;
@@ -331,122 +339,19 @@ export class GameWorld {
   }
 
   exportSavePayload(): PlayerSavePayload {
-    return {
-      journal: {...restoreJournal(this.player.journal), expBuffRemaining:this.player.expBuffTimer, worldLayout:WORLD_LAYOUT, clockSeconds:this.clockSeconds},
-      className: this.player.className,
-      appearance: { ...this.player.appearance },
-      level: this.player.level,
-      xp: this.player.xp,
-      xpToNext: this.player.xpToNext,
-      gold: this.player.gold,
-      ap: this.player.ap,
-      stats: { ...this.player.stats },
-      ...skillTreeSaveFields(this.player),
-      weaponStars: this.player.weaponStars,
-      bossKills: this.player.bossKills,
-      totalKills: this.player.totalKills,
-      baseMaxHp: this.player.baseMaxHp,
-      baseMaxMp: this.player.baseMaxMp,
-      inventory: this.player.inventory.map((e) => ({ ...e })),
-      equipped: { ...emptyGear(), ...this.player.equipped },
-      quests: this.player.quests.map((q) => ({ ...q })),
-      x: this.player.x,
-      y: this.player.y,
-      z: this.player.z,
-    };
+    return serializeSavePayload(this.player, this.clockSeconds);
   }
 
   applySavePayload(saved: PlayerSavePayload): void {
-    const app = saved.appearance ? { ...DEFAULT_APPEARANCE, ...saved.appearance } : { ...DEFAULT_APPEARANCE };
-    const p = createInitialPlayer(this.map, saved.className ?? 'Warrior', app);
-    Object.assign(p, saved);
-    const skills = normalizeSkillTree(saved);
-    p.skillRanks = skills.skillRanks;
-    p.tierSp = skills.tierSp;
-    Reflect.deleteProperty(p, 'skillLevels');
-    Reflect.deleteProperty(p, 'sp');
-    p.journal = restoreJournal(saved.journal);
-    p.expBuffTimer = p.journal.expBuffRemaining ?? 0;
-    const savedHouse = this.map.houses.find(h=>h.id===p.journal.roomId);
+    const applied = validateAndApplySavePayload(saved, this.map, (h) => this.roomFor(h));
     this.earthRoutine = undefined;
-    this.room = savedHouse ? this.roomFor(savedHouse) : null;
-    p.journal.roomId = this.room?.id;
-    const savedMap = this.room ?? this.map;
-    const savedClock = p.journal.clockSeconds;
-    this.clockSeconds = typeof savedClock === 'number' && Number.isFinite(savedClock) && savedClock >= 0 ? savedClock : START_TIME;
-    if (!this.room && (p.journal.worldLayout ?? 0) < WORLD_LAYOUT && Number.isFinite(p.x) && Number.isFinite(p.z)) {
-      Object.assign(p,migrateWorldPosition(p.x,p.z,p.journal.worldLayout??0));
-    }
-    const pin = p.journal.customPin;
-    if (pin && (p.journal.worldLayout ?? 0) === 4) p.journal.customPin = { x: pin.x + WEST_PAD, z: pin.z };
-    p.journal.worldLayout = WORLD_LAYOUT;
-    p.appearance = app;
-    p.stats = {
-      str: saved.stats?.str ?? p.stats.str,
-      dex: saved.stats?.dex ?? p.stats.dex,
-      int: saved.stats?.int ?? p.stats.int,
-      luk: saved.stats?.luk ?? p.stats.luk,
-      cdr: saved.stats?.cdr ?? 2,
-    };
-    const savedInventory = Array.isArray(p.inventory) ? p.inventory : [];
-    p.inventory = [];
-    for (const entry of savedInventory) {
-      const id = entry.itemId === 'weapon_scroll_100' ? 'weapon_scroll_70' : entry.itemId;
-      if (ITEM_BY_ID[id] && entry.qty > 0) addItemToInventory(p,id,entry.qty);
-    }
-    p.equipped = normalizeEquipped(p.equipped, def => p.level >= def.levelReq && (!def.classReq || def.classReq === p.className));
-    if (!this.room) {
-      const site=HOMESTEADS.find(s=>Math.abs(p.x-s.x)<s.halfWidth+p.radius && Math.abs(p.z-s.z)<s.halfDepth+p.radius);
-      const h=site && this.map.houses.find(h=>h.id===site.kind);
-      if (h) Object.assign(p,outsideDoor(h));
-    }
-    const tileAtSaved = getTileAt(savedMap, Math.floor(p.x), Math.floor(p.z));
-    const supportAtSaved = sampleSupportHeight(savedMap, p.x, p.z, p.radius, (p.y ?? 0) + 1.5);
-    if (
-      !Number.isFinite(p.x) ||
-      !Number.isFinite(p.z) ||
-      p.x < 1 ||
-      p.x > savedMap.width - 1 ||
-      p.z < 1 ||
-      p.z > savedMap.depth - 1 ||
-      !tileAtSaved ||
-      tileAtSaved.surface === 'sky_void' ||
-      supportAtSaved < -5
-    ) {
-      p.x = savedMap.spawn.x;
-      p.y = savedMap.spawn.y;
-      p.z = savedMap.spawn.z;
-    }
-    p.dead = false;
-    p.deathCause = '';
-    p.respawnAvailableAt = 0;
-    p.burnTimer = 0;
-    p.chillTimer = 0;
-    p.poisonTimer = 0;
-    p.poisonTickTimer = 0;
-    p.shockTimer = 0;
-    p.inWater = false;
-    p.inLava = false;
-    p.mountState = 'none';
-    p.mountAnimTimer = 0;
-    p.leapSlamAttack = null;
-    p.skyVolley = null;
-    p.guardBuffTimer = 0;
-    p.beamTimer = 0;
-    p.townTeleportCooldown = 0;
-    p.xpToNext = xpForNextLevel(p.level);
-    p.jobTier = usableJobTier(p, 3);
-    recalcPlayerDerivedStats(p);
-    p.hp = p.maxHp;
-    p.mp = p.maxMp;
-    seedFog(p, this.map, Boolean(this.room));
-    const mainLineEvents: SimEvent[] = [];
-    syncMainLine(p, mainLineEvents);
-    this.player = p;
-    syncHotDogGate(this.hotDogGateBarrier, p);
+    this.room = applied.room;
+    this.clockSeconds = applied.clockSeconds;
+    this.player = applied.player;
+    syncHotDogGate(this.hotDogGateBarrier, this.player);
     this.resetEncounter();
     this.resetRoomEncounter();
-    this.pendingEvents.push(...mainLineEvents);
+    this.pendingEvents.push(...applied.mainLineEvents);
   }
 
   saveToStorage(syncCloud = true): void {
@@ -484,7 +389,12 @@ export class GameWorld {
   }
 
   private resetEncounter(): void {
+    this.lastSpring = undefined;
+    this.bounceCooldown = 0;
+    this.interactables.reset();
+    this.waterRocks.reset();
     this.mobs.splice(0, this.mobs.length, ...createInitialMobs(this.map));
+    this.bossMobs = this.mobs.filter((m) => m.isBoss);
     this.drops.length = 0;
     this.projectiles.length = 0;
     this.summons.length = 0;
@@ -496,6 +406,7 @@ export class GameWorld {
   }
 
   setWaypoint(id: string): boolean {
+    this.player.journal.route=undefined;
     if (!this.map.fastTravelPoints.some(pt => pt.id === id)) return false;
     this.player.journal.customPin = null;
     this.player.journal.waypoint = this.player.journal.waypoint === id ? null : id;
@@ -504,6 +415,7 @@ export class GameWorld {
   }
 
   setCustomPin(worldX: number, worldZ: number): boolean {
+    this.player.journal.route=undefined;
     const x = Math.max(2, Math.min(this.map.width - 3, worldX));
     const z = Math.max(2, Math.min(this.map.depth - 3, worldZ));
     this.player.journal.waypoint = null;
@@ -563,6 +475,7 @@ export class GameWorld {
     const pt = this.map.fastTravelPoints.find((p) => p.id === pointId);
     if (!pt) return false;
     this.changeRoom();
+    this.player.fourth = undefined;
     this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = this.player.skyVolley = null;
     this.player.attackAnimTimer = this.player.beamTimer = 0;
     this.player.x = pt.x;
@@ -585,13 +498,13 @@ export class GameWorld {
     return ok;
   }
 
-  upgradeSkill(tier: 1 | 2 | 3, slot: 0 | 1 | 2 | 3, count = 1): boolean {
+  upgradeSkill(tier: 1 | 2 | 3 | 4, slot: 0 | 1 | 2 | 3, count = 1): boolean {
     const ok = upgradeSkillLevel(this.player, tier, slot, this.pendingEvents, count);
     if (ok) this.saveToStorage();
     return ok;
   }
 
-  setJobTier(tier: 1 | 2 | 3): boolean {
+  setJobTier(tier: 1 | 2 | 3 | 4): boolean {
     const ok = setPlayerJobTier(this.player, tier, this.pendingEvents);
     if (ok) this.saveToStorage();
     return ok;
@@ -649,7 +562,8 @@ export class GameWorld {
       return false;
     }
     this.changeRoom();
-    this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = null;
+    this.player.skyVolley = this.player.travelAttack = this.player.pendingStrike = this.player.bufferedSkill = null;
+    this.player.beamTimer = 0;
     this.player.leapSlamAttack = null;
     this.player.attackAnimTimer = 0;
     this.player.x = this.map.townSpawn.x;
@@ -676,6 +590,7 @@ export class GameWorld {
 
   useItem(itemId: string): boolean {
     const used=useConsumableItem(this.player,itemId,this.map,this.pendingEvents);
+    if(used&&ITEM_BY_ID[itemId]?.stats?.scrollChance)this.saveToStorage();
     if(used && this.room && ITEM_BY_ID[itemId]?.stats?.teleportTown) {
       this.room=null; this.player.journal.roomId=undefined;
       this.resetRoomEncounter();
@@ -687,6 +602,8 @@ export class GameWorld {
     return buyShopItem(this.player, itemId, this.pendingEvents);
   }
 
+  bag(action:BagAction,ids:string[],slot?:EquipSlot){return bagAction(this.player,action,ids,this.pendingEvents,slot);}
+  track(id:string,route:boolean){return chooseQuest(this.player,id,route);}
   sellItem(itemId: string): boolean {
     return sellInventoryItem(this.player, itemId, this.pendingEvents);
   }
@@ -707,16 +624,7 @@ export class GameWorld {
 
   findNearbySign(): MapProp | null {
     if (this.room) return null;
-    let best: MapProp | null = null;
-    let bestDist = 2.35;
-    for (const prop of this.signProps) {
-      const d = Math.hypot(prop.x - this.player.x, prop.z - this.player.z);
-      if (d < bestDist && Math.abs(prop.baseY - this.player.y) < 2.2) {
-        bestDist = d;
-        best = prop;
-      }
-    }
-    return best;
+    return this.interactables.findNearbyInspectable(this.player)?.prop ?? null;
   }
 
   findNearbyChest(): MapProp | null {
@@ -755,7 +663,7 @@ export class GameWorld {
       this.player.journal.openedChests.push(chest.id);
       const gold = chest.chestGold ?? 150;
       this.player.gold += gold;
-      let itemText = '';
+      let itemText = roadReward(chest.id,this.player,events);
       if (chest.chestItemId && ITEM_BY_ID[chest.chestItemId]) {
         addItemToInventory(this.player, chest.chestItemId, 1);
         const item = ITEM_BY_ID[chest.chestItemId];
@@ -763,10 +671,10 @@ export class GameWorld {
       }
       events.push({ type: 'sfx', sound: 'loot' });
       events.push({ type: 'aoe_burst', x: chest.x, y: chest.baseY + 0.7, z: chest.z, radius: 2.2, color: 0xffd43b });
-      events.push({ type: 'pickup_gold', amount: gold, x: chest.x, y: chest.baseY + 1.1, z: chest.z });
+      if(gold)events.push({ type: 'pickup_gold', amount: gold, x: chest.x, y: chest.baseY + 1.1, z: chest.z });
       events.push({
         type: 'toast',
-        text: `🧰 ${chest.chestTitle ?? 'Treasure Chest'} opened! +${gold}G${itemText}`,
+        text: `🧰 ${chest.chestTitle ?? 'Treasure Chest'} opened!${gold?' +'+gold+'G':''}${itemText}`,
         tone: 'epic',
       });
       this.saveToStorage();
@@ -799,15 +707,18 @@ export class GameWorld {
 
   private stepWorldLandmarks(dt: number, events: SimEvent[]): void {
     if (this.player.dead) return;
+    const spring = this.lastSpring;
+    if (spring && Math.hypot(spring.x - this.player.x, spring.z - this.player.z) >= 1.15) this.lastSpring = undefined;
     if (this.bounceCooldown > 0) {
       this.bounceCooldown = Math.max(0, this.bounceCooldown - dt);
     } else {
       for (const shroom of this.bounceProps) {
         const d = Math.hypot(shroom.x - this.player.x, shroom.z - this.player.z);
-        if (d < 1.15 && Math.abs(this.player.y - shroom.baseY) < 1.05 && this.player.vy <= 2.4) {
+        if (shroom !== this.lastSpring && d < 1.15 && Math.abs(this.player.y - shroom.baseY) < 1.05 && this.player.vy <= 2.4) {
           this.player.vy = 14.8;
           this.player.grounded = false;
           this.player.jumpsRemaining = this.player.maxJumps;
+          this.lastSpring = shroom;
           this.bounceCooldown = 0.55;
           events.push({ type: 'sfx', sound: 'dash' });
           events.push({ type: 'aoe_burst', x: shroom.x, y: shroom.baseY + 0.55, z: shroom.z, radius: 1.9, color: 0xc77dff });
@@ -848,7 +759,8 @@ export class GameWorld {
 
     if (input.jumpPressedThisTick) this.pendingJumpPress = true;
     if (input.mountPressed) this.pendingMountPress = true;
-    if (input.skillSlotPressed !== null) {
+    if (input.skillSlotPressed !== null && (!input.heldRepeat||this.pendingSkillSlot===null||this.pendingRepeat)) {
+      this.pendingRepeat=!!input.heldRepeat;
       this.pendingSkillSlot = input.skillSlotPressed;
       this.pendingSkillFromMouse = input.skillFromMouse;
       this.pendingAim = input.aimWorld;
@@ -862,7 +774,7 @@ export class GameWorld {
         ...input,
         jumpPressedThisTick: this.pendingJumpPress,
         mountPressed: this.pendingMountPress,
-        skillSlotPressed: this.pendingSkillSlot,
+        skillSlotPressed: this.pendingSkillSlot,heldRepeat:this.pendingRepeat,
         skillFromMouse: this.pendingSkillFromMouse,
         aimWorld: this.pendingAim,
         cursorAim: input.aimWorld ?? null,
@@ -890,20 +802,30 @@ export class GameWorld {
 
       const wasDead = this.player.dead;
 
-      if (tickInput.interactPressed && !this.interactWithHouse(frameEvents) && !this.interactWithLandmark(frameEvents)) {
-        const npc = this.findNearbyNpc();
-        if (npc) {
-          frameEvents.push({ type: 'sfx', sound: 'npc_talk' });
-          frameEvents.push({ type: 'interact_npc', npcId: npc.id });
-        } else {
-          const sign = this.findNearbySign();
-          if (sign && sign.signTitle) {
-            frameEvents.push({ type: 'sfx', sound: 'ui_click' });
-            frameEvents.push({ type: 'read_sign', title: sign.signTitle, lines: sign.signLines ?? [] });
+      if (tickInput.interactPressed && (this.room || !this.waterRocks.tryThrowHeld(this.player, tickInput.cursorAim, frameEvents))) {
+        if (!this.interactWithHouse(frameEvents) && !this.interactWithLandmark(frameEvents)) {
+          const npc = this.findNearbyNpc();
+          if (npc) {
+            frameEvents.push({ type: 'sfx', sound: 'npc_talk' });
+            frameEvents.push({ type: 'interact_npc', npcId: npc.id });
+          } else {
+            const inspectable = this.interactables.findNearbyInspectable(this.player);
+            if (inspectable) {
+              frameEvents.push({ type: 'sfx', sound: 'ui_click' });
+              frameEvents.push({ type: 'read_sign', title: inspectable.title, lines: inspectable.lines });
+            } else {
+              const breakable = this.interactables.findNearbyBreakable(this.player);
+              if (breakable) {
+                this.interactables.smashProp(breakable, this.drops, frameEvents, this.tickCount);
+              } else if (!this.room) {
+                this.waterRocks.tryPickUp(this.player, frameEvents);
+              }
+            }
           }
         }
       }
 
+      this.mouseTime=Math.max(0,this.mouseTime-FIXED_DT);
       if(this.room){
         if (this.earthRoutine !== undefined) {
           this.earthRoutine += FIXED_DT;
@@ -930,14 +852,17 @@ export class GameWorld {
           if (this.roomDrops.length) this.stepDrops(FIXED_DT, frameEvents);
         }
       } else {
+        const tickEventStart = frameEvents.length;
         syncHotDogGate(this.hotDogGateBarrier, this.player);
         stepPlayer(this.player, tickInput, this.map, this.mobs, this.drops, this.projectiles, FIXED_DT, frameEvents, this.summons);
-        stepMobs(this.mobs, this.player, this.map, this.projectiles, this.hazards, FIXED_DT, frameEvents);
+        stepMobs(this.mobs, this.player, this.map, this.projectiles, this.hazards, FIXED_DT, frameEvents,this.nearby);
         this.stepAfflictions(FIXED_DT, frameEvents);
         this.stepSummons(FIXED_DT, frameEvents);
         stepFrontierFloor(this.map, this.player, this.tickCount, this.hazards);
         this.stepWorldLandmarks(FIXED_DT, frameEvents);
         this.stepAlienBorderGuards(FIXED_DT, frameEvents);
+        this.interactables.step(FIXED_DT, this.player, frameEvents, tickEventStart, this.projectiles, this.drops, this.tickCount);
+        this.waterRocks.step(FIXED_DT, frameEvents);
         this.stepProjectiles(FIXED_DT, frameEvents);
         this.stepHazards(FIXED_DT, frameEvents);
         this.stepDrops(FIXED_DT, frameEvents);
@@ -996,8 +921,10 @@ export class GameWorld {
     const zone = house ? roomZone(house, Boolean(house.encounter && this.player.journal.clearedEncounters.includes(house.encounter.boss))) : outdoorZone;
     let activeBoss: MobState | null = null;
     let bestBossDist = 18;
-    for (const m of this.liveMobs) {
+    const bossCandidates = this.room ? this.roomMobs : this.bossMobs;
+    for (const m of bossCandidates) {
       if (!m.isBoss || !m.alive) continue;
+      if (Math.abs(m.x - this.player.x) >= bestBossDist || Math.abs(m.z - this.player.z) >= bestBossDist) continue;
       const d = Math.hypot(m.x - this.player.x, m.z - this.player.z);
       if (d < bestBossDist && Math.abs(m.y - this.player.y) < 3.0) {
         bestBossDist = d;
@@ -1005,36 +932,48 @@ export class GameWorld {
       }
     }
 
-    const insideAct = house ? roomAction(house, this.player.x, this.player.z, this.earthRoutine===undefined ? this.room?.npcs : []) : null;
+    const insideAct = house ? roomAction(house, this.player.x, this.player.z, this.earthRoutine===undefined && !this.wakeTimer ? this.room?.npcs : []) : null;
     const outsideEntry = !house ? this.entrance() : undefined;
     const nearbyChest = !house && !outsideEntry ? this.findNearbyChest() : null;
     const nearbyShrine = !house && !outsideEntry && !nearbyChest ? this.findNearbyShrine() : null;
-    const nearbySign = !house && !outsideEntry && !nearbyChest && !nearbyShrine ? this.findNearbySign() : null;
+    const nearbyInspect = !house && !outsideEntry && !nearbyChest && !nearbyShrine ? this.interactables.findNearbyInspectable(this.player) : null;
+    const nearbyBreakable = !house && !outsideEntry && !nearbyChest && !nearbyShrine && !nearbyInspect ? this.interactables.findNearbyBreakable(this.player) : null;
+    const rockPrompt = !house && (this.waterRocks.held || (!outsideEntry && !nearbyChest && !nearbyShrine && !nearbyInspect && !nearbyBreakable))
+      ? this.waterRocks.promptFor(this.player)
+      : null;
     const doorway = house
       ? insideAct?.label ?? null
-      : outsideEntry
-        ? outsideEntry.name
-        : nearbyChest
-          ? `Open: ${nearbyChest.chestTitle ?? 'Treasure Chest'}`
-          : nearbyShrine
-            ? 'Pray: Healing Shrine'
-            : nearbySign?.signTitle
-              ? `Read: ${nearbySign.signTitle}`
-              : null;
+      : this.waterRocks.held
+        ? rockPrompt?.label ?? null
+        : outsideEntry
+          ? outsideEntry.name
+          : nearbyChest
+            ? `Open: ${nearbyChest.chestTitle ?? 'Treasure Chest'}`
+            : nearbyShrine
+              ? 'Pray: Healing Shrine'
+              : nearbyInspect
+                ? `${nearbyInspect.verb}: ${nearbyInspect.title}`
+                : nearbyBreakable
+                  ? `Smash: ${nearbyBreakable.kind === 'barrel' ? 'Supply Barrel' : 'Wooden Crate'}`
+                  : rockPrompt?.label ?? null;
     const doorAnchor = house
       ? insideAct?.anchor ?? null
-      : outsideEntry
-        ? (() => {
-            const d = outsideDoor(outsideEntry);
-            return outsideEntry.facade ?? {x:d.x,y:d.y+1.35,z:d.z};
-          })()
-        : nearbyChest
-          ? { x: nearbyChest.x, y: nearbyChest.baseY + 1.15, z: nearbyChest.z }
-          : nearbyShrine
-            ? { x: nearbyShrine.x, y: nearbyShrine.baseY + 2.2, z: nearbyShrine.z }
-            : nearbySign
-              ? { x: nearbySign.x, y: nearbySign.baseY + 1.48, z: nearbySign.z }
-              : null;
+      : this.waterRocks.held
+        ? rockPrompt?.anchor ?? null
+        : outsideEntry
+          ? (() => {
+              const d = outsideDoor(outsideEntry);
+              return outsideEntry.facade ?? {x:d.x,y:d.y+1.35,z:d.z};
+            })()
+          : nearbyChest
+            ? { x: nearbyChest.x, y: nearbyChest.baseY + 1.15, z: nearbyChest.z }
+            : nearbyShrine
+              ? { x: nearbyShrine.x, y: nearbyShrine.baseY + 2.2, z: nearbyShrine.z }
+              : nearbyInspect
+                ? { x: nearbyInspect.prop.x, y: nearbyInspect.prop.baseY + Math.min(2.1, nearbyInspect.prop.height + 0.48), z: nearbyInspect.prop.z }
+                : nearbyBreakable
+                  ? { x: nearbyBreakable.x, y: nearbyBreakable.baseY + nearbyBreakable.height + 0.35, z: nearbyBreakable.z }
+                  : rockPrompt?.anchor ?? null;
 
     const xenonGateUnlocked = this.isXenonGateUnlocked();
     if (this.alienGateSealProp) {
@@ -1072,14 +1011,14 @@ export class GameWorld {
 
     return {
       room: this.room,
-      earthRoutine: this.earthRoutine,
+      earthRoutine: this.earthRoutine, mouseTime:this.mouseTime,wakeTimer:this.wakeTimer,
       doorway,
       doorAnchor,
       tick: this.tickCount,
       alpha,
       renderPos: this.renderPos,
       player: this.player,
-      mobs: this.liveMobs,
+      mobs: this.liveMobs,nearbyMobs:this.nearby,
       drops: this.liveDrops,
       projectiles: this.projectiles,
       summons: this.room && !this.roomMobs.length ? [] : this.summons,
@@ -1091,6 +1030,10 @@ export class GameWorld {
       xenonGateUnlocked,
       hotDogGateOpen,
       guardAlert,
+      brokenPropIds: this.interactables.brokenPropIds,
+      waterRocks: this.waterRocks.rocks,
+      heldRock: this.waterRocks.held,
+      thrownRocks: this.waterRocks.thrown,
       events: frameEvents,
     };
   }
@@ -1157,6 +1100,15 @@ export class GameWorld {
       const dzN = p.vz / speed;
 
       if (p.fromPlayer) {
+        const projKind: DamageKind = p.style === 'arcane_bolt'
+          ? 'arcane'
+          : p.style === 'fireball' || p.style === 'flame_arrow' || p.style === 'comet_arrow'
+            ? 'fire'
+            : p.style === 'venom_arrow' || p.onHit === 'poison'
+              ? 'poison'
+              : p.style === 'ice_javelin' || p.onHit === 'frost'
+                ? 'ice'
+                : 'basic';
         let collided = false;
         for (const prop of getTrainingDummies(field)) {
           if (p.hitIds.has(prop.id)) continue;
@@ -1173,7 +1125,8 @@ export class GameWorld {
               damage: p.damage,
               hitDirX: dxN,
               hitDirZ: dzN,
-              isFlaming: p.style === 'fireball' || p.style === 'flame_arrow',
+              isFlaming: projKind === 'fire',
+              damageKind: projKind,
             });
             break;
           }
@@ -1182,12 +1135,14 @@ export class GameWorld {
         if (!collided) {
           for (const mob of this.liveMobs) {
             if (!mob.alive || p.hitIds.has(mob.id)) continue;
-            if (Math.hypot(mob.x - p.x, mob.z - p.z) <= mob.radius + p.radius + 0.15) {
+            const hitReach = mob.radius + p.radius + 0.15;
+            if (Math.abs(mob.x - p.x) > hitReach || Math.abs(mob.z - p.z) > hitReach) continue;
+            if (Math.hypot(mob.x - p.x, mob.z - p.z) <= hitReach) {
               p.hitIds.add(mob.id);
               collided = true;
-              const isFlaming = p.style === 'fireball' || p.style === 'flame_arrow' || p.style === 'comet_arrow';
+              const isFlaming = projKind === 'fire';
               events.push({ type: 'sfx', sound: 'hit' });
-              const killed = damageMob(mob, p.damage, dxN, dzN, isFlaming, false, this.liveDrops, events);
+              const killed = damageMob(mob, p.damage, dxN, dzN, isFlaming, false, this.liveDrops, events, true, projKind);
               if (killed) onMobKilledByPlayer(this.player, mob, events);
               else if (p.onHit === 'poison' && applyVenom(mob)) {
                 events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
@@ -1198,6 +1153,7 @@ export class GameWorld {
                 events.push({ type: 'aoe_burst', x: p.x, y: p.y, z: p.z, radius: p.splashRadius, color: 0xff6d00 });
                 for (const other of this.liveMobs) {
                   if (!other.alive || other.id === mob.id) continue;
+                  if (Math.abs(other.x - p.x) > p.splashRadius || Math.abs(other.z - p.z) > p.splashRadius) continue;
                   if (Math.hypot(other.x - p.x, other.z - p.z) <= p.splashRadius) {
                     const splashKill = damageMob(
                       other,
@@ -1235,7 +1191,8 @@ export class GameWorld {
     let best: MobState | null = null;
     let bestDist = RICOCHET_SEEK_RANGE;
     for (const mob of this.liveMobs) {
-      if (!mob.alive || mob.kind === 'healing_pillar' || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > 3) continue;
+      if (!mob.alive || mob.kind === 'healing_pillar' || p.hitIds.has(mob.id) || Math.abs(mob.y - this.player.y) > skillHeight(3)) continue;
+      if (Math.abs(mob.x - p.x) >= bestDist || Math.abs(mob.z - p.z) >= bestDist) continue;
       const d = Math.hypot(mob.x - p.x, mob.z - p.z);
       if (d < bestDist) {
         bestDist = d;
@@ -1296,7 +1253,7 @@ export class GameWorld {
       if (mob.poisonTick >= 1 - 1e-6) {
         mob.poisonTick -= 1;
         events.push({ type: 'affliction_fx', x: mob.x, y: mob.y + mob.height * 0.6, z: mob.z, color: 0x8ce99a });
-        const killed = damageMob(mob, venomTickDamage(mob), 0, 0, false, false, this.liveDrops, events, false);
+        const killed = damageMob(mob, venomTickDamage(mob), 0, 0, false, false, this.liveDrops, events, false, 'poison');
         if (killed) onMobKilledByPlayer(this.player, mob, events);
       }
       if (mob.poisonTimer <= 1e-6) mob.poisonTimer = mob.poisonTick = 0;
@@ -1327,7 +1284,8 @@ export class GameWorld {
       let target: MobState | null = null;
       let bestDist = s.reach;
       for (const mob of this.liveMobs) {
-        if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - p.y) > 3) continue;
+        if (!mob.alive || mob.kind === 'healing_pillar' || Math.abs(mob.y - p.y) > skillHeight(3)) continue;
+        if (Math.abs(mob.x - s.x) >= bestDist || Math.abs(mob.z - s.z) >= bestDist) continue;
         const d = Math.hypot(mob.x - s.x, mob.z - s.z);
         if (d < bestDist) {
           bestDist = d;

@@ -43,7 +43,7 @@ export class SkillDock {
 
   private ensureSkillDockBuilt(player: Readonly<PlayerState>): void {
     const keySig = `${this.host.keybinds().skill0}_${this.host.keybinds().skill1}_${this.host.keybinds().skill2}_${this.host.keybinds().skill3}`;
-    const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.weaponStars}_${player.skillRanks.join('/')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
+    const sig = `${player.className}_${player.jobTier}_${player.level}_${player.bonusAtk}_${player.fourth?.empowered}_${player.weaponStars}_${player.skillRanks.join('/')}_${player.stats.str}_${player.stats.dex}_${player.stats.int}_${player.atkBuffTimer > 0}_${player.buffTimer > 0}_${player.activeGearSet}_${player.activeGearSet === 'parallax' && player.mp >= 0.75 * player.maxMp}_${player.activeGearSet === 'nightjar' && !player.grounded}_${isMountCombatLocked(player)}_${keySig}`;
     if (this.lastSkillSig === sig) return;
     this.lastSkillSig = sig;
 
@@ -63,10 +63,10 @@ export class SkillDock {
         const levelOk = player.level >= reqLv;
         const dmg = getScaledSkillDamage(s, player);
         const costTxt = s.mpCost > 0 ? `${s.mpCost}MP · ` : '';
-        const linesTxt = s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : s.shots && s.shots > 1 ? `×${s.shots}` : '';
+        const linesTxt = s.id==='a4_spire' ? '×12×6' : s.hitLines && s.hitLines > 1 ? `×${s.hitLines}` : s.shots && s.shots > 1 ? `×${s.shots}` : '';
         const lockedTxt = levelOk ? 'Put a skill point in to unlock' : `Unlocks at Level ${reqLv}`;
         return `
-          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}" title="${unlocked ? s.name : `${s.name}: ${lockedTxt}`}">
+          <div class="pixel-panel skill-slot ${unlocked ? '' : 'locked'} ${mountLocked ? 'mount-locked' : ''} ${s.tier === 2 ? 'tier2-skill' : s.tier === 4 ? 'tier4-skill' : s.tier === 3 ? 'tier3-skill' : ''}" data-skill-slot="${s.slot}" aria-disabled="${!unlocked || mountLocked}" title="${unlocked ? s.name : `${s.name}: ${lockedTxt}`}">
             <div class="skill-icon" aria-hidden="true">${skillIconHtml(s.id, 32)}${unlocked && !mountLocked ? '' : '<span class="skill-lock-badge">🔒</span>'}</div>
             <div class="skill-meta">
               <span class="skill-title">${s.name} ${unlocked ? `Lv.${skillRank(player, player.jobTier, s.slot)}` : levelOk ? '(Lv.0)' : `(Lv.${reqLv})`}</span>

@@ -1,3 +1,4 @@
+import {fitting} from '../render/fitting';
 import { AuthUser, PlayerSavePayload } from '../api/client';
 import { HAIR_COLORS, renderCharacterPreviewDataUrl, SKIN_SWATCHES } from '../assets/classSprites';
 import { starterEquipment } from '../sim/player';
@@ -11,6 +12,7 @@ export interface MainMenuHooks {
 
 export class MainMenu {
   selectedClass: PlayerClass = 'Warrior';
+  private showGear=false;
   private draftAppearance: CharacterAppearance = { ...DEFAULT_APPEARANCE };
   private menuStep: 'auth' | 'ready' | 'class' | 'design' = 'auth';
   private hasLocalSave = false;
@@ -141,7 +143,7 @@ export class MainMenu {
   }
 
   private renderCharacterDesigner(): void {
-    const previewUrl = renderCharacterPreviewDataUrl(this.selectedClass, this.draftAppearance, starterEquipment(this.selectedClass));
+    const previewUrl = fitting(this.draftAppearance, this.showGear?starterEquipment(this.selectedClass):undefined) ?? renderCharacterPreviewDataUrl(this.selectedClass, this.draftAppearance, starterEquipment(this.selectedClass));
     const hairStyles: Array<{ id: HairStyle; label: string }> = [
       { id: 'spiky', label: 'Spiky' },
       { id: 'short', label: 'Short' },
@@ -158,12 +160,18 @@ export class MainMenu {
     this.designerBody.innerHTML = `
       <div class="designer-layout">
         <div class="designer-preview-col">
-          <img class="designer-preview-img" src="${previewUrl}" alt="Custom ${this.selectedClass} preview" />
+          <img class="designer-preview-img" style="width:min(212px,100%);height:auto;aspect-ratio:1;image-rendering:auto" src="${previewUrl}" alt="Custom ${this.selectedClass} preview" />
           <div style="font-size:12px;font-weight:900;color:var(--gold);">${this.selectedClass}</div>
-          <div style="font-size:9px;color:var(--hud-muted);text-align:center;">Starter Outfit:<br>Torn Rag Tunic &amp; Wraps</div>
+          <div style="font-size:9px;color:var(--hud-muted);text-align:center;"><button type="button" class="pixel-btn" data-kit aria-pressed="${this.showGear}">${this.showGear?'Base outfit':'Try starter gear'}</button></div>
         </div>
         <div class="designer-controls-col">
           <div class="designer-group">
+            <div class="swatch-row" role="group" aria-label="Character model">
+              ${(['male','female'] as const).map(value=>{
+                const on=(this.draftAppearance.gender??'male')===value;
+                return `<button type="button" data-body="${value}" aria-pressed="${on}" class="pixel-btn ${on?'primary':''}">${value==='male'?'Male':'Female'}</button>`;
+              }).join('')}
+            </div>
             <span class="designer-label">Skin Tone</span>
             <div class="swatch-row">
               ${SKIN_SWATCHES.map(
@@ -213,6 +221,18 @@ export class MainMenu {
       this.host.callbacks.onSelectPreviewClass(this.selectedClass, { ...this.draftAppearance });
     };
 
+    this.designerBody.querySelector('[data-kit]')?.addEventListener('click',()=>{
+      this.showGear=!this.showGear;applyAndRefresh();
+    });
+    this.designerBody.querySelectorAll<HTMLElement>('[data-body]').forEach(btn=>btn.onclick=()=>{
+      const gender=btn.dataset.body==='female'?'female':'male';
+      if((this.draftAppearance.gender??'male')!==gender){
+        this.draftAppearance.gender=gender;
+        this.draftAppearance.hairStyle=gender==='female'?'ponytail':'spiky';
+        applyAndRefresh();
+        this.designerBody.querySelector<HTMLElement>(`[data-body="${gender}"]`)?.focus();
+      }
+    });
     this.designerBody.querySelectorAll('[data-design-skin]').forEach((b) => {
       b.addEventListener('click', () => {
         this.draftAppearance.skinColor = b.getAttribute('data-design-skin')!;

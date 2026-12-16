@@ -1,6 +1,5 @@
 import { Direction8, PlayerClass, PlayerState } from '../sim/types';
 import { WING_CHARGE_TIME } from '../data/items';
-
 export const FRAME_WIDTH = 88;
 export const FRAME_HEIGHT = 72;
 export const SOLE = 65;
@@ -9,26 +8,30 @@ export const POSE_COUNT = 60;
 export const DIRECTION_ROWS = Math.ceil(POSE_COUNT / ATLAS_COLUMNS);
 const attackStart = 20;
 const attackFrames = 5;
-
 export const DIRECTIONS: Record<Direction8, [number, boolean]> = {
   S: [0, false], SE: [1, false], E: [2, false], NE: [3, false], N: [4, false],
   NW: [3, true], W: [2, true], SW: [1, true],
 };
-
 export function currentHeroPose(player: Readonly<PlayerState>, landing: number, reduceMotion: boolean): number {
   if (player.attackAnimTimer > 0) {
     const elapsed = player.attackAnimDuration - player.attackAnimTimer;
     const warrior = player.className === 'Warrior';
-    const triple = warrior && player.jobTier >= 2 && player.lastSkillSlot === 1;
+    const triple = warrior && player.jobTier >= 2 && player.jobTier < 4 && player.lastSkillSlot === 1;
     const thrust = warrior && player.jobTier === 3 && player.lastSkillSlot === 0;
-    const period = triple ? .115 : thrust ? .08 : 0;
+    const period = player.jobTier===4 && player.lastSkillSlot===0 ? player.attackAnimDuration/3 : triple ? .115 : thrust ? .08 : 0;
     const wing = warrior && player.jobTier === 3 && player.lastSkillSlot === 3 && player.attackAnimDuration > WING_CHARGE_TIME;
     const swing = player.attackAnimDuration - WING_CHARGE_TIME;
     const progress = wing
       ? (elapsed < WING_CHARGE_TIME ? (elapsed / WING_CHARGE_TIME) * .3 : .32 + ((elapsed - WING_CHARGE_TIME) / swing) * .68)
       : period && elapsed < period * 3 ? (elapsed % period) / period : period ? .9 : elapsed / player.attackAnimDuration;
+    if (player.className==='Mage' && player.lastSkillSlot===3 && player.fourth?.effects.some(e=>e.kind==='nova')) {
+      return attackStart+(player.grounded?0:20)+3*attackFrames+2;
+    }
     const phase = progress < 0.13 ? 0 : progress < 0.32 ? 1 : progress < 0.56 ? 2 : progress < 0.81 ? 3 : 4;
     return attackStart + (player.grounded ? 0 : 20) + player.lastSkillSlot * attackFrames + phase;
+  }
+  if (player.className==='Mage' && player.fourth?.effects.some(e=>e.kind==='nova')) {
+    return attackStart+(player.grounded?0:20)+3*attackFrames+2;
   }
   if (player.hitFlashTimer > 0.13) return 19;
   if (!player.grounded) {
@@ -44,7 +47,6 @@ export function currentHeroPose(player: Readonly<PlayerState>, landing: number, 
   const beat = player.animTime % 3.8;
   return beat > 3.64 ? 2 : beat % 1.8 < 0.9 ? 0 : 1;
 }
-
 type Gesture = readonly [number, number, number, number, number, number, number, number];
 type Clip = readonly [Gesture, Gesture, Gesture, Gesture, Gesture];
 const gestures: Record<PlayerClass, readonly [Clip, Clip, Clip, Clip]> = {
@@ -67,7 +69,6 @@ const gestures: Record<PlayerClass, readonly [Clip, Clip, Clip, Clip]> = {
     [[-1,3,9,3,2,4,-29,2], [-2,2,9,-3,-1,2,-46,5], [-3,1,9,-8,-4,2,-62,9], [-2,0,9,-9,-8,4,-66,0], [0,1,11,-2,-3,6,-35,0]],
   ],
 };
-
 export interface HeroPose {
   lean: number;
   dip: number;
@@ -82,7 +83,6 @@ export interface HeroPose {
   skill: number;
   phase: number;
 }
-
 const stride = [[6,0], [3,0], [-1,0], [-5,0], [-6,-2], [-3,-5], [1,-5], [5,-2]];
 
 export function heroPose(cls: PlayerClass, frame: number): HeroPose {

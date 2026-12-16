@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-
 export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void {
   const batches=new Map<string,{source:THREE.Mesh; matrices:THREE.Matrix4[]; meshes:THREE.Mesh[]}>();
   for(const root of roots){
@@ -21,6 +20,7 @@ export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void
     instances.computeBoundingSphere();
     instances.castShadow=source.castShadow;
     instances.receiveShadow=source.receiveShadow;
+    instances.matrixAutoUpdate=instances.matrixWorldAutoUpdate=false;
     chunk.add(instances);
     for (const mesh of meshes) {
       const anchor=new THREE.Object3D();
@@ -38,7 +38,8 @@ export function batchStaticProps(chunk:THREE.Group, roots:THREE.Object3D[]):void
     for(let i=levels.length-1;i>=0;i--){
       const node=levels[i];
       if(!(node instanceof THREE.Mesh)&&node.children.length===0)node.removeFromParent();
+      node.updateMatrix();
+      node.matrixAutoUpdate=false;
     }
   }
 }
-

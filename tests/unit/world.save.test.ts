@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addItemToInventory } from '../../src/sim/player';
+import { MAX_INVENTORY_STACK, SAVE_SCHEMA_VERSION } from '../../src/sim/saveSchema';
 import type { PlayerClass, PlayerState } from '../../src/sim/types';
 import { GameWorld } from '../../src/sim/world';
 import { WEST_PAD, WORLD_LAYOUT, migrateWorldPosition } from '../../src/sim/worldLayout';
@@ -83,8 +84,9 @@ describe('what a save holds', () => {
     const save = freshSave();
     expect(Object.keys(save).sort()).toEqual([
       'ap', 'appearance', 'baseMaxHp', 'baseMaxMp', 'bossKills', 'className', 'equipped', 'gold', 'inventory', 'journal', 'level',
-      'quests', 'skillRanks', 'sp', 'stats', 'tierSp', 'totalKills', 'weaponStars', 'x', 'xp', 'xpToNext', 'y', 'z',
+      'quests', 'schemaVersion', 'skillRanks', 'sp', 'stats', 'tierSp', 'totalKills', 'weaponStars', 'x', 'xp', 'xpToNext', 'y', 'z',
     ]);
+    expect(save.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
     expect(Object.keys(save.journal ?? {}).sort()).toEqual([
       'bestCombo', 'clearedEncounters', 'clockSeconds', 'conversations', 'customPin', 'defeats', 'expBuffRemaining', 'exploredZones',
       'fogSeeded', 'hunt', 'huntsFinished', 'openedChests', 'reachedAreas', 'revealed', 'seals', 'waypoint', 'waystones', 'worldLayout',
@@ -93,7 +95,7 @@ describe('what a save holds', () => {
 
   it('starts a new Warrior at the spawn point, at 9 in the morning, on the current world layout', () => {
     const save = freshSave();
-    expect([save.className, save.level, save.xp, save.xpToNext, save.gold, save.ap]).toEqual(['Warrior', 1, 0, 75, 60, 3]);
+    expect([save.className, save.level, save.xp, save.xpToNext, save.gold, save.ap]).toEqual(['Warrior', 1, 0, 600, 60, 3]);
     expect([save.x, save.y, save.z]).toEqual([spawn().x, spawn().y, spawn().z]);
     expect(save.journal?.worldLayout).toBe(WORLD_LAYOUT);
     expect(save.journal?.clockSeconds).toBe(540);
@@ -163,7 +165,7 @@ describe('saving and loading', () => {
     expect([hero.dead, hero.burnTimer, hero.chillTimer, hero.poisonTimer, hero.shockTimer, hero.inWater, hero.inLava])
       .toEqual([false, 0, 0, 0, 0, false, false]);
     expect([hero.mountState, hero.guardBuffTimer, hero.beamTimer, hero.townTeleportCooldown]).toEqual(['none', 0, 0, 0]);
-    expect([hero.hp, hero.mp, hero.xpToNext]).toEqual([hero.maxHp, hero.maxMp, 75]);
+    expect([hero.hp, hero.mp, hero.xpToNext]).toEqual([hero.maxHp, hero.maxMp, 600]);
   });
 });
 
@@ -210,10 +212,13 @@ describe('where a loaded hero stands', () => {
     expect(place(load(edited({ x: 300, y: 0, z: 150 }, { worldLayout: undefined })))).toBe(oldest);
   });
 
-  it('does not move the map pin of saves older than layout 4', () => {
-    // SUSPICIOUS: the hero is migrated but the pin keeps its old coordinates, so it points at the wrong place.
+  it('migrates the map pin of saves older than layout 4 alongside the hero', () => {
     for (const layout of [0, 1, 2, 3]) {
-      expect(load(edited({ x: 300, y: 0, z: 150 }, { worldLayout: layout, customPin: { x: 100, z: 50 } })).journal.customPin).toEqual({ x: 100, z: 50 });
+      const migratedPin = migrateWorldPosition(100, 50, layout);
+      const expected = migratedPin.x >= 1 && migratedPin.x <= world.map.width - 1 && migratedPin.z >= 1 && migratedPin.z <= world.map.depth - 1
+        ? { x: Math.round(migratedPin.x * 10) / 10, z: Math.round(migratedPin.z * 10) / 10 }
+        : null;
+      expect(load(edited({ x: 300, y: 0, z: 150 }, { worldLayout: layout, customPin: { x: 100, z: 50 } })).journal.customPin).toEqual(expected);
     }
   });
 
@@ -284,10 +289,9 @@ describe('old saves', () => {
     expect(load(edited({ inventory: 'potions' })).inventory).toEqual([]);
   });
 
-  it('does not cap or round stack sizes from a save', () => {
-    // SUSPICIOUS: a hand-edited save keeps a million snacks and half a scroll.
+  it('caps and floors stack sizes from a save so corrupted quantities never break inventory invariants', () => {
     const hero = load(edited({ inventory: [{ itemId: 'apple_snack', qty: 1e6 }, { itemId: 'return_scroll', qty: 1.5 }] }));
-    expect(hero.inventory).toEqual([{ itemId: 'apple_snack', qty: 1e6 }, { itemId: 'return_scroll', qty: 1.5 }]);
+    expect(hero.inventory).toEqual([{ itemId: 'apple_snack', qty: MAX_INVENTORY_STACK }, { itemId: 'return_scroll', qty: 1 }]);
   });
 
   it('fills in missing stats with the class starting stats and 2 cooldown reduction', () => {
@@ -303,59 +307,74 @@ describe('old saves', () => {
   });
 });
 
-describe('damaged saves (current behaviour, pinned)', () => {
-  // BUG: applySavePayload copies `level` from the save without checking it (the server clamps levels, the
-  // browser slot does not). A level that is not a number from 1 to 100 leaves a hero with a broken EXP bar.
-  it('accepts any level, even ones that are not levels', () => {
+describe('damaged saves & versioned schema fallback', () => {
+  it('clamps and sanitizes out-of-range or non-numeric levels to 1..100', () => {
     const outcome = (level: unknown) => {
       const hero = load(edited({ level }));
-      return [hero.level, hero.xpToNext, Number.isFinite(hero.maxHp)];
+      return [hero.level, Number.isFinite(hero.xpToNext), Number.isFinite(hero.maxHp)];
     };
-    expect(outcome(null)).toEqual([null, 0, true]);
-    expect(outcome('abc')).toEqual(['abc', NaN, true]);
-    expect(outcome(-3)).toEqual([-3, NaN, true]);
-    expect(outcome(0)).toEqual([0, 0, true]);
-    expect(outcome(150)).toEqual([150, 0, true]);
-    expect(outcome(1e6)).toEqual([1e6, 0, true]);
+    expect(outcome(null)).toEqual([1, true, true]);
+    expect(outcome('abc')).toEqual([1, true, true]);
+    expect(outcome(-3)).toEqual([1, true, true]);
+    expect(outcome(0)).toEqual([1, true, true]);
+    expect(outcome(150)).toEqual([100, true, true]);
+    expect(outcome(1e6)).toEqual([100, true, true]);
     expect(load(edited({ level: undefined })).level).toBe(1);
   });
 
-  // BUG: stats and base pools are copied unchecked, so text or null in a save poisons the derived stats.
-  it('turns text in the stats into NaN health and text in the base pools into text', () => {
+  it('falls back cleanly when stats, base pools, or gold contain invalid text, null, or negative numbers', () => {
     const hero = load(edited({ stats: { str: 'x', dex: null } }));
-    expect([hero.maxHp, hero.hp, hero.maxMp]).toEqual([NaN, NaN, NaN]);
+    expect([Number.isFinite(hero.maxHp), hero.hp === hero.maxHp, Number.isFinite(hero.maxMp)]).toEqual([true, true, true]);
     const pools = load(edited({ baseMaxHp: null, baseMaxMp: 'x' }));
-    expect([pools.maxHp, pools.maxMp, pools.mp]).toEqual([14, 'x4', 'x4']);
-    expect(load(edited({ gold: -50 })).gold).toBe(-50);
+    expect([typeof pools.maxHp, typeof pools.maxMp, pools.mp === pools.maxMp]).toEqual(['number', 'number', true]);
+    expect(load(edited({ gold: -50 })).gold).toBe(0);
   });
 
-  // BUG: the "missing stat" fallback reads the hero's stats after the save has already overwritten them, so a
-  // save with only some of the four stats loads the others as undefined instead of the class starting values.
-  it('loses the stats a partial stats block leaves out', () => {
+  it('preserves class starting stats for fields omitted in a partial stats block', () => {
+    const fresh = freshSave();
     const hero = load(edited({ stats: { str: 50 } }));
-    expect(hero.stats).toEqual({ str: 50, dex: undefined, int: undefined, luk: undefined, cdr: 2 });
-    expect([hero.maxHp, hero.maxMp]).toEqual([122, NaN]);
+    expect(hero.stats).toEqual({ ...fresh.stats, str: 50, cdr: 2 });
+    expect([Number.isFinite(hero.maxHp), Number.isFinite(hero.maxMp)]).toEqual([true, true]);
   });
 
-  // BUG: `stats: null` or `quests: null` make applySavePayload throw after it has already changed the world's
-  // room and clock. loadFromStorage swallows the error and reports "no save", so the save is unloadable.
-  it('throws on a save whose stats or quests are null', () => {
+  it('recovers saves whose stats, quests, or journal fields are null or malformed without throwing', () => {
     const noStats = edited({ stats: null });
-    const noQuests = edited({ quests: null });
-    world.resetForClass('Archer');
-    const hero = world.player;
-    expect(() => load(noStats)).toThrow(TypeError);
-    expect(() => load(noQuests)).toThrow(TypeError);
-    slot.set(SAVE_KEY, JSON.stringify(noQuests));
-    expect(world.loadFromStorage()).toBe(false);
-    expect(world.player).toBe(hero);
+    const badQuests = edited({
+      quests: [
+        null,
+        { questId: 'no_such_retired_quest', status: 'active', count: 1 },
+        { questId: 'q_first_steps', status: 'corrupt', count: -4 },
+        { questId: 'q_first_steps', status: 'completed', count: 1 },
+      ],
+    });
+    expect(() => load(noStats)).not.toThrow();
+    const recovered = load(badQuests);
+    expect(recovered.quests.some((q) => q.questId === 'q_first_steps' && q.status === 'completed')).toBe(true);
+    expect(recovered.quests.some((q) => q.questId === 'no_such_retired_quest')).toBe(false);
+    slot.set(SAVE_KEY, JSON.stringify(edited({ quests: null }, { waystones: 'corrupt', defeats: 'none' })));
+    expect(world.loadFromStorage()).toBe(true);
+    expect(world.player.journal.waystones).toContain('havenbrook-town');
   });
 
-  // BUG: an unknown class name is kept. The hero loads and can walk, and the game throws on the first skill press.
-  it('keeps an unknown class name, which crashes the first skill press', () => {
+  it('falls back to Warrior on an unknown class name so skill presses never crash', () => {
     const hero = load(edited({ className: 'Bard' }));
-    expect([hero.className, Number.isFinite(hero.maxHp)]).toEqual(['Bard', true]);
+    expect([hero.className, Number.isFinite(hero.maxHp)]).toEqual(['Warrior', true]);
     expect(() => world.update(1 / 60, IDLE)).not.toThrow();
-    expect(() => world.update(1 / 60, { ...IDLE, skillSlotPressed: 0 })).toThrow(TypeError);
+    expect(() => world.update(1 / 60, { ...IDLE, skillSlotPressed: 0 })).not.toThrow();
+  });
+
+  it('migrates legacy v0 unversioned and wrapped-envelope saves to schemaVersion 1', () => {
+    const legacyV0 = {
+      class_name: 'Archer',
+      level: 12,
+      weapon_stars: 2,
+      pos_x: spawn().x,
+      pos_y: spawn().y,
+      pos_z: spawn().z,
+      journal: { worldLayout: WORLD_LAYOUT },
+    };
+    const hero = load({ version: 0, payload: legacyV0 });
+    expect([hero.className, hero.level, hero.weaponStars]).toEqual(['Archer', 12, 2]);
+    expect(world.exportSavePayload().schemaVersion).toBe(SAVE_SCHEMA_VERSION);
   });
 });

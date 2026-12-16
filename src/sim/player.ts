@@ -1,3 +1,5 @@
+import {recoverFall} from './fallRecovery';
+import { skillHeight } from './skillHeight';
 import { getActiveClassSkills, SKYFALL_GLIDE_SPEED } from '../data/items';
 import { getTileAt, getTrainingDummies, isPositionBlocked, resolveEntityPosition, sampleSupportHeight } from './map';
 import { damageMob } from './mobs';
@@ -32,12 +34,11 @@ import {
 import { applyHazardDamage } from './playerHealth';
 import { applyConeHit, onMobKilledByPlayer, rollDamage } from './skillHits';
 import { stepSkills } from './skillCast';
-
 export { xpForNextLevel } from './progression';
 export { AUTO_STEP_HEIGHT } from './playerMotion';
 export {
   DOUBLE_JUMP_LEVEL, getCdrPercent, getEffectiveSkillCooldown, getMaxJumpsForLevel, skillRank, skillRankOf,
-  isSkillUnlocked, spendableSp, maxJobTierForLevel, usableJobTier, setPlayerJobTier, getScaledSkillDamage,
+  isSkillUnlocked, spendableSp, maxJobTierForLevel, usableJobTier, setPlayerJobTier, getPlayerBaseDamage, getSkillDamagePercent, getScaledSkillDamage,
   recalcPlayerDerivedStats, allocateStatPoint, upgradeSkillLevel, grantPlayerXp,
 } from './playerStats';
 export {
@@ -200,7 +201,7 @@ export function stepPlayer(
     player.jumpsRemaining = Math.max(0, player.maxJumps - 1);
     events.push({ type: 'sfx', sound: 'jump' });
     events.push({ type: 'jumped', x: player.x, y: player.y, z: player.z });
-  } else if (input.jumpPressedThisTick && !player.grounded && player.jumpsRemaining > 0) {
+  } else if (player.jumpBufferTimer > 0 && !player.grounded && player.jumpsRemaining > 0 && player.mountState !== 'dismissing') {
     player.jumpsRemaining -= 1;
     if (player.activeGearSet === 'foamrunner') player.skillCooldowns[1] = Math.max(0, player.skillCooldowns[1] - 1);
     player.jumpBufferTimer = 0;
@@ -297,7 +298,7 @@ export function stepPlayer(
       for (const mob of mobs) {
         if (!mob.alive) continue;
         const dist = Math.hypot(mob.x - slamX, mob.z - slamZ);
-        if (dist <= slam.radius + mob.radius * 0.4 && Math.abs(mob.y - player.y) < 2.2) {
+        if (dist <= slam.radius + mob.radius * 0.4 && Math.abs(mob.y - player.y) < skillHeight(2.2)) {
           const nx = dist > 0.01 ? (mob.x - slamX) / dist : slam.dx;
           const nz = dist > 0.01 ? (mob.z - slamZ) / dist : slam.dz;
           for (let line = 0; line < slam.hitLines; line++) {
@@ -388,14 +389,8 @@ export function stepPlayer(
     }
   }
 
-  if (player.y < -1.5) {
-    player.x = map.spawn.x;
-    player.y = map.spawn.y + 0.4;
-    player.z = map.spawn.z;
-    player.vx = 0;
-    player.vy = 0;
-    player.vz = 0;
-  }
+  if(player.y< -1.5||player.x<0||player.z<0||player.x>=map.width||player.z>=map.depth||
+    (underTile?.walkable&&player.y<underTile.height-1.3))recoverFall(map,player);
 
   const horizSpeed = Math.hypot(player.vx, player.vz);
   let nextAnim: PlayerState['animState'];

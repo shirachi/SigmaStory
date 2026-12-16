@@ -1,10 +1,7 @@
 import { isPositionBlocked, sampleSupportHeight } from './map';
 import type { GameMap, HazardTelegraph, MobKind, MobState, PlayerState, ProjectileState, RoamBounds, SimEvent } from './types';
-
 type ProjectileStyle = ProjectileState['style'];
-
 export const BOSS_HP_MULTIPLIER = 7;
-
 export const BOSS_REGION_MOBS: Partial<Record<MobKind, readonly MobKind[]>> = {
   ignis_rex: ['magma_golem', 'crag_hopper'],
   cloud_colossus: ['cloud_zombie', 'cloud_slime'],
@@ -14,9 +11,9 @@ export const BOSS_REGION_MOBS: Partial<Record<MobKind, readonly MobKind[]>> = {
   bell_keeper: ['bell_crane'],
   xenon_octopus: ['plasma_fiend', 'space_reindeer', 'clown_astronaut'],
   frank_king: ['hotdog_dog', 'hotdog_knight', 'hotdog_dragon'],
+  wave_ape:['dial_wisp','brass_knight','eclipse_moth'],
   rimebound_yaroslav: ['snow_slime', 'snow_goblin', 'frost_wolf'],
 };
-
 export type BossMechanic =
   | { type: 'eruption_rings'; waves: number; perRing: number; spacing: number; radius: number; color: number }
   | { type: 'strikes'; shots: number; interval: number; radius: number; delay: number; lead: number; color: number }
@@ -35,7 +32,6 @@ export type BossMechanic =
   | { type: 'ink'; clouds: number; color: number }
   | { type: 'tentacles'; lines: number; color: number }
   | { type: 'abduction'; delay: number; color: number };
-
 export interface BossPhaseDef {
   at: number;
   name: string;
@@ -48,11 +44,9 @@ export interface BossPhaseDef {
   onEnter: readonly BossMechanic[];
   mechanics: readonly BossMechanic[];
 }
-
 export interface BossEncounter {
   phases: readonly BossPhaseDef[];
 }
-
 interface PhaseAuthoring {
   name: string;
   banner: string;
@@ -60,14 +54,12 @@ interface PhaseAuthoring {
   onEnter?: readonly BossMechanic[];
   mechanics: readonly BossMechanic[];
 }
-
 const PHASE_CURVE = [
   { at: 1, enraged: false, speed: 1, cooldown: 1, damage: 1, interval: 9 },
   { at: 0.7, enraged: false, speed: 1.06, cooldown: 0.9, damage: 1.08, interval: 7.5 },
   { at: 0.5, enraged: true, speed: 1.2, cooldown: 0.75, damage: 1.18, interval: 6.5 },
   { at: 0.3, enraged: true, speed: 1.32, cooldown: 0.62, damage: 1.3, interval: 5.5 },
 ] as const;
-
 export function fourPhases(phases: readonly [PhaseAuthoring, PhaseAuthoring, PhaseAuthoring, PhaseAuthoring]): BossEncounter {
   return {
     phases: phases.map((p, i) => ({
@@ -80,7 +72,6 @@ export function fourPhases(phases: readonly [PhaseAuthoring, PhaseAuthoring, Pha
     })),
   };
 }
-
 const FIRE = 0xff4500;
 const MAGMA = 0xff7b00;
 const STORM = 0xa594ff;
@@ -225,6 +216,14 @@ export const BOSS_ENCOUNTERS: Partial<Record<MobKind, BossEncounter>> = {
   ]),
 };
 
+const pounding={type:'strikes',shots:3,interval:.52,radius:1.65,delay:1.2,lead:.16,color:0x95ee58} as const;
+const splash={type:'eruption_rings',waves:2,perRing:8,spacing:2.5,radius:1.15,color:0x23d897} as const;
+BOSS_ENCOUNTERS.wave_ape=fourPhases([
+  {name:'Warm-up',banner:'Dave cracks his knuckles.',mechanics:[pounding]},
+  {name:'Knuckle tide',banner:'Get between the slime rings!',mechanics:[splash]},
+  {name:'Double serving',banner:'Dave pounds the floor twice as hard!',mechanics:[splash,pounding]},
+  {name:'Overrage',banner:'Keep moving! The last bowl is at stake!',mechanics:[{...pounding,shots:6,interval:.39},{...splash,waves:3}]},
+]);
 BOSS_ENCOUNTERS.rimebound_yaroslav = fourPhases([
   { name: 'The Frost Takes Hold', banner: 'Frost spreads across Yaroslav like cracking glass.', mechanics: [] },
   { name: 'Hailfall', banner: 'Icicles shake loose from the shrine ceiling!',

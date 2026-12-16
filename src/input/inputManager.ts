@@ -1,6 +1,5 @@
 import { InputState } from '../sim/types';
 import { DEFAULT_KEYBINDS, KeybindMap } from './keybinds';
-
 export interface InputCallbacks {
   onToggleDebug?: () => void;
   onToggleInventory?: () => void;
@@ -88,6 +87,7 @@ export class InputManager {
     const mountPressed = this.mountQueued;
     this.mountQueued = false;
 
+    const heldRepeat=this.skillQueued===null;
     let skillSlotPressed = this.skillQueued;
     let skillFromMouse = this.skillFromMouse;
     this.skillQueued = null;
@@ -128,7 +128,7 @@ export class InputManager {
       jumpHeld,
       jumpPressedThisTick,
       mountPressed,
-      skillSlotPressed,
+      skillSlotPressed,heldRepeat,
       skillFromMouse,
       interactPressed,
       useHpPotionPressed,

@@ -99,7 +99,7 @@ export class DebugPanel {
         `Zone: ${zone.id} ("${zone.name}") | ${zone.region} | ${zone.levelRange ?? zone.subtitle}${player.journal.roomId ? ` | Room: ${player.journal.roomId}` : ''}`,
         `Hero: LV.${player.level} ${player.className} (Arch Sigma Tier ${player.jobTier}) | HP ${player.hp}/${player.maxHp} | MP ${player.mp}/${player.maxMp} | XP ${player.xp}/${player.xpToNext}`,
         `Stats: STR ${player.stats.str} DEX ${player.stats.dex} INT ${player.stats.int} LUK ${player.stats.luk} HST ${player.stats.cdr} (-${getCdrPercent(player.stats.cdr)}%CD) | ATK+${player.bonusAtk} DEF+${player.bonusDef} Crit ${Math.round(player.critChance * 100)}%`,
-        `AP: ${player.ap} | SP 1st/2nd/3rd/4th: ${player.tierSp.join('/')} | Skills: 1st[${player.skillRanks[0].join(',')}] 2nd[${player.skillRanks[1].join(',')}] 3rd[${player.skillRanks[2].join(',')}]`,
+        `AP: ${player.ap} | SP 1st/2nd/3rd/4th: ${player.tierSp.join('/')} | Skills: 1st[${player.skillRanks[0].join(',')}] 2nd[${player.skillRanks[1].join(',')}] 3rd[${player.skillRanks[2].join(',')}] 4th[${player.skillRanks[3].join(',')}]`,
         `Jumps: ${player.jumpsRemaining}/${player.maxJumps} | Gold: ${player.gold}G`,
         `Gear: ${eqSummary}`,
         `Nearby: ${nearbyCount} mobs in 34m | Closest: ${nearestMob ? `${nearestMob.kind}(LV.${nearestMob.level} ${nearestMob.hp}/${nearestMob.maxHp} ${nearestMob.state} ${nearestDist.toFixed(1)}m)` : 'none'}`,

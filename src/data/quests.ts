@@ -1,9 +1,11 @@
+import {ONYX_QUESTS} from './onyxQuests';
 import { QuestDef } from '../sim/types';
+import { sideQuestXpForLevel } from '../sim/xpTables';
 import { FRONTIER_QUESTS } from './frontierQuests';
 import { TOWN_QUESTS } from './townQuests';
 import { MAIN_QUESTS } from './mainQuests';
 import { PLACE_QUESTS } from './placeQuests';
-
+import { BRACKET_SIDE_QUESTS } from './bracketQuests';
 export const QUESTS: QuestDef[] = [
   {
     id: 'q_first_steps',
@@ -295,7 +297,6 @@ export const QUESTS: QuestDef[] = [
       { itemId: 'sigma_trace', qty: 2 },
     ],
   },
-
   {
     id: 'q_slime_friend',
     giverNpcId: 'npc_friendly_slime',
@@ -393,7 +394,6 @@ export const QUESTS: QuestDef[] = [
     rewardGold: 2200,
     rewardItems: [{ itemId: 'alpha_omega_seal', qty: 1 }],
   },
-
   {
     id: 'q_cult_1',
     giverNpcId: 'npc_hollow_elder',
@@ -509,7 +509,6 @@ export const QUESTS: QuestDef[] = [
       { itemId: 'golden_elixir', qty: 2 },
     ],
   },
-
   {
     id: 'q_wizard_intro',
     objectiveZoneIds: ['east-wilds'],
@@ -679,13 +678,10 @@ export const QUESTS: QuestDef[] = [
       { itemId: 'weapon_scroll_30', qty: 2 },
     ],
   },
-  ...FRONTIER_QUESTS,
-  ...TOWN_QUESTS,
-  ...MAIN_QUESTS,
-  ...PLACE_QUESTS,
+  {id:'lumi_linen',giverNpcId:'lumi',title:'Do Not Disturb the Pillows',minLevel:3,objectiveType:'deliver',deliveryItemId:'spore_cap',requiredCount:3,objectiveZoneIds:['east-wilds','whispering-woods'],description:'The pillows at Willow Inn have started sleepwalking. Bring Lumi 3 Glowing Spore Caps from mushrooms in the East Wilds or Whispering Woods. She plans to sew tiny nightcaps for them before they book another room.',rewardXp:150,rewardGold:90},
+  ...ONYX_QUESTS,  ...FRONTIER_QUESTS, ...TOWN_QUESTS, ...MAIN_QUESTS, ...PLACE_QUESTS, ...BRACKET_SIDE_QUESTS,
 ];
-
+for (const q of QUESTS) if (!q.mainLine) q.rewardXp = sideQuestXpForLevel(q.minLevel);
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
-
 export const QUESTS_BY_NPC: Record<string, QuestDef[]> = {};
 for (const quest of QUESTS) (QUESTS_BY_NPC[quest.giverNpcId] ??= []).push(quest);

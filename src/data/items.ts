@@ -3,10 +3,9 @@ import { screenCoverRadius } from '../sim/viewMetrics';
 import { FRONTIER_ITEMS, FRONTIER_LOOT } from './frontierGear';
 import { HOT_DOG_ITEMS, HOT_DOG_LOOT } from './hotDogGear';
 import { EXPANSION_ITEMS, EXPANSION_LOOT } from './gearExpansion';
-
+import { normalizeMobLootTables } from './lootRates';
 export const SECOND_JOB_LEVEL = 15;
-export const THIRD_JOB_LEVEL = 30;
-
+export const THIRD_JOB_LEVEL = 35;
 export const CLASS_SKILLS: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
     {
@@ -222,7 +221,6 @@ export const CLASS_SKILLS: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, Sk
     },
   ],
 };
-
 export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
     {
@@ -444,8 +442,6 @@ export const CLASS_SKILLS_TIER2: Record<PlayerClass, [SkillDef, SkillDef, SkillD
     },
   ],
 };
-
-export const TIER3_DAMAGE_MULT = 2;
 export const IRON_BASTION_DURATION = 12;
 export const IRON_BASTION_BONUS = 0.5;
 export const VENOM_DURATION = 5;
@@ -479,7 +475,6 @@ export const INFERNO_PULSE_RADIUS = Number((screenCoverRadius(0.7) * 1.25).toFix
 export const WING_CHARGE_TIME = 1.4;
 export const WING_SCISSOR_REACH = Number((5.95 * 1.15 * 1.2 * 1.25).toFixed(4));
 export const WING_SCISSOR_HALF_ARC_DEG = Number((68 * 1.15 * 1.2 * 1.25).toFixed(2));
-
 export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillDef, SkillDef]> = {
   Warrior: [
     {
@@ -700,16 +695,16 @@ export const CLASS_SKILLS_TIER3: Record<PlayerClass, [SkillDef, SkillDef, SkillD
     },
   ],
 };
-
+import { fourthJob } from './fourthJob';
+export const CLASS_SKILLS_TIER4 = fourthJob(CLASS_SKILLS_TIER3);
 export function skillStrikes(skill: Readonly<SkillDef>): number {
   return (skill.hitLines ?? 1) * (skill.shots ?? 1);
 }
-
 export function getActiveClassSkills(
   className: PlayerClass,
-  jobTier: 1 | 2 | 3 = 1,
+  jobTier: 1 | 2 | 3 | 4 = 1,
 ): [SkillDef, SkillDef, SkillDef, SkillDef] {
-  return jobTier === 3
+  return jobTier === 4 ? CLASS_SKILLS_TIER4[className] : jobTier === 3
     ? CLASS_SKILLS_TIER3[className]
     : jobTier === 2
       ? CLASS_SKILLS_TIER2[className]
@@ -717,15 +712,16 @@ export function getActiveClassSkills(
 }
 
 export const SOCIAL_RANKS: Array<{ name: string; minLevel: number; minBossKills: number; bonusAtk: number }> = [
-  { name: 'Wanderer', minLevel: 1, minBossKills: 0, bonusAtk: 0 },
-  { name: 'Pathfinder', minLevel: 5, minBossKills: 0, bonusAtk: 2 },
-  { name: 'Trailblazer', minLevel: 12, minBossKills: 0, bonusAtk: 4 },
-  { name: 'Realm Guardian', minLevel: 20, minBossKills: 0, bonusAtk: 7 },
-  { name: 'Skybreaker', minLevel: 35, minBossKills: 0, bonusAtk: 11 },
-  { name: 'Starwarden', minLevel: 50, minBossKills: 0, bonusAtk: 16 },
-  { name: 'Rift Champion', minLevel: 70, minBossKills: 0, bonusAtk: 24 },
-  { name: 'Celestial Paragon', minLevel: 85, minBossKills: 0, bonusAtk: 34 },
-  { name: 'Ascended Legend', minLevel: 100, minBossKills: 0, bonusAtk: 48 },
+  { name: 'Goy Slop', minLevel: 1, minBossKills: 0, bonusAtk: 0 },
+  { name: 'Novice Slop', minLevel: 10, minBossKills: 0, bonusAtk: 2 },
+  { name: 'Apprentice', minLevel: 20, minBossKills: 0, bonusAtk: 4 },
+  { name: 'Adept Slop', minLevel: 30, minBossKills: 0, bonusAtk: 7 },
+  { name: 'Veteran Slop', minLevel: 40, minBossKills: 0, bonusAtk: 11 },
+  { name: 'Elite', minLevel: 50, minBossKills: 0, bonusAtk: 16 },
+  { name: 'Master', minLevel: 60, minBossKills: 0, bonusAtk: 21 },
+  { name: 'Grandmaster', minLevel: 70, minBossKills: 0, bonusAtk: 27 },
+  { name: 'Legendary', minLevel: 80, minBossKills: 0, bonusAtk: 35 },
+  { name: 'Sigma', minLevel: 100, minBossKills: 0, bonusAtk: 48 },
 ];
 
 export function computeSocialRank(level: number, bossKills: number): { name: string; bonusAtk: number } {
@@ -885,6 +881,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'power_elixir', name: 'Power Elixir', icon: '🔮', category: 'consumable', rarity: 'legendary', levelReq: 1, price: 320, sellValue: 130, description: 'Restores 500 HP & 500 MP instantly!', stats: { healHp: 500, healMp: 500 } },
   { id: 'hot_cocoa', name: 'Frostpeak Hot Cocoa', icon: '☕', category: 'consumable', rarity: 'uncommon', levelReq: 1, price: 48, sellValue: 19, description: 'Warms the soul: +45 HP & +35 MP.', stats: { healHp: 45, healMp: 35 } },
 
+  { id: 'forge_scrap', name: 'Forge Scrap', icon: '⚙', category: 'material', rarity: 'uncommon', levelReq: 1, price: 40, sellValue: 10, description: 'Recovered from dismantled equipment. Trade it for gold.' },
   { id: 'sigma_trace', name: 'Sigma Trace', icon: '💠', category: 'material', rarity: 'rare', levelReq: 1, price: 450, sellValue: 240, description: 'A rare radiant shard humming with a faint trace of the ancient Sigma Core.' },
   { id: 'slime_gel', name: 'Green Slime Gel', icon: '🟢', category: 'material', rarity: 'common', levelReq: 1, price: 16, sellValue: 12, description: 'Jiggly gel exclusive to Green Slimes.', exclusiveFrom: 'slime' },
   { id: 'goblin_ear', name: 'Baby Goblin Ear', icon: '👂', category: 'material', rarity: 'common', levelReq: 1, price: 20, sellValue: 15, description: 'Proof of a defeated Baby Goblin.', exclusiveFrom: 'goblin' },
@@ -1056,6 +1053,10 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
     { itemId: 'frost_vanguard_plate', chance: 0.05 },
     { itemId: 'sigma_trace', chance: 0.05 },
   ],
+  fault_maw:[{itemId:'hp_pot_l',chance:.32}],
+  chime_fiend:[{itemId:'mp_pot_l',chance:.32}],
+  bell_strigoi:[{itemId:'weapon_scroll_60',chance:.035}],
+  wave_ape:[{itemId:'hp_pot_m',chance:1},{itemId:'sigma_trace',chance:.05}],
   rimebound_yaroslav: [
     { itemId: 'frost_jelly', chance: 1 },
     { itemId: 'hp_pot_m', chance: 1 },
@@ -1167,6 +1168,4 @@ export const MOB_LOOT_TABLES: Record<MobKind, MobDropRule[]> = {
   ],
 };
 
-for (const [kind, extra] of Object.entries(EXPANSION_LOOT) as Array<[MobKind, MobDropRule[]]>) {
-  MOB_LOOT_TABLES[kind] = [...MOB_LOOT_TABLES[kind], ...extra];
-}
+normalizeMobLootTables(MOB_LOOT_TABLES, EXPANSION_LOOT, ITEM_BY_ID);

@@ -50,6 +50,50 @@ try {
     }
   };
 
+  const inventory=await load('sim/playerInventory');
+  const resetRoad=JSON.parse(JSON.stringify(w.exportSavePayload()));
+  const hero=w.player;
+  Object.assign(hero,{x:337.48,z:209.46,y:-5,grounded:false,vy:-6});
+  run(1/60);
+  console.log('Fall recovery',hero.x,hero.y,hero.z);
+  assert(hero.y>3&&Math.hypot(hero.x-337.48,hero.z-209.46)<2);
+  run(.9);
+  assert(hero.grounded);
+  for(const id of ['road-frost','road-ferry','road-dune']){
+    const chest=w.map.props.find(p=>p.id===id);
+    Object.assign(hero,{x:chest.x+1,y:chest.baseY,z:chest.z});
+    const loot=w.update(1/60,interact);
+    console.log(id,loot.events.filter(e=>e.type==='toast').map(e=>e.text));
+    assert(hero.journal.openedChests.includes(id));
+  }
+  const base=hero.bonusAtk,random=Math.random;
+  try{
+    Math.random=()=>0;
+    for(const id of ['weapon_scroll_30','weapon_scroll_70','weapon_scroll_60']){
+      inventory.addItemToInventory(hero,id);
+      assert(inventory.useConsumableItem(hero,id,w.map,[]));
+    }
+  }finally{Math.random=random;}
+  assert.equal(hero.bonusAtk,base+13);
+  const weapon=hero.equipped.weapon;
+  assert(inventory.unequipSlot(hero,'weapon',[]));
+  assert.equal(hero.weaponStars,0);
+  w.applySavePayload(JSON.parse(JSON.stringify(w.exportSavePayload())));
+  assert(inventory.equipInventoryItem(w.player,weapon,[]));
+  assert.equal(w.player.bonusAtk,base+13);
+  console.log('Weapon ATK bonus',base,'to',w.player.bonusAtk,'after unequip, JSON reload and re-equip');
+  const book=await load('sim/playerQuests');
+  const quester=w.player;
+  quester.level=8;
+  for(const id of ['onyx_debt','onyx_echo','onyx_oath']){
+    const def=quests.QUEST_BY_ID[id];
+    assert(book.acceptQuest(quester,id,[]));
+    if(def.targetMob)for(let i=0;i<def.requiredCount;i++)book.recordQuestKill(quester,def.targetMob,[]);
+    assert(book.completeQuest(quester,id,[]));
+    assert(!book.completeQuest(quester,id,[]));
+  }
+  console.log('Onyx Hollow 3/3, repeat rewards blocked');
+  w.applySavePayload(resetRoad);
   // --------------------------------------------------------------------------- Ice Shrine
   const temple = w.map.props.find(p => p.id === shrine.ICE_SHRINE_PROP_ID);
   assert(temple && temple.kind === 'ice_shrine' && map.BUILDING_KINDS.has(temple.kind));
@@ -179,10 +223,38 @@ try {
   s2 = w2.update(1 / 60, interact);
   assert.deepEqual(s2.room.npcs.map(n => n.id), [shrine.YAROSLAV_CURSED_ID]);
 
-  // Every other room stays a peaceful interior, even after talking and waiting.
+  Object.assign(w.player,{x:3.96,z:4.26});
+  w.update(1/60,interact);
+  assert(w.player.journal.openedChests.includes('shrine-ice'));
   leave(shrineHouse);
+  const residents=w.map.houses.flatMap(houseResidents);
+  const lines=residents.flatMap(n=>[n.greeting,...n.lines]).filter(Boolean);
+  assert.equal(new Set(lines).size,lines.length,JSON.stringify(lines.filter((x,i)=>lines.indexOf(x)!==i)));
+  assert.equal(new Set(residents.map(n=>n.wardrobe)).size,residents.length);
+  const chamber=w.map.houses.find(h=>h.id==='wave-engine');
+  const wave=enter(chamber);
+  assert.equal(wave.room.npcs[0].id,'dave');
+  talk(wave.room.npcs[0]);
+  const ape=run(2.35).mobs[0];
+  assert.equal(ape.kind,'wave_ape');
+  assert(ape.hp>50000);
+  w.player.invulnTimer=30;
+  toPhaseFour(ape);
+  run(.5);
+  assert(mobs.damageMob(ape,ape.maxHp,1,0,false,false,[],[]));
+  assert.equal(run(.1).room.npcs[0].id,'dave_calm');
+  leave(chamber);
+  console.log('Dave HP',ape.maxHp,'indoor NPCs',residents.length,'unique dialogue lines',lines.length);
+  const hollow=w.map.houses.find(h=>h.id==='road-hollow');
+  s=enter(hollow);
+  assert.equal(s.zone.safeZone,false);
+  assert.equal(new Set(s.mobs.map(m=>m.kind)).size,3);
+  assert(s.mobs.every(m=>m.maxHp===10650&&m.minDmg===420&&m.maxDmg===588));
+  console.log('Hollow',hollow.door,s.mobs.length,'foes');
+  leave(hollow);
+  // Every other room stays a peaceful interior, even after talking and waiting.
   for (const house of w.map.houses) {
-    if (house.encounter) continue;
+    if (house.encounter||house===hollow) continue;
     s = enter(house);
     const resident = houseResidents(house)[0];
     if (resident) { Object.assign(w.player, { x: resident.x, z: resident.z }); w.update(1 / 60, interact); }
@@ -303,9 +375,9 @@ try {
   Object.assign(w.player,{x:guard.x,z:guard.z,y:guard.baseY});
   assert.equal(w.findNearbyNpc()?.id,guard.id);
   for(const kind of ['dial_wisp','brass_knight','eclipse_moth'])
-    assert.equal(w.mobs.filter(m=>m.kind===kind && !m.ownerId).length,18,kind+' keeps 18 of 24 spawn sites');
+    assert.equal(w.mobs.filter(m=>m.kind===kind && !m.ownerId).length,9,kind+' keeps 9 of 24 spawn sites');
   console.log('Verified four enterable homes, exact zones and doors, conversations, the one-time coupon gift across reloads, two complete Earth routines and Orrery spawn counts.');
-  console.log(`Verified the Ice Shrine boss (wake, room combat, mid-fight reset, saved win, JSON reload, ${w.map.houses.length - 1} peaceful rooms), the Mason's Tower, Saltwatch Outpost and ${PLACE_QUESTS.length} place quests.`);
+  console.log(`Verified the Ice Shrine boss (wake, room combat, mid-fight reset, saved win, JSON reload, ${w.map.houses.filter(h=>!h.encounter&&h!==hollow).length} peaceful rooms), the Mason's Tower, Saltwatch Outpost and ${PLACE_QUESTS.length} place quests.`);
 } finally {
   await vite.close();
 }

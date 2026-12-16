@@ -1,4 +1,6 @@
+import {stoneRoad} from './stoneRoad';
 import { dressBuilding } from './architecture';
+import { addGuests } from './newGuests';
 import { localDialogue } from './regionalDialogue';
 import { addXenonEscapes } from './xenonTerrain';
 import { buildHotDogKingdom } from './hotDogKingdom';
@@ -39,17 +41,14 @@ import {
   furnishXenonBorder,
   scatterWilderness,
 } from './wildProps';
-
 export * from './worldBands';
 export { getZoneInfoAt } from './zones';
 export {
   BUILDING_KINDS, getPropWorldHalfExtents, getTileAt, getTileIndex, getTrainingDummies, isInsidePond, isPositionBlocked,
   organicOvalRadiusScale, resolveEntityPosition, sampleSupportHeight, spawnSurvey,
 } from './mapCollision';
-
 const SMALLEST_NATURAL_SCALE = 0.5;
 const NATURAL_SCALE_SPREAD = 1.5;
-
 function padWest(world: GameMap): void {
   const tiles: MapTile[] = new Array(PADDED_WORLD_WIDTH * world.depth);
   for (let tz = 0; tz < world.depth; tz++) {
@@ -249,7 +248,7 @@ export function createTrainingMeadowMap(): GameMap {
   buildIceShrine(world, getZoneInfoAt);
   buildCinderTower(world, getZoneInfoAt);
   buildSaltwatch(world, getZoneInfoAt);
-  buildTravellerHomes(world);
+  buildTravellerHomes(world); addGuests(world); stoneRoad(world);
   forgetPropCaches(world);
   world.houses = catalogHouses(world);
   addTownQuestNpcs(world, getZoneInfoAt, isPositionBlocked);

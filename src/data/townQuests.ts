@@ -1,4 +1,5 @@
 import type { MobKind, PlayerClass, QuestDef } from '../sim/types';
+import { sideQuestXpForLevel } from '../sim/xpTables';
 import { MOB_LOOT_TABLES } from './items';
 import { RING_QUEST_REWARDS, SET_QUEST_REWARDS, setPieceId } from './gearExpansion';
 import { PIZZA_OUTPOST_STEPS } from './pizzaQuests';
@@ -25,10 +26,7 @@ const BOSS_REF: Partial<Record<MobKind, MobKind>> = {
   pearl_regent: 'brine_seer', xenon_octopus: 'clown_astronaut', frank_king: 'hotdog_dragon',
 };
 
-const nice = (v: number) => {
-  const step = v < 100 ? 5 : v < 1000 ? 10 : v < 10000 ? 50 : v < 100000 ? 500 : 1000;
-  return Math.max(step, Math.round(v / step) * step);
-};
+const nice = (v: number) => { const step = v < 100 ? 5 : v < 1000 ? 10 : v < 10000 ? 50 : v < 100000 ? 500 : 1000; return Math.max(step, Math.round(v / step) * step); };
 
 export function payFor(step: Step): { rewardXp: number; rewardGold: number } {
   let ref: MobKind, kills: number;
@@ -42,8 +40,8 @@ export function payFor(step: Step): { rewardXp: number; rewardGold: number } {
     const chance = MOB_LOOT_TABLES[step.from]?.find(d => d.itemId === step.deliver)?.chance ?? 0.5;
     kills = Math.max(6, (step.count / chance) * 0.8);
   }
-  const [xp, gold] = PAY[ref] ?? [0, 0];
-  return { rewardXp: nice(xp * kills), rewardGold: nice(gold * kills * 1.5) };
+  const [, gold] = PAY[ref] ?? [0, 0];
+  return { rewardXp: sideQuestXpForLevel(step.level), rewardGold: nice(gold * kills * 1.5) };
 }
 
 function line(prefix: string, label: string, steps: Step[], firstPrereq?: string): QuestDef[] {

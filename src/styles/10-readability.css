@@ -1,0 +1,85 @@
+.minimap-wrap .minimap-clock {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  margin-top: -30px;
+  margin-bottom: 7px;
+}
+.minimap-footer [data-btn="toggle-minimap"] {
+  height: 32px;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+}
+.mob-plate:has(.mob-hp-track) {
+  gap: 4px;
+  text-align: center;
+}
+.mob-name:not(.npc) {
+  white-space: pre;
+  font-size: 20px;
+  line-height: 1.06;
+  text-shadow: -2px 0 #151124, 0 2px #151124, 2px 0 #151124, 0 -2px #151124, 1px 2px 3px #000;
+}
+.mob-hp-track { width: 108px; height: 12px; border-width: 2px; }
+:is([data-modal="settings"],[data-modal="quests"],[data-modal="npc"]) > .dialog-card {
+  zoom: 1.5;
+  width: min(680px,62vw);
+  max-height: 60vh;
+  overflow-wrap: anywhere;
+}
+:is([data-modal="settings"],[data-modal="quests"],[data-modal="npc"]) :is(.tab-bar,.settings-row,.dialog-header,.admin-travel-bar) { flex-wrap: wrap; }
+:is([data-modal="settings"],[data-modal="quests"],[data-modal="npc"]) .dialog-card > * { flex-shrink: 0; min-width: 0; }
+.inv-left-panel .dialog-header { flex-wrap: wrap; gap: 5px 10px; }
+.inv-left-panel .dialog-title { font-size: clamp(26px,3.08vw,44px); line-height: 1.05; }
+.inv-left-panel .inv-rank-tag { font-size: 20px; white-space: normal; }
+.inv-left-panel .dialog-header button { font-size: 24px; padding: 4px 9px; }
+.inv-left-panel > * { flex-shrink: 0; }
+.inv-left-panel .paperdoll-slot-label { font-size: 18px; letter-spacing: 0; line-height: 1.12; }
+.inv-left-panel .paperdoll-ring-row .paperdoll-slot-label { font-size: 16px; white-space: normal; }
+.inv-left-panel .paperdoll-attrs-row { font-size: 15px; flex-wrap: wrap; }
+.inv-left-panel .paperdoll-slot-wrap { width: auto; min-width: 0; }
+.inv-left-panel .paperdoll-ring-row { flex-wrap: wrap; }
+.inv-left-panel .paperdoll-stage { gap: 6px; flex-wrap: wrap; justify-content: space-evenly; }
+.inv-left-panel .paperdoll-center { min-width: 0; gap: 5px; }
+.inv-left-panel .slot-star { font-size: 18px; }
+.inv-hover-tooltip {
+  width: min(623px, calc(100vw - 30px));
+  max-height: calc(100vh - 30px);
+  padding: 8px 9px;
+  gap: 7px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-color: #966234 #ffedce;
+  line-height: 1.15;
+  background: linear-gradient(120deg,#fff7de,#f9dfb5);
+  border: 3px double #71421f;
+}
+.inv-hover-tooltip > * { flex: none; }
+.inv-hover-tooltip .inv-tt-top { gap: 7px; padding-bottom: 6px; }
+.inv-hover-tooltip .inv-tt-icon { width: 31px; height: 31px; font-size: 17px; }
+.inv-hover-tooltip .inv-tt-name { font-size: 26px; }
+.inv-hover-tooltip :is(.inv-tt-badges,.inv-tt-sec-title,.inv-tt-action-hint) { font-size: 18px; letter-spacing: 0; }
+.inv-hover-tooltip :is(.inv-tt-desc,.inv-tt-stat-list li,.inv-tt-cmp-row,.inv-tt-cmp-vals,.inv-tt-cmp-vals span,.inv-tt-note,.item-card-desc) { font-size: 20px; line-height: 1.17; }
+.inv-hover-tooltip :is(.inv-tt-cmp-vals,.inv-tt-stat-list li,.inv-tt-cmp-row) { flex-wrap: wrap; }
+.inv-hover-tooltip .inv-tt-split { grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); gap: 8px; }
+.inv-hover-tooltip :is(.inv-tt-left,.inv-tt-right) { gap: 3px; }
+.inv-hover-tooltip .inv-tt-right { padding-left: 8px; }
+.inv-hover-tooltip .inv-tt-cmp-list { gap: 3px; }
+.inv-hover-tooltip .inv-tt-cmp-row { padding: 2px 4px; gap: 4px; }
+.job-tier-status { flex-wrap: wrap; }
+.job-tier-status [data-activate-tier] { padding: 4px 14px; min-height: 38px; font-size: 18px; }
+.tier4-skill { box-shadow: inset 0 0 0 2px #fff6d6, inset 0 -4px #177d7c; }
+.gear-warning { width: min(430px,92vw); padding: 12px; margin: auto; color: var(--ink); }
+.gear-warning::backdrop { background: #1f112285; }
+.gear-warning .dialog-title { font-size: 21px; }
+.gear-warning p { padding: 18px 12px; font-size: 20px; font-weight: 800; line-height: 1.35; }
+@media(max-width: 820px) {
+  .inv-hover-tooltip .inv-tt-split { grid-template-columns: minmax(0,1fr); }
+  .inv-hover-tooltip .inv-tt-right { border: 0; padding: 0; }
+  [data-modal="settings"] .menu-hub-grid { grid-template-columns: 1fr; }
+  .inv-left-panel .paperdoll-center { flex-wrap: wrap; justify-content: center; }
+}
+@media(max-width: 720px) {
+  .rank-celebration-card { min-width: 0; max-width: 76vw; }
+}

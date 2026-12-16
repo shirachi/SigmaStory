@@ -96,25 +96,26 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 | `src/sim/interiors.ts` | Enterable town buildings (Inn, Apothecary, Blacksmith, Library/Hall) + door anchor positions |
 | `src/sim/world.ts` | Fixed-timestep (`60 Hz`) simulation loop, doors/signs/chests/healing shrines/bounce shrooms/campfires, alien border guard lasers, projectiles, hazards, drops, save/load |
 | `src/sim/player.ts` | `stepPlayer`: one tick of movement, jumping, swimming (water & lava DoT + post-lava burn) and debuffs (`burn`/`chill`/`poison`/`shock`). Passes on the modules below, so importers may keep using `./player` |
-| `src/sim/playerStats.ts`, `newPlayer.ts`, `playerMotion.ts`, `playerMount.ts` | Level 1–100 progression, job tiers, skill ranks and derived stats; hero creation; movement constants; the snail mount |
+| `src/sim/playerStats.ts`, `newPlayer.ts`, `playerMotion.ts`, `playerMount.ts`, `xpTables.ts` | Level 1–100 progression, unified XP/quest/boss tables & 5-min boss respawn constant, job tiers, skill ranks and derived stats; hero creation; movement constants; the snail mount |
 | `src/sim/playerInventory.ts`, `playerQuests.ts`, `playerHealth.ts` | Gear, consumables and shops; quest status, turn-ins and kill counts; damage, death and respawn |
 | `src/sim/skillCast.ts`, `skillRelease.ts`, `warriorSkills.ts`, `mageSkills.ts`, `archerSkills.ts`, `heldSkills.ts`, `skillHits.ts` | Arch Sigma skills: key press to wind-up (`skillCast`), what each class's skills do when they go off, Skyfall and the Aether Beam (`heldSkills`), and hit shapes, damage rolls and kill credit (`skillHits`) |
 | `src/sim/invariants.ts` | Dev and test only: `checkSimulationInvariants` runs at the end of every tick and throws on an impossible hero (bad numbers, out of bounds, stuck in a collider, duplicated gear). Compiled out of the built game |
 | `src/sim/mobs.ts` | 31+ monster configs (5× HP, 2× DMG), unpredictable dashes/hops, ranged & special attacks, Crag Hopper ground slam, elemental hit debuffs |
 | `src/sim/fieldJournal.ts` | Persistent `FieldJournal` state (discovered waystones, pinned waypoint, mob defeat counts, hunts, seals, `openedChests`, `revealed` base64 bitset of uncovered 4×4-tile map cells with `stampReveal`/`isRevealed`) |
 | `src/data/gearExpansion.ts` | Seven gap-filling class sets (Lv.21–81), 30 universal rings, pizza outpost rewards, and every expansion item's source (drops, Foundry shop, quest-only and boss-only lists) |
-| `src/data/items.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, rare `Sigma Trace`, rare storyline relics, 1st, 2nd & 3rd Tier Arch Sigma skill tables (`CLASS_SKILLS_TIER3`: tier-3 damage is derived as 2× the tier-2 skill in the same slot) |
-| `src/data/quests.ts` & `src/data/frontierQuests.ts` | Town quests, friendly talking-monster regional quests, Vermilion Kilns 3-part Xenon Rift Gate quest chain (`q_xenon_gate_1..3`) |
+| `src/data/items.ts`, `lootRates.ts` & `src/data/frontierGear.ts` | Class-exclusive equipment, consumables, mob materials, standardized loot rates (1%/5% gear, 0.25%/2% `Sigma Trace`, 10% mob materials), rare storyline relics, 1st–3rd Tier Arch Sigma skill tables |
+| `src/data/quests.ts`, `frontierQuests.ts` & `bracketQuests.ts` | Town quests, friendly talking-monster regional quests, Xenon Rift Gate chain, and 39 unique side quests filling Lv.51–60, Lv.61–70 and Lv.91–100 |
 | `src/render/scene.ts` | Three.js 2.5D isometric renderer: owns the scene, camera and hero, and calls the modules below each frame |
 | `src/render/terrain.ts`, `pondMeshes.ts`, `worldChunks.ts` | Ground, cliffs and water meshes; the `32×32` chunks that keep only the land near the hero in the scene |
 | `src/render/props/` | 3D props by family; `worldProps.ts` puts every prop in its chunk and merges the static ones, `propKit.ts` holds the shared materials and geometries |
 | `src/render/mobVisuals.ts`, `npcFigures.ts`, `trainingDummies.ts`, `snailMount.ts`, `billboard.ts`, `outline.ts` | Figures: monsters, townsfolk, dummies, the snail; how sprites face the camera; the black outline on 3D props |
-| `src/render/combatEffects.ts`, `projectileVisuals.ts`, `particlePool.ts`, `dropVisuals.ts`, `gateVisuals.ts`, `ambience.ts` | Skill and hit flashes, shots and warning rings, capped particles, ground loot, the guarded gates, idle world motion and biome motes |
+| `src/render/combatEffects.ts`, `levelUpFx.ts`, `projectileVisuals.ts`, `particlePool.ts`, `dropVisuals.ts`, `gateVisuals.ts`, `ambience.ts` | Skill and hit flashes, radiant golden-white level-up pillars and rings, shots and warning rings, capped particles, ground loot, the guarded gates, idle world motion and biome motes |
 | `src/render/camera.ts` | 45° isometric camera (`CAMERA_YAW`), smooth follow, movement-skill anti-dizzy lock |
 | `src/assets/` | Procedural pixel-art sprite sheets (`playerSprites.ts`, `mobSprites.ts`, `tileTextures.ts`, `heroAnimation.ts`, `courtyardArt.ts`) |
 | `src/ui/hud.ts` & `src/ui/hudHost.ts`, `hudHtml.ts` | `HudController` creates the panels and forwards to them; `HudHost` is all a panel may ask of the HUD; the page structure |
 | `src/ui/inventoryPanel.ts`, `itemTooltip.ts`, `characterSheet.ts`, `questLog.ts`, `npcDialog.ts`, `settingsPanel.ts`, `mainMenu.ts`, `adminConsole.ts`, `debugPanel.ts` | Dialogs: `[I]` Equipment/Bag with Before→After diffs, `[K]` Stats/Arch Sigma Skills (+1/+5/+10), quests, talk and shops, Settings + Apply bar, title menu, Admin Console, F3 |
-| `src/ui/skillDock.ts`, `statusEffects.ts`, `bossBar.ts`, `nameplates.ts`, `combatFeed.ts`, `pinArrow.ts`, `textCache.ts` | Always-on pieces: skill slots, debuff icons, boss bar, floating names, toasts and damage numbers, the pin arrow; the text diffing they share |
+| `src/ui/skillDock.ts`, `statusEffects.ts`, `bossBar.ts`, `nameplates.ts`, `combatFeed.ts`, `pinArrow.ts`, `textCache.ts`, `celebrations.ts`, `rankCelebration.ts`, `introCutscene.ts`, `introCutsceneArt.ts`, `introCutsceneMonsters.ts` | Always-on HUD pieces, 10-second fullscreen intro cutscene, and sparkling center-screen rank promotion banner |
+| `src/audio/audioEngine.ts`, `zoneMusic.ts`, `celebrationAudio.ts` | Procedural Web Audio zone BGM, combat SFX, radiant level-up chime, rank-up fanfare, and intro cutscene sound cues |
 | `src/styles/` | Stylesheets, listed in cascade order by `src/style.css` |
 | `src/ui/minimap.ts` & `src/ui/fieldGuide.ts` | 45° diamond local minimap + zoomable/pannable diagonal World Map (pin arrow + admin double-click teleport) |
 | `server/index.mjs` | Node 24 built-in `node:sqlite` auth/save/admin API + static bundle server (`admin`/`admin` account) |
@@ -184,7 +185,7 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
 
 - **Class-Exclusive Equipment**: All armor/weapons/accessories (except rare universal storyline relics) MUST define `classReq: 'Warrior' | 'Mage' | 'Archer'` and enforce class-only equipping.
 - **Rings & Gear Holders**: Heroes wear 5 rings (`ring1`–`ring5`) plus 1 `accessory`. Items with `slot: 'ring'` are universal jewellery (no `classReq`), fill the first free ring holder, never go into `accessory`, and are never worn twice. Ring stats stay modest (a fifth to a third of a same-level accessory; five regular rings add about 2–7% skill damage; budget in `src/data/gearExpansion.ts`). Holder lists, `emptyGear()` and save normalisation live in `src/sim/gearSlots.ts`.
-- **Rare Equipment Drops**: Keep equipment drops rare (~5%) so collecting gear feels rewarding.
+- **Rare Equipment Drops**: Keep equipment drops rare (1% from regular monsters, 5% from all bosses) so collecting gear feels rewarding.
 - **Sigma Naming Rule**: Do NOT put `"Sigma"` in generic items or skill names. Only these uses are allowed:
   1. The rare item **`Sigma Trace`** (`sigma_trace`),
   2. The **`Arch Sigma Skills`** tab/category title,
@@ -194,7 +195,7 @@ Claude Code loads these from `.claude/skills/`. Codex and Antigravity read the m
   - Skill slots unlock at **Lv.1 / Lv.4 / Lv.7 / Lv.10** (Slot 4 Ultimate: 15s cooldown, multi-hit, large VFX).
   - **Double Jump** unlocks at **Lv.10** (single jump only before Lv.10).
   - **2nd Arch Sigma Job Tier** unlocks at **Lv.15** (evolved, flashier versions of 1st-tier skills).
-  - **3rd Arch Sigma Job Tier** unlocks at **Lv.30** (`THIRD_JOB_LEVEL`).
+  - **3rd Arch Sigma Job Tier** unlocks at **Lv.35** (`THIRD_JOB_LEVEL`).
   - **Per-job skill points** (`src/sim/progression.ts`): every job tier has its own ranks (`player.skillRanks[tier-1]`) and unspent pool (`player.tierSp`). Skills start at rank 0 (locked) and unlock with the first point; a tab holds 40 points (4 × 10). SP fills the tabs in order (1st full at Lv.14, 2nd at Lv.28, 3rd at Lv.41, the rest banked for the reserved 4th). New heroes start with the Lv.1 point in the basic attack. A tier is only active when its basic attack (slot 0) is learned. `normalizeSkillTree` migrates legacy saves (one shared `skillLevels` + `sp`) on the client and the server. Double Jump and the Snail Mount are level unlocks, not SP.
 - **Swimming & Hazards**: Water allows smooth walking/swimming (never teleports to spawn!). Lava deals 4% Max HP/s while submerged and applies a 3s post-exit Burn debuff (`0.1%–1%` Max HP/s + fire particles).
 - **Debuffs UI**: Active debuffs display as 1 symbol icon each directly above the skills bar with a hover tooltip showing description and remaining time.

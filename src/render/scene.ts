@@ -1,3 +1,10 @@
+import {Flight} from './flight';
+import {fitting} from './fitting';
+import {modern,changed} from './jade';
+import {HeroModel} from './jadeActors';
+import {measure} from './jadeControls';
+import type {JadeWorld} from './jadeWorld';
+import {updateGuests} from './guestScenes';
 import { animateEarth } from './roomScenery';
 import { createRoomScenery } from './roomScenery';
 import { WorldWeather } from './worldWeather';
@@ -34,8 +41,10 @@ import { buildTerrain } from './terrain';
 import { WorldChunks } from './worldChunks';
 import { TrainingDummies } from './trainingDummies';
 import { CAMERA_YAW, VERTICAL_SPRITE_SCALE } from './billboard';
-
 export class GameRenderer {
+  private readonly flight:Flight;
+  private readonly jade:JadeWorld;
+  private readonly knight=new HeroModel();
   private readonly outdoors = new THREE.Group();
   private readonly roomScenes = new Map<string,THREE.Group>();
   private activeRoom: string | null = null;
@@ -44,7 +53,6 @@ export class GameRenderer {
   readonly scene: THREE.Scene;
   readonly cameraController: CameraController;
   readonly classSprites: Record<PlayerClass, HeroSpriteSheet>;
-
   private activeClass: PlayerClass = 'Warrior';
   private activeAppearance?: CharacterAppearance;
   private readonly activeGear: Pick<EquippedGear, CoreSlot> = { weapon: null, helmet: null, armor: null, boots: null, accessory: null };
@@ -57,7 +65,6 @@ export class GameRenderer {
   private shakeTimer = 0;
   private shakeIntensity = 0;
   private cameraLockTimer = 0;
-
   private readonly tiles: TileTextureSet;
   private readonly sun: THREE.DirectionalLight;
   private readonly ambient: THREE.HemisphereLight;
@@ -85,12 +92,10 @@ export class GameRenderer {
   private shadowAnchorZ = Infinity;
   private shadowMinute = -1;
   private readonly skillVfx: SkillVfx;
-
   private landingTimer = 0;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private flameFlashTimer = 0;
   private elapsedTime = 0;
-
   constructor(canvas: HTMLCanvasElement, private readonly map: GameMap) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -104,16 +109,12 @@ export class GameRenderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#182538');
-
     this.cameraController = new CameraController(map, window.innerWidth, window.innerHeight);
-
     const hemi = new THREE.HemisphereLight(0xfff5e0, 0x3b5370, 1.2);
     this.ambient = hemi;
     this.scene.add(hemi,this.weather.rain);
-
     const sun = new THREE.DirectionalLight(0xffecc9, 1.32);
     sun.position.set(map.spawn.x + 8, 24, map.spawn.z + 9);
     sun.target.position.set(map.spawn.x, 0, map.spawn.z);
@@ -130,7 +131,6 @@ export class GameRenderer {
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
-
     this.particles = new ParticlePool(this.scene);
     this.effects = new CombatEffects(this.scene, this.particles);
     this.ambience = new Ambience(this.particles);
@@ -142,14 +142,15 @@ export class GameRenderer {
     this.tiles = createTileTextures();
     this.mobs = new MobVisuals(this.scene, createMobSprites());
     this.classSprites = createClassSpriteSheets();
-
     this.scene.add(this.outdoors);
     buildTerrain(map, this.tiles, this.chunks, this.ponds);
-    buildWorldProps(map, this.chunks, { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates });
+    this.jade=buildWorldProps(map, this.chunks, { tiles: this.tiles, ambience: this.ambience, dummies: this.dummies, gates: this.gates });
+    this.flight=new Flight(this.scene);
+    this.jade.motion.attach(this.scene);
+    changed(()=>{this.renderer.shadowMap.needsUpdate=true;});
     this.npcs = new NpcFigures(map, this.outdoors);
     this.ambience.buildButterflies(map, this.outdoors);
     this.snailMount = new SnailMount(this.scene, this.playerBillboardPivot, this.cameraController);
-
     const spriteW = 2.66;
     const spriteH = spriteW * (FRAME_HEIGHT / FRAME_WIDTH) * VERTICAL_SPRITE_SCALE;
     const spriteGeo = new THREE.PlaneGeometry(spriteW, spriteH);
@@ -163,12 +164,10 @@ export class GameRenderer {
     this.playerBillboardPivot.rotation.y = CAMERA_YAW;
     this.playerBillboardPivot.add(this.playerMesh);
     this.playerGroup.add(this.playerBillboardPivot);
-
     this.flameFlashLight = new THREE.PointLight(0xff7b00, 0, 9.0, 1.3);
     this.flameFlashLight.position.set(0, 1.0, 0.25);
     this.playerGroup.add(this.flameFlashLight);
     this.scene.add(this.playerGroup);
-
     const shadowGeo = new THREE.CircleGeometry(0.36, 14);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -185,18 +184,15 @@ export class GameRenderer {
       (x, y, z, radius, color) => this.effects.spawnRingVfx(x, y, z, radius, color),
     );
   }
-
   setPortraitChangeHook(cb: (url: string) => void): void {
     this.onPortraitChanged = cb;
   }
-
   setPlayerClass(cls: PlayerClass): void {
     this.syncPlayerVisual(cls, this.activeAppearance ?? DEFAULT_APPEARANCE, this.activeGear);
   }
-
   syncPlayerVisual(cls: PlayerClass, appearance: CharacterAppearance, equipped: Readonly<Pick<EquippedGear, CoreSlot>>): void {
     const gear = this.activeGear, prev = this.activeAppearance;
-    if (this.activeClass === cls && prev && prev.skinColor === appearance.skinColor && prev.hairStyle === appearance.hairStyle &&
+    if (this.activeClass === cls && prev && prev.gender===appearance.gender && prev.skinColor === appearance.skinColor && prev.hairStyle === appearance.hairStyle &&
       prev.hairColor === appearance.hairColor && prev.build === appearance.build && gear.weapon === equipped.weapon &&
       gear.helmet === equipped.helmet && gear.armor === equipped.armor && gear.boots === equipped.boots &&
       gear.accessory === equipped.accessory) return;
@@ -210,27 +206,23 @@ export class GameRenderer {
     const mat = this.playerMesh.material as THREE.MeshBasicMaterial;
     mat.map = sheet.texture;
     mat.needsUpdate = true;
-    this.onPortraitChanged?.(sheet.portraitDataUrl);
+    this.onPortraitChanged?.(fitting(appearance,equipped,true)??sheet.portraitDataUrl);
   }
-
   setPixelScale(scale: number): void {
     this.pixelScale = Math.max(1, Math.min(3.5, scale));
     this.applyPixelSize(window.innerWidth, window.innerHeight);
   }
-
   setResolution(width: number | null, height: number | null): void {
     this.customResW = width && width >= 320 ? Math.round(width) : null;
     this.customResH = height && height >= 240 ? Math.round(height) : null;
     this.applyPixelSize(window.innerWidth, window.innerHeight);
     this.cameraController.resize(window.innerWidth, window.innerHeight);
   }
-
   setShadowsEnabled(enabled: boolean): void {
     this.renderer.shadowMap.enabled = enabled;
     this.sun.castShadow = enabled;
     this.renderer.shadowMap.needsUpdate = true;
   }
-
   setScreenShakeEnabled(enabled: boolean): void {
     this.screenShakeEnabled = enabled;
   }
@@ -279,6 +271,7 @@ export class GameRenderer {
     }
     if (snapshot.room) {
       if (snapshot.room.id === 'sand_keep') animateEarth(this.roomScenes.get(snapshot.room.id)!, snapshot.earthRoutine ?? 0);
+      updateGuests(this.roomScenes.get(snapshot.room.id)!,snapshot);
       const present = snapshot.room.npcs.map(n => n.id).join(',');
       if (present !== this.lastRoomNpcs) {
         this.lastRoomNpcs = present;
@@ -323,6 +316,9 @@ export class GameRenderer {
     else playerMat.color.setHex(0xffffff);
 
     this.playerGroup.position.set(rp.x, rp.y, rp.z);
+    this.jade.open(player.journal.openedChests,modern,snapshot.brokenPropIds);
+    this.jade.motion.update(dt,snapshot.time.daylight,rp.x,rp.z,this.cameraController.camera,!!roomId,this.reducedMotion.matches);
+    this.knight.update(this.playerBillboardPivot,this.playerMesh,player,dt,this.landingTimer,this.reducedMotion.matches);
     this.snailMount.update(player, rp, snapshot.time.night && !snapshot.room, this.elapsedTime);
 
     if (this.flameFlashTimer > 0) {
@@ -347,17 +343,19 @@ export class GameRenderer {
     this.mobs.update(snapshot.mobs, player.x, player.z, this.elapsedTime);
     this.drops.update(snapshot.drops, this.elapsedTime);
     this.shots.updateProjectiles(snapshot.projectiles);
+    const camera=this.cameraController.camera;
+    this.flight.update(player,rp,1.48*(camera.top-camera.bottom)/camera.zoom);
     this.skillVfx.update(player, snapshot.summons, snapshot.projectiles, dt, this.elapsedTime);
     this.shots.updateHazards(snapshot.hazards);
     this.ambience.update(snapshot, dt, this.elapsedTime, this.reducedMotion.matches);
 
-    this.npcs.update(player, Boolean(roomId), this.elapsedTime);
+    this.npcs.update(player, Boolean(roomId), this.elapsedTime,snapshot.mouseTime??0);
 
     this.weather.update(snapshot.time,this.elapsedTime,player.x,player.y,player.z,Boolean(snapshot.room),
-      this.reducedMotion.matches,this.scene.background as THREE.Color,this.ambient,this.sun);
+      this.reducedMotion.matches,this.scene.background as THREE.Color,this.ambient,this.sun,snapshot.zone.id);
     if(this.renderer.shadowMap.needsUpdate ||
-      Math.abs(player.x-this.shadowAnchorX)>=1.75 || Math.abs(player.z-this.shadowAnchorZ)>=1.75 ||
-      Math.abs(player.y-this.shadowAnchorY)>=.8 || Math.abs(snapshot.time.minute-this.shadowMinute)>=8){
+      Math.abs(player.x-this.shadowAnchorX)>=3.0 || Math.abs(player.z-this.shadowAnchorZ)>=3.0 ||
+      Math.abs(player.y-this.shadowAnchorY)>=1.0 || Math.abs(snapshot.time.minute-this.shadowMinute)>=8){
       this.shadowAnchorX=player.x;this.shadowAnchorY=player.y;this.shadowAnchorZ=player.z;
       this.shadowMinute=snapshot.time.minute;
       this.sun.target.position.set(player.x,player.y,player.z);
@@ -377,6 +375,7 @@ export class GameRenderer {
 
     this.cameraController.update(camX, rp.y, camZ, dt);
     this.renderer.render(this.scene, this.cameraController.camera);
+    measure(this.renderer);
   }
 
   private triggerShake(intensity: number, duration: number): void {
@@ -386,6 +385,7 @@ export class GameRenderer {
   }
 
   private handleEvent(ev: SimEvent): void {
+    if(ev.type==='sfx' && ev.sound.startsWith('m4_impact'))this.triggerShake(.21,.067);
     switch (ev.type) {
       case 'jumped':
         this.landingTimer = 0;
@@ -444,8 +444,7 @@ export class GameRenderer {
         break;
       case 'level_up':
       case 'rank_up':
-        this.effects.spawnRingVfx(ev.x, ev.y - 0.8, ev.z, 2.4, 0xffd166);
-        this.particles.spawnBurst(ev.x, ev.y - 0.4, ev.z, 18, 0xfff3b0);
+        this.effects.spawnLevelUpBurst(ev.x, ev.y - 1.35, ev.z, ev.type === 'rank_up');
         break;
       case 'player_burn_fx':
         this.particles.spawnBurst(ev.x, ev.y, ev.z, 5, Math.random() < 0.5 ? 0xff5400 : 0xffbe0b);

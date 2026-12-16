@@ -1,6 +1,5 @@
 import { getMaxJumpsForLevel } from './playerStats';
 import { PlayerState, SimEvent } from './types';
-
 export const SNAIL_MOUNT_LEVEL = 10;
 
 export const SNAIL_MOUNT_ANIM_TIME = 0.85;
@@ -21,6 +20,7 @@ export function toggleSnailMount(player: PlayerState, events: SimEvent[]): void 
   if (player.mountState === 'none') {
     player.mountState = 'summoning';
     player.mountAnimTimer = SNAIL_MOUNT_ANIM_TIME;
+    player.fourth = undefined;
     player.pendingStrike = player.bufferedSkill = player.travelAttack = player.leapSlamAttack = player.skyVolley = null;
     player.attackAnimTimer = player.beamTimer = 0;
     events.push({ type: 'sfx', sound: 'mount_whistle' });

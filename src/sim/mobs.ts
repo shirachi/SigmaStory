@@ -1,3 +1,4 @@
+import { BOSS_RESPAWN_SECONDS, bossXpForLevel, mobXpForLevel } from './xpTables';
 import { monsterSizes, spawnSize, type MonsterSize } from './mobSizes';
 import { inSettlement } from './landmarks';
 import { inBrineglassTown } from './frontierMap';
@@ -24,6 +25,7 @@ import {
   stepBossPhase,
 } from './bossPhases';
 import {
+  DamageKind,
   GameMap,
   HazardTelegraph,
   MobKind,
@@ -34,7 +36,6 @@ import {
   SimEvent,
   WorldDrop,
 } from './types';
-
 const MOB_GRAVITY = 24.0;
 const SLIME_HOP_VY = 6.2;
 const AGGRO_RANGE = 7.2;
@@ -42,7 +43,13 @@ const HOTDOG_DASH_SPEED = 13.5;
 const HOTDOG_DASH_TIME = 1.05;
 const HOTDOG_ZIG_STEP = 0.15;
 const HOTDOG_ZIG_ANGLE = 0.78;
-const WORLD_RESPAWN_TIME_SCALE = 2;
+export const MOB_RESPAWN_SECONDS = 10;
+const snaggleCache = new WeakMap<GameMap, { x: number; z: number } | null>();
+function nearChefSnaggle(map: GameMap, x: number, z: number): boolean {
+  let pos = snaggleCache.get(map);
+  if (pos === undefined) { const npc = map.npcs.find((n) => n.id === 'npc_friendly_goblin'); pos = npc ? { x: npc.x, z: npc.z } : null; snaggleCache.set(map, pos); }
+  return pos !== null && (x - pos.x) * (x - pos.x) + (z - pos.z) * (z - pos.z) < 324;
+}
 const SLIME_RUSH_SPEED_SCALE = 4.0;
 const LANDING_SLAM_ARMED = 999;
 const FLANK_MIN_ANGLE = 0.95;
@@ -51,11 +58,9 @@ const MOB_JUMP_MIN_SPEED = 5.6;
 const MOB_JUMP_SPEED_SPREAD = 2.7;
 const CATACLYSM_INTERVAL_SECONDS = 50.0;
 const CATACLYSM_WARNING_SECONDS = 4.0;
-
 let dropCounter = 0;
 let hazardCounter = 0;
 let mobProjCounter = 0;
-
 interface MobRangedSpec {
   style: ProjectileState['style'];
   speed: number;
@@ -66,7 +71,6 @@ interface MobRangedSpec {
   dmgScale: number;
   color: number;
 }
-
 interface MobConfig {
   name: string;
   level: number;
@@ -84,9 +88,6 @@ interface MobConfig {
   ranged: MobRangedSpec;
   dashColor: number;
 }
-
-const bellCraneXp = { Small: 426, Medium: 530, Large: 640, 'Extra Large': 750 } satisfies Record<MonsterSize, number>;
-
 const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   healing_pillar:{name:'Healing Pillar',level:30,maxHp:1200,minDmg:0,maxDmg:0,xpReward:0,goldMin:0,goldMax:0,speed:0,
     radius:.5,height:2.55,respawnSeconds:Infinity,dashColor:0xafffd9,ranged:{style:'dial_bolt',speed:0,count:0,spread:0,radius:0,maxLife:0,dmgScale:0,color:0xafffd9}},
@@ -94,7 +95,7 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   bamboo_marten: { name:'Bamboo Marten', level:22, isBoss:false, maxHp:1160, minDmg:48, maxDmg:68, xpReward:165, goldMin:42, goldMax:77, speed:3.8, radius:.42, height:1.15, respawnSeconds:8, dashColor:0x78975a, ranged:{style:'bone_javelin',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0x78975a } },
   tea_hare: { name:'Tea Hare', level:27, isBoss:false, maxHp:1840, minDmg:72, maxDmg:104, xpReward:225, goldMin:51, goldMax:90, speed:3.3, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xbdad7b, ranged:{style:'spore_orb',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xbdad7b } },
   cinder_gecko: { name:'Cinder Gecko', level:32, isBoss:false, maxHp:2670, minDmg:106, maxDmg:152, xpReward:305, goldMin:60, goldMax:102, speed:2.8, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xe88f65, ranged:{style:'magma_bolt',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xe88f65 } },
-  bell_crane: { name:'Bell Crane', level:37, isBoss:false, maxHp:3550, minDmg:140, maxDmg:196, xpReward:bellCraneXp.Medium, goldMin:70, goldMax:115, speed:3.2, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xb1b5a3, ranged:{style:'storm_orb',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xb1b5a3 } },
+  bell_crane: { name:'Bell Crane', level:37, isBoss:false, maxHp:3550, minDmg:140, maxDmg:196, xpReward:400, goldMin:70, goldMax:115, speed:3.2, radius:.42, height:1.15, respawnSeconds:8, dashColor:0xb1b5a3, ranged:{style:'storm_orb',speed:7.8,count:1,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xb1b5a3 } },
   kilnmaster: { name:'Kilnmaster Su', level:35, isBoss:true, maxHp:0, minDmg:176, maxDmg:244, xpReward:1820, goldMin:410, goldMax:650, speed:2.45, radius:.82, height:2.35, respawnSeconds:40, dashColor:0xf19d67, ranged:{style:'magma_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0xf19d67 } },
   bell_keeper: { name:'Keeper of Nine Bells', level:40, isBoss:true, maxHp:0, minDmg:228, maxDmg:316, xpReward:2540, goldMin:530, goldMax:780, speed:2.6, radius:.82, height:2.35, respawnSeconds:40, dashColor:0x8ac2ac, ranged:{style:'dial_bolt',speed:8.8,count:3,spread:.29,radius:.3,maxLife:1.6,dmgScale:.88,color:0x8ac2ac } },
   slime: { name: 'Slime', level: 2, maxHp: 100, minDmg: 4, maxDmg: 8, xpReward: 12, goldMin: 4, goldMax: 9, speed: 1.45, radius: 0.36, height: 0.72, respawnSeconds: 7.0, dashColor: 0x52e06b, ranged: { style: 'slime_glob', speed: 6.8, count: 1, spread: 0, radius: 0.28, maxLife: 1.5, dmgScale: 0.9, color: 0x52e06b } },
@@ -125,14 +126,18 @@ const MOB_CONFIGS: Record<MobKind, MobConfig> = {
   hollow_goblin: { name: 'Hollow Cult Goblin', level: 8, maxHp: 340, minDmg: 12, maxDmg: 20, xpReward: 56, goldMin: 20, goldMax: 36, speed: 2.9, radius: 0.36, height: 1.12, respawnSeconds: 5.0, dashColor: 0x9d4edd, ranged: { style: 'shadow_fang', speed: 8.6, count: 2, spread: 0.22, radius: 0.26, maxLife: 1.5, dmgScale: 0.9, color: 0x9d4edd } },
   hotdog_dog: { name: 'Hot Dog Dog', level: 86, maxHp: 60000, minDmg: 640, maxDmg: 820, xpReward: 30000, goldMin: 400, goldMax: 560, speed: 4.6, radius: 0.44, height: 1.0, respawnSeconds: 9.0, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 9.0, count: 1, spread: 0, radius: 0.3, maxLife: 1.4, dmgScale: 0.9, color: 0xffd23f } },
   hotdog_knight: { name: 'Hot Dog Elite Knight', level: 90, maxHp: 72000, minDmg: 700, maxDmg: 900, xpReward: 36000, goldMin: 450, goldMax: 620, speed: 3.2, radius: 0.5, height: 1.7, respawnSeconds: 10.5, dashColor: 0xe63946, ranged: { style: 'bone_javelin', speed: 12.5, count: 1, spread: 0, radius: 0.34, maxLife: 1.6, dmgScale: 1.0, color: 0xe63946 } },
-  hotdog_dragon: { name: 'Hot Dog Dragon', level: 94, maxHp: 85000, minDmg: 760, maxDmg: 980, xpReward: 42000, goldMin: 520, goldMax: 700, speed: 3.6, radius: 0.62, height: 1.9, respawnSeconds: 12.0, dashColor: 0xff6b1a, ranged: { style: 'boss_fire', speed: 10.2, count: 3, spread: 0.22, radius: 0.38, maxLife: 1.8, dmgScale: 0.9, color: 0xff6b1a } },
+  hotdog_dragon: { name: 'Hot Dog Dragon', level: 94, maxHp: 85000, minDmg: 570, maxDmg: 735, xpReward: 42000, goldMin: 520, goldMax: 700, speed: 3.6, radius: 0.62, height: 1.9, respawnSeconds: 12.0, dashColor: 0xff6b1a, ranged: { style: 'boss_fire', speed: 10.2, count: 3, spread: 0.22, radius: 0.38, maxLife: 1.8, dmgScale: 0.9, color: 0xff6b1a } },
   frank_king: { name: 'KING FRANKFURT THE EVERLASTING', level: 95, isBoss: true, maxHp: 0, minDmg: 820, maxDmg: 1100, xpReward: 60000, goldMin: 4000, goldMax: 6000, speed: 3.4, radius: 1.2, height: 3.0, respawnSeconds: 60, dashColor: 0xffd23f, ranged: { style: 'magma_bolt', speed: 10.0, count: 5, spread: 0.3, radius: 0.42, maxLife: 2.0, dmgScale: 0.9, color: 0xffd23f } },
+  fault_maw:{name:'Fault Maw',level:39,isBoss:false,maxHp:10650,minDmg:420,maxDmg:588,xpReward:1200,goldMin:160,goldMax:230,speed:2.45,radius:.68,height:1.7,respawnSeconds:28,dashColor:0xdb614d,ranged:{style:'bone_javelin',speed:7,count:1,spread:.2,radius:.3,maxLife:1.1,dmgScale:.76,color:0xdb614d}},
+  chime_fiend:{name:'Hollow Cantor',level:39,isBoss:false,maxHp:10650,minDmg:420,maxDmg:588,xpReward:1200,goldMin:160,goldMax:230,speed:2.7,radius:.44,height:1.65,respawnSeconds:26,dashColor:0x95fcea,ranged:{style:'storm_orb',speed:6.8,count:1,spread:.29,radius:.33,maxLife:1.65,dmgScale:.88,color:0x80efd4}},
+  bell_strigoi:{name:'Belfry Strigoi',level:39,isBoss:false,maxHp:10650,minDmg:420,maxDmg:588,xpReward:1200,goldMin:160,goldMax:230,speed:3.8,radius:.5,height:1.78,respawnSeconds:24,dashColor:0xe93d98,ranged:{style:'storm_orb',speed:7,count:1,spread:.2,radius:.3,maxLife:1.1,dmgScale:.76,color:0xe93d98}},
+  wave_ape:{name:'Dave the Wave · Overrage',level:58,isBoss:true,maxHp:0,minDmg:401,maxDmg:540,xpReward:0,goldMin:800,goldMax:1080,speed:3.6,radius:.95,height:2.85,respawnSeconds:Infinity,dashColor:0x87ef58,ranged:{style:'dial_bolt',speed:9,count:3,spread:.35,radius:.32,maxLife:1.55,dmgScale:.75,color:0x99ee44}},
   rimebound_yaroslav: { name: 'Rimebound Yaroslav', level: 9, isBoss: true, maxHp: 0, minDmg: 13, maxDmg: 21, xpReward: 520, goldMin: 140, goldMax: 210, speed: 2.25, radius: 0.72, height: 2.15, respawnSeconds: Infinity, dashColor: 0x9be7ff, ranged: { style: 'frost_shard', speed: 7.6, count: 3, spread: 0.26, radius: 0.3, maxLife: 1.55, dmgScale: 0.8, color: 0x9be7ff } },
   xenon_octopus: { name: 'XENON OCTOPUS OVERLORD', level: 85, isBoss: true, maxHp: 0, minDmg: 680, maxDmg: 940, xpReward: 29000, goldMin: 2400, goldMax: 3600, speed: 4.4, radius: 1.25, height: 2.95, respawnSeconds: 55, dashColor: 0xff3df2, ranged: { style: 'plasma_orb', speed: 10.4, count: 4, spread: 0.24, radius: 0.42, maxLife: 2.0, dmgScale: 0.92, color: 0xff3df2 } },
 };
-
 for (const kind of Object.keys(MOB_CONFIGS) as MobKind[]) {
   const cfg = MOB_CONFIGS[kind];
+  if (kind !== 'healing_pillar') cfg.xpReward = cfg.isBoss ? bossXpForLevel(cfg.level) : mobXpForLevel(cfg.level);
   const region = BOSS_REGION_MOBS[kind];
   if (!cfg.isBoss || !region) continue;
   let toughest = 0;
@@ -142,23 +147,16 @@ for (const kind of Object.keys(MOB_CONFIGS) as MobKind[]) {
   }
   if (toughest > 0) cfg.maxHp = BOSS_HP_MULTIPLIER * toughest;
 }
-
-export function mobBaseMaxHp(kind: MobKind): number {
-  return MOB_CONFIGS[kind].maxHp;
-}
-
+export function mobBaseMaxHp(kind: MobKind): number { return MOB_CONFIGS[kind].maxHp; }
 function isHopKind(kind: MobKind): boolean {
   return kind === 'slime' || kind === 'snow_slime' || kind === 'mushroom' || kind === 'cloud_slime' || kind === 'crag_hopper';
 }
-
 function isSlimeKind(kind: MobKind): boolean {
   return kind === 'slime' || kind === 'snow_slime' || kind === 'cloud_slime';
 }
-
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
-
 function createMob(
   id: string,
   kind: MobKind,
@@ -184,7 +182,7 @@ function createMob(
     maxHp: hp,
     minDmg: Math.round(cfg.minDmg*spec.attack),
     maxDmg: Math.round(cfg.maxDmg*spec.attack),
-    xpReward: kind === 'bell_crane' ? bellCraneXp[size] : cfg.xpReward,
+    xpReward: cfg.xpReward,
     goldMin: cfg.goldMin,
     goldMax: cfg.goldMax,
     alive: true,
@@ -225,11 +223,9 @@ function createMob(
     roamBounds,
   };
 }
-
 export function createRoomMob(id: string, kind: MobKind, x: number, z: number, room: GameMap, bounds: RoamBounds): MobState {
   return createMob(id, kind, x, z, room, bounds, 'Medium');
 }
-
 setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
   const add = createMob(id, kind, x, z, map, bounds, 'Medium');
   if (statsFrom) {
@@ -239,7 +235,6 @@ setBossAddFactory((id, kind, x, z, map, bounds, statsFrom, name) => {
   if (name) add.name = name;
   return add;
 });
-
 export function resetAllMobsOnPlayerDeath(mobs: MobState[]): void {
   for (const mob of mobs) if (mob.isBoss) resetBossPhases(mob);
   for (const mob of mobs) {
@@ -285,7 +280,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
         const sourceX = bounds.minX + 1.5 + nextRand() * (bounds.maxX - bounds.minX - 3.0);
         const sourceZ = bounds.minZ + 1.5 + nextRand() * (bounds.maxZ - bounds.minZ - 3.0);
         const x = raw ? sourceX : worldX(sourceX,sourceZ), zPos = raw ? sourceZ : worldZ(sourceZ);
-        if (inSettlement(spawnTowns,x,zPos)) continue;
+        if (inSettlement(spawnTowns,x,zPos) || nearChefSnaggle(map, x, zPos)) continue;
         const ordinal=kindCounts.get(kind)??0;
         const size=spawnSize(ordinal);
         const radius=cfg.radius*monsterSizes[size].scale;
@@ -368,7 +363,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
   spawnPack({ minX: 398, maxX: 436, minZ: 16, maxZ: 48 }, [{ kind: 'brass_knight', count: 4 }]);
   spawnPack({ minX: 404, maxX: 440, minZ: 60, maxZ: 86 }, [{ kind: 'eclipse_moth', count: 4 }]);
   const orrery = mobs.splice(orreryStart);
-  mobs.push(...orrery.filter((_, i) => i % 4 !== 3));
+  mobs.push(...orrery.filter((_, i) => i % 8 === 0 || i % 8 === 2 || i % 8 === 5));
   mobs.push(createMob('boss_last_astronomer', 'last_astronomer', worldX(468,48.0), worldZ(48.0), map, worldBounds({ minX: 446, maxX: 488, minZ: 28, maxZ: 68 })));
 
   for (const d of districts) {
@@ -461,7 +456,7 @@ export function createInitialMobs(map: GameMap): MobState[] {
   spawnPack({ minX: 164, maxX: 178, minZ: 422, maxZ: 433 }, xenonReinforcements, 1);
   spawnPack({ minX: 173, maxX: 187, minZ: 431, maxZ: 442 }, xenonReinforcements, 1);
 
-  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6) && !inSettlement(map, mob.spawnX, mob.spawnZ) &&
+  return mobs.filter((mob) => !remove.has(mob) && !inBrineglassTown(mob.spawnX, mob.spawnZ, 6) && !inSettlement(map, mob.spawnX, mob.spawnZ) && !nearChefSnaggle(map, mob.spawnX, mob.spawnZ) &&
     !PLACE_FOOTPRINTS.some((r) => inRect(r, mob.spawnX, mob.spawnZ, mob.radius)));
 }
 
@@ -516,6 +511,7 @@ export function damageMob(
   drops: WorldDrop[],
   events: SimEvent[],
   flinch = true,
+  damageKind?: DamageKind,
 ): boolean {
   if (!mob.alive) return false;
   if (mob.isBoss) {
@@ -523,8 +519,10 @@ export function damageMob(
     if (damage <= 0) return false;
   }
 
+  const resolvedKind: DamageKind = damageKind ?? (isFlaming ? 'fire' : 'skill');
   mob.hp = Math.max(0, mob.hp - damage);
   mob.hitFlashTimer = 0.16;
+  mob.hitKind = resolvedKind;
 
   if (flinch && !mob.isBoss && !mob.ownerId && mob.state !== 'special' && mob.state !== 'dash') {
     mob.state = 'hurt';
@@ -546,30 +544,21 @@ export function damageMob(
   const killed = mob.hp <= 0;
   if (killed) {
     mob.alive = false;
-    mob.respawnTimer = MOB_CONFIGS[mob.kind].respawnSeconds * WORLD_RESPAWN_TIME_SCALE * (mob.isBoss ? 1 : monsterSizes[mob.size].wait/3);
+    const finite = Number.isFinite(MOB_CONFIGS[mob.kind].respawnSeconds);
+    mob.respawnTimer = !finite ? Infinity : mob.isBoss ? BOSS_RESPAWN_SECONDS : MOB_RESPAWN_SECONDS;
     if (!mob.ownerId && !mob.summonerId) spawnLootForMob(mob, drops);
     if (mob.isBoss) {
       onBossDefeated(mob);
       events.push({ type: 'sfx', sound: 'level_up' });
-      events.push({ type: 'toast', text: mob.name + ' defeated! Collect the spoils.', tone: 'epic' });
+      events.push({ type: 'toast', text: `${mob.name} defeated! Collect the spoils.${finite ? ' Respawns in 5:00.' : ''}`, tone: 'epic' });
     }
   } else if (mob.isBoss) {
     advanceBossPhase(mob, events);
   }
 
   events.push({
-    type: 'mob_hit',
-    mobId: mob.id,
-    kind: mob.kind,
-    x: mob.x,
-    y: mob.y + mob.height,
-    z: mob.z,
-    damage,
-    hitDirX,
-    hitDirZ,
-    killed,
-    isCrit,
-    isFlaming,
+    type: 'mob_hit', mobId: mob.id, kind: mob.kind, x: mob.x, y: mob.y + mob.height, z: mob.z,
+    damage, hitDirX, hitDirZ, killed, isCrit, isFlaming, damageKind: resolvedKind,
   });
 
   return killed;
@@ -589,6 +578,7 @@ export function venomTickDamage(mob: Readonly<MobState>): number {
 }
 
 function clearAfflictions(mob: MobState): void {
+  mob.stunTime=mob.iceTime=0;
   mob.poisonTimer = 0;
   mob.poisonTick = 0;
   mob.slowTimer = 0;
@@ -602,7 +592,7 @@ export function canMobMoveTo(mob: Readonly<MobState>, map: GameMap, x: number, z
     z >= mob.roamBounds.minZ &&
     z <= mob.roamBounds.maxZ &&
     !inBrineglassTown(x, z) &&
-    !inSettlement(map, x, z) &&
+    !inSettlement(map, x, z) && !nearChefSnaggle(map, x, z) &&
     (mob.kind === 'xenon_octopus' || !isPositionBlocked(map, x, z, mob.y, mob.radius, AUTO_STEP_HEIGHT))
   );
 }
@@ -1138,12 +1128,14 @@ export function stepMobs(
   hazards: HazardTelegraph[],
   dt: number,
   events: SimEvent[],
+  active=mobs,
 ): void {
-  for (const mob of mobs) {
+  const owners=new Map<string,MobState>();
+  for(const candidate of active)if(candidate.isBoss)owners.set(candidate.id,candidate);
+  for (const mob of active) {
     if (mob.ownerId) {
-      const owner=mobs.find(candidate=>candidate.id===mob.ownerId);
-      if(!owner?.alive)mob.alive=false;
-      mob.hitFlashTimer=Math.max(0,mob.hitFlashTimer-dt);
+      if (!owners.get(mob.ownerId)?.alive) mob.alive = false;
+      mob.hitFlashTimer = Math.max(0, mob.hitFlashTimer - dt);
       continue;
     }
     if (mob.summonerId && !mob.alive) continue;
@@ -1182,6 +1174,13 @@ export function stepMobs(
       continue;
     }
 
+    if(mob.stunTime && mob.stunTime>1e-6){
+      mob.stunTime=mob.stunTime<=dt+1e-6 ? 0 : mob.stunTime-dt;
+      mob.iceTime=(mob.iceTime??0)<=dt+1e-6 ? 0 : mob.iceTime!-dt;
+      mob.hitFlashTimer=Math.max(0,mob.hitFlashTimer-dt);
+      mob.vx=mob.vz=0;
+      continue;
+    }
     const toPlayerX = player.x - mob.x;
     const toPlayerZ = player.z - mob.z;
     if (Math.abs(toPlayerX) > 42 || Math.abs(toPlayerZ) > 42) {
@@ -1262,7 +1261,7 @@ export function stepMobs(
       player.z >= mob.roamBounds.minZ - 0.8 &&
       player.z <= mob.roamBounds.maxZ + 0.8;
     const canAggro = playerInZone && distToPlayer <= aggroR && dyToPlayer < 2.2 &&
-      !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z);
+      !inBrineglassTown(player.x, player.z) && !inSettlement(map, player.x, player.z) && !nearChefSnaggle(map, player.x, player.z);
 
     const triggerRange = mob.isBoss ? 2.1 : mob.kind === 'hotdog_knight' ? 2.5 : 1.25;
     const hitRange = mob.isBoss ? 2.0 : mob.kind === 'hotdog_knight' ? 2.4 : 1.15;

@@ -2,15 +2,12 @@ import { getActiveClassSkills, ITEM_BY_ID } from '../data/items';
 import { equipTargetSlot, wornSlotOf } from './gearSlots';
 import { recalcPlayerDerivedStats } from './playerStats';
 import { EquipSlot, GameMap, ItemStats, PlayerState, RING_SLOTS, SimEvent } from './types';
-
 const MAX_WEAPON_STARS = 7;
-
 export function addItemToInventory(player: PlayerState, itemId: string, qty = 1): void {
   const existing = player.inventory.find((e) => e.itemId === itemId);
   if (existing) existing.qty += qty;
   else player.inventory.push({ itemId, qty });
 }
-
 export function removeItemFromInventory(player: PlayerState, itemId: string, qty = 1): boolean {
   const idx = player.inventory.findIndex((e) => e.itemId === itemId);
   if (idx < 0 || player.inventory[idx].qty < qty) return false;
@@ -46,9 +43,7 @@ export function equipInventoryItem(player: PlayerState, itemId: string, events: 
   }
 
   player.equipped[target] = itemId;
-  if (item.slot === 'weapon') {
-    player.weaponStars = Math.min(player.weaponStars, MAX_WEAPON_STARS);
-  }
+
   recalcPlayerDerivedStats(player);
   events.push({ type: 'sfx', sound: 'equip' });
   events.push({ type: 'toast', text: `Equipped ${item.name}`, tone: 'info' });
@@ -91,6 +86,7 @@ export function useConsumableItem(
 
   if (st.teleportTown) {
     if (!removeItemFromInventory(player, itemId, 1)) return false;
+    player.fourth = undefined;
     player.travelAttack = player.pendingStrike = player.bufferedSkill = player.skyVolley = null;
     player.attackAnimTimer = player.beamTimer = 0;
     player.x = map.townSpawn.x;
@@ -109,15 +105,19 @@ export function useConsumableItem(
       events.push({ type: 'toast', text: 'Equip a weapon first before scrolling!', tone: 'warn' });
       return false;
     }
-    if (player.weaponStars >= MAX_WEAPON_STARS) {
+    const weapon=player.inventory.find(e=>e.itemId===player.equipped.weapon);
+    if(!weapon)return false;
+    if ((weapon.upgrades?.length??0) >= MAX_WEAPON_STARS) {
       events.push({ type: 'toast', text: `Weapon is already max ★+${MAX_WEAPON_STARS}!`, tone: 'warn' });
       return false;
     }
     if (!removeItemFromInventory(player, itemId, 1)) return false;
     if (Math.random() < st.scrollChance) {
-      player.weaponStars += 1;
+      const gain=st.scrollAtkBonus??2;
+      (weapon.upgrades??=[]).push(gain);
+      recalcPlayerDerivedStats(player);
       events.push({ type: 'sfx', sound: 'level_up' });
-      events.push({ type: 'toast', text: `Scroll Succeeded! Weapon is now ★+${player.weaponStars}!`, tone: 'epic' });
+      events.push({ type: 'toast', text: `Scroll succeeded! +${gain} ATK · Weapon is now ★+${player.weaponStars}!`, tone: 'epic' });
     } else {
       events.push({ type: 'sfx', sound: 'player_hit' });
       events.push({ type: 'toast', text: 'Scroll fizzled in a puff of smoke... weapon safe!', tone: 'warn' });
@@ -196,8 +196,10 @@ export function buyShopItem(player: PlayerState, itemId: string, events: SimEven
   return true;
 }
 
+const protectedStack=(p:PlayerState,id:string)=>p.journal.locks?.includes(id)||p.journal.favorites?.includes(id);
 export function sellInventoryItem(player: PlayerState, itemId: string, events: SimEvent[]): boolean {
   const item = ITEM_BY_ID[itemId];
+  if(protectedStack(player,itemId)){events.push({type:'toast',text:'Remove the lock or favorite before selling.',tone:'warn'});return false;}
   if (!item || item.category === 'quest') return false;
   if (isItemEquipped(player, itemId)) {
     const entry = player.inventory.find((e) => e.itemId === itemId);

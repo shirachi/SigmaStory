@@ -1,4 +1,5 @@
 import { canvasToPixelTexture, createPixelSurface, px } from '../assets/pixelArt';
+import { LevelUpFx } from './levelUpFx';
 import { ParticlePool } from './particlePool';
 import * as THREE from 'three';
 
@@ -68,7 +69,12 @@ function createFlamingSlashTexture(): THREE.CanvasTexture {
   return canvasToPixelTexture(canvas);
 }
 
+import {acquire,release} from './castPool';
+import {quality} from './combatBudget';
 export class CombatEffects {
+  private readonly template=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});
+  private readonly ring=new THREE.RingGeometry(.65,1,20).rotateX(-Math.PI/2);
+  private readonly boost=new THREE.RingGeometry(.32,.58,16);
   private readonly slashEffects: SlashVfx[] = [];
   private readonly ringEffects: RingVfx[] = [];
   private readonly lineEffects: LineVfx[] = [];
@@ -77,10 +83,12 @@ export class CombatEffects {
   private readonly flamingSlashTexture = createFlamingSlashTexture();
   private readonly slashGeo = new THREE.PlaneGeometry(2.88, 2.88);
   private readonly flamingSlashGeo = new THREE.PlaneGeometry(5.3, 5.3);
+  private readonly levelUpFx: LevelUpFx;
 
   constructor(private readonly scene: THREE.Scene, private readonly particles: ParticlePool) {
     this.slashGeo.rotateX(-Math.PI / 2);
     this.flamingSlashGeo.rotateX(-Math.PI / 2);
+    this.levelUpFx = new LevelUpFx(scene, particles);
   }
 
   update(dt: number): void {
@@ -88,17 +96,16 @@ export class CombatEffects {
     this.updateRingEffects(dt);
     this.updateLineEffects(dt);
     this.updateLaserBeams(dt);
+    this.levelUpFx.update(dt);
+  }
+
+  spawnLevelUpBurst(x: number, y: number, z: number, isRankUp = false): void {
+    this.levelUpFx.spawn(x, y, z, isRankUp);
   }
 
   spawnSlashArc(x: number, y: number, z: number, angle: number, isFlaming: boolean, reach = 2.76): void {
-    const mat = new THREE.MeshBasicMaterial({
-      map: isFlaming ? this.flamingSlashTexture : this.slashTexture,
-      transparent: true,
-      opacity: 0.96,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(isFlaming ? this.flamingSlashGeo : this.slashGeo, mat);
+    const mesh=acquire(isFlaming?this.flamingSlashGeo:this.slashGeo,this.template);
+    mesh.material.map=isFlaming?this.flamingSlashTexture:this.slashTexture;
     const baseReach = isFlaming ? 4.76 : 2.76;
     const sizeScale = Math.max(0.55, reach / baseReach);
     const dirX = Math.cos(angle);
@@ -123,15 +130,8 @@ export class CombatEffects {
   ): void {
     const behindX = x - dirX * 0.45;
     const behindZ = z - dirZ * 0.45;
-    const geo = new THREE.RingGeometry(0.32, 0.58, 16);
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh=acquire(this.boost,this.template);
+    mesh.material.color.setHex(color);
     mesh.position.set(behindX, y + 0.25, behindZ);
     mesh.rotation.y = Math.atan2(dirX, dirZ);
     this.scene.add(mesh);
@@ -159,10 +159,8 @@ export class CombatEffects {
   }
 
   spawnRingVfx(x: number, y: number, z: number, maxRadius: number, color: number): void {
-    const geo = new THREE.RingGeometry(0.65, 1.0, 20);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh=acquire(this.ring,this.template);
+    mesh.material.color.setHex(color);
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(0.2);
     this.scene.add(mesh);
@@ -231,7 +229,7 @@ export class CombatEffects {
       fx.life += dt;
       if (fx.life >= fx.maxLife) {
         this.scene.remove(fx.mesh);
-        (fx.mesh.material as THREE.Material).dispose();
+        release(fx.mesh);
         this.slashEffects.splice(i, 1);
         continue;
       }
@@ -242,7 +240,7 @@ export class CombatEffects {
       fx.mesh.position.z = fx.baseZ + fx.dirZ * slide;
       const scale = (0.9 + t * (fx.isFlaming ? 0.22 : 0.14)) * sizeScale;
       fx.mesh.scale.set(scale, 1, scale);
-      (fx.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.96;
+      (fx.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.96*quality.effects;
     }
   }
 
@@ -252,8 +250,7 @@ export class CombatEffects {
       r.life += dt;
       if (r.life >= r.maxLife) {
         this.scene.remove(r.mesh);
-        r.mesh.geometry.dispose();
-        (r.mesh.material as THREE.Material).dispose();
+        release(r.mesh);
         this.ringEffects.splice(i, 1);
         continue;
       }
@@ -261,7 +258,7 @@ export class CombatEffects {
       if (r.driftX) r.mesh.position.x += r.driftX * dt;
       if (r.driftZ) r.mesh.position.z += r.driftZ * dt;
       r.mesh.scale.setScalar(0.2 + t * r.maxRadius);
-      (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.88;
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.88*quality.effects;
     }
   }
 

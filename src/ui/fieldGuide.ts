@@ -1,13 +1,13 @@
+import {atlasHero,detail,directory,heroLocation,focusLabel} from './atlasMarkers';
+import {destination} from '../sim/questRoute';
 import { HUNTS, huntPay, SEALS, canTravel, FRONTIER_LEVELS, isRevealed, revealGrid, REVEAL_CELL, REVEAL_COLS, REVEAL_ROWS } from '../sim/fieldJournal';
 import { WEST_PAD, worldX, worldZ } from '../sim/worldLayout';
 import { FRANKFURT, HOT_DOG_THRONE } from '../sim/hotDogKingdom';
-
 const HOT_DOG_RED = '#ff3b30';
 import { getZoneInfoAt } from '../sim/map';
 import { recommendedZone } from '../sim/zoneProgression';
 import type { GameMap, MobState, PlayerState } from '../sim/types';
 import { ITEM_BY_ID, MOB_LOOT_TABLES } from '../data/items';
-
 export interface GuideActions {
   pin(id: string): boolean;
   pinCoords(x: number, z: number): boolean;
@@ -18,7 +18,6 @@ export interface GuideActions {
   isAdmin(): boolean;
   adminTeleportCoords(x: number, z: number): boolean;
 }
-
 const tabs = ['Atlas', 'Hunts', 'Bestiary', 'Seals'] as const;
 type Tab = typeof tabs[number];
 
@@ -108,13 +107,11 @@ export class FieldGuide {
       const target = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!target) return;
       const { tab, guideAction: action, id } = target.dataset;
-      if (action === 'zoom-in') {
-        this.zoom = Math.min(5.0, Number((this.zoom * 1.28).toFixed(2)));
-        this.drawDiagonalWorldMap();
-        return;
-      }
-      if (action === 'zoom-out') {
-        this.zoom = Math.max(0.7, Number((this.zoom / 1.28).toFixed(2)));
+      if(action==='zoom-in'||action==='zoom-out'){
+        const prev=this.zoom;
+        this.zoom=Math.max(.7,Math.min(15,prev*(action==='zoom-in'?1.28:1/1.28)));
+        this.panX*=this.zoom/prev;
+        this.panY*=this.zoom/prev;
         this.drawDiagonalWorldMap();
         return;
       }
@@ -238,10 +235,10 @@ export class FieldGuide {
     this.fogCount = grid.count;
   }
 
-  private centerOnPlayer(): void {
+  private centerOnPlayer(point:{x:number;z:number}=heroLocation(this.getPlayer(),this.map)): void {
     const canvas = this.canvasEl;
     if (!canvas) return;
-    const p = this.getPlayer();
+    const p = point;
     const { worldCx, worldCz, scale } = this.getMapTransform(canvas);
     const dx = p.x - worldCx;
     const dz = p.z - worldCz;
@@ -285,6 +282,7 @@ export class FieldGuide {
     this.canvasEl = this.root.querySelector<HTMLCanvasElement>('[data-role="diag-world-map"]');
     if (this.canvasEl) {
       this.bindMapInteractions(this.canvasEl);
+      directory(this.root,this.map,this.getPlayer(),point=>{if(point){this.zoom=15;this.centerOnPlayer(point);}this.drawDiagonalWorldMap();});
       this.drawDiagonalWorldMap();
     }
   }
@@ -299,7 +297,7 @@ export class FieldGuide {
         const my = ((e.clientY - rect.top) / rect.height) * canvas.height;
         const before = this.mapPxToWorld(canvas, mx, my);
         const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-        this.zoom = Math.max(0.7, Math.min(5.0, this.zoom * factor));
+        this.zoom = Math.max(0.7, Math.min(15, this.zoom * factor));
         const [afterX, afterY] = this.worldToMapPx(canvas, before.x, before.z);
         this.panX += mx - afterX;
         this.panY += my - afterY;
@@ -401,16 +399,6 @@ export class FieldGuide {
       }
     }
     const seen = (wx: number, wz: number) => !fogged || isRevealed(p.journal, wx, wz);
-
-    for (const npc of this.map.npcs) {
-      if (!seen(npc.x, npc.z)) continue;
-      const [sx, sy] = this.worldToMapPx(canvas, npc.x, npc.z);
-      if (sx < -10 || sx > cw + 10 || sy < -10 || sy > ch + 10) continue;
-      ctx.fillStyle = '#0b0e16';
-      ctx.fillRect(Math.round(sx) - 3, Math.round(sy) - 3, 6, 6);
-      ctx.fillStyle = npc.role === 'cloud_skeleton' ? '#56f0ff' : '#ffd43b';
-      ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
-    }
 
     for (const mob of this.actions.mobs()) {
       if (!mob.isBoss || !mob.alive || !seen(mob.x, mob.z)) continue;
@@ -526,6 +514,8 @@ export class FieldGuide {
         drawMapPinBadge(sx, sy - 10);
       }
     }
+    const goal=p.journal.route&&!p.journal.roomId?destination(p,this.map,this.actions.mobs()):null;
+    if(goal){const [x,y]=this.worldToMapPx(canvas,goal.x,goal.z);drawMapPinBadge(x,y-2);}
     if (p.journal.customPin) {
       const [px, py] = this.worldToMapPx(canvas, p.journal.customPin.x, p.journal.customPin.z);
       drawMapPinBadge(px, py - 2);
@@ -563,16 +553,11 @@ export class FieldGuide {
       ctx.restore();
     }
 
-    const [hx, hy] = this.worldToMapPx(canvas, p.x, p.z);
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = '#0b0e16';
-    ctx.fillRect(-6, -6, 12, 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-4, -4, 8, 8);
-    ctx.restore();
-
+    detail(ctx,this.map,p,this.zoom,(x,z)=>this.worldToMapPx(canvas,x,z),seen);
+    focusLabel(this.root,ctx,(x,z)=>this.worldToMapPx(canvas,x,z));
+    const at=heroLocation(p,this.map);
+    const [hx, hy] = this.worldToMapPx(canvas, at.x, at.z);
+    atlasHero(ctx,hx,hy,p.facingAngle);
     const zoomBadge = this.root.querySelector<HTMLElement>('[data-role="map-zoom-readout"]');
     if (zoomBadge) zoomBadge.textContent = `${Math.round(this.zoom * 100)}%`;
   }
@@ -604,6 +589,7 @@ export class FieldGuide {
 
     return `
       <div class="atlas-toolbar">
+        <input type="search" data-atlas-search list="atlas-index" aria-label="Find NPC or quest" placeholder="Find NPC or quest…" style="padding:7px;width:225px;background:#fff2ce;color:#311d13;border:2px solid #845329"><datalist id="atlas-index"></datalist>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           <button type="button" class="pixel-btn" data-guide-action="zoom-out" title="Zoom Out">−</button>
           <span class="zoom-readout" data-role="map-zoom-readout">${Math.round(this.zoom * 100)}%</span>
@@ -618,8 +604,8 @@ export class FieldGuide {
       <div class="diag-atlas-wrap ${this.fullscreen ? 'fullscreen' : ''}">
         <canvas class="diag-atlas-canvas" data-role="diag-world-map" width="${mapW}" height="${mapH}" aria-label="Diagonal interactive world map"></canvas>
       </div>
-      <p class="guide-note" style="color:#7dffb0;font-weight:700;margin-bottom:0;">${nextLine}</p>
-      <p class="guide-note">Black areas are unexplored · White diamond = Your Hero · Gold dots = NPCs · Red rings = Bosses · Scroll to zoom &amp; drag to explore the entire diagonal realm.</p>
+      <p class="guide-note" style="color:#055147;font-weight:700;margin-bottom:0;">${nextLine}</p>
+      <p class="guide-note">Black areas are unexplored · Yellow = Hero · Pink = Facing · ⚔ Gear · ⚗+ Supplies · ! Quest · ? Turn in · Gold dots = NPCs · Red rings = Bosses · Scroll to zoom &amp; drag to explore the entire diagonal realm.</p>
       <div class="guide-list">${rows}</div>
     `;
   }

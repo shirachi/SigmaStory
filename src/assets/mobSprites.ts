@@ -1,3 +1,5 @@
+import {hollowFrames,stoneMask} from './guestArt';
+import {guestTexture,apeFrames,wardrobe} from './guestArt';
 import * as THREE from 'three';
 import { MobKind, NpcDef } from '../sim/types';
 import { canvasToPixelTexture, createPixelSurface, px } from './pixelArt';
@@ -6,7 +8,6 @@ import { frontierFrames } from './frontierSprites';
 import { createHotDogMobSprites } from './hotDogSprites';
 import { drawPizzaNpc } from './pizzaSprites';
 import { rimeboundFrames } from './placeSprites';
-
 export interface MobAnimFrames {
   idle: THREE.CanvasTexture;
   move1: THREE.CanvasTexture;
@@ -15,9 +16,7 @@ export interface MobAnimFrames {
   attack: THREE.CanvasTexture;
   hit: THREE.CanvasTexture;
 }
-
 export type MobSpriteSet = Record<MobKind, MobAnimFrames>;
-
 function drawEllipse(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -36,19 +35,16 @@ function drawEllipse(
     }
   }
 }
-
 function makeSlimeFrame(pose: 'idle' | 'hop' | 'attack' | 'hit', snow: boolean): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelSurface(32, 28);
   const cx = pose === 'attack' ? 18 : 16;
   const rx = pose === 'hop' ? 9.5 : pose === 'attack' ? 12.2 : pose === 'hit' ? 12.0 : 11.2;
   const ry = pose === 'hop' ? 10.5 : pose === 'attack' ? 7.8 : pose === 'hit' ? 7.2 : 8.5;
   const cy = pose === 'hop' ? 16 : 19;
-
   const outline = snow ? '#162d47' : '#13301f';
   const baseDark = snow ? '#3a86c4' : '#1f7a44';
   const bodyMid = snow ? '#6ec3f5' : '#38b85c';
   const topHi = snow ? '#c7ecff' : '#6ce07c';
-
   drawEllipse(ctx, cx, cy, rx + 1.3, ry + 1.3, outline);
   drawEllipse(ctx, cx, cy, rx, ry, baseDark);
   drawEllipse(ctx, cx, cy - 1, rx - 1.2, ry - 1.3, bodyMid);
@@ -58,7 +54,6 @@ function makeSlimeFrame(pose: 'idle' | 'hop' | 'attack' | 'hit', snow: boolean):
     px(ctx, cx - 2, cy - ry - 2, 2, 3, '#e8f7ff');
     px(ctx, cx + 1, cy - ry - 3, 2, 4, '#ffffff');
   }
-
   if (pose === 'hit') {
     px(ctx, cx - 5, cy - 1, 2, 2, outline);
     px(ctx, cx + 3, cy - 1, 2, 2, outline);
@@ -74,7 +69,6 @@ function makeSlimeFrame(pose: 'idle' | 'hop' | 'attack' | 'hit', snow: boolean):
   }
   return canvasToPixelTexture(canvas);
 }
-
 function makeGoblinFrame(
   pose: 'idle' | 'walk1' | 'walk2' | 'windup' | 'attack' | 'hit',
   snow: boolean,
@@ -83,7 +77,6 @@ function makeGoblinFrame(
   const cx = pose === 'attack' ? 17 : 16;
   const bob = pose === 'walk1' ? -1 : pose === 'walk2' ? 1 : 0;
   const baseY = 34 + bob;
-
   const outline = '#161b22';
   const skinDark = snow ? '#5c8aa6' : '#3e7335';
   const skinMid = snow ? '#82b6d4' : '#5ca148';
@@ -359,6 +352,9 @@ function makeBossIgnisFrame(pose: 'idle' | 'move' | 'windup' | 'attack' | 'hit')
 }
 
 export function createNpcTexture(npc: NpcDef, gripping=false): THREE.CanvasTexture {
+  if(['onyx_vow','keeper_0','keeper_1','keeper_2'].includes(npc.id))return stoneMask(npc.id);
+  if(npc.id==='potter_lin')npc={...npc,role:'villager',shirtColor:'#458b88',accentColor:'#e3a062'};
+  if(['dunn','dave','dave_calm','lumi'].includes(npc.id))return guestTexture(npc.id);
   const { canvas, ctx } = createPixelSurface(36, 44);
   const cx = 18;
   const baseY = 42;
@@ -404,6 +400,7 @@ export function createNpcTexture(npc: NpcDef, gripping=false): THREE.CanvasTextu
     if(npc.id==='earth'){rect(-7,12,12,3,'#436e45');rect(-6,10,3,3,'#98bd59');rect(-1,9,2,4,'#79b56c');rect(4,11,3,3,'#b2ce70');rect(-9,17,4,1,'#8bd9ba');rect(5,16,4,1,'#a6e4bf');rect(-5,31,10,2,'#82e0ce');if(gripping){ctx.clearRect(cx-9,26,4,8);ctx.clearRect(cx+5,26,4,8);}}
     if(npc.look==='bald'){rect(-4,14,5,1,'#efc69d');rect(-5,21,10,1,'#7a5a43');rect(-7,24,14,2,'#f1ece0');rect(-5,24,2,1,'#b8433f');rect(-1,24,2,1,'#b8433f');rect(3,24,2,1,'#b8433f');}
     if(npc.look==='tearful'){rect(-4,20,1,3,'#7fd3ff');rect(3,20,1,3,'#7fd3ff');rect(-4,23,1,1,'#bdeaff');rect(3,24,1,1,'#bdeaff');rect(-2,23,4,1,out);}
+    if(npc.wardrobe!==undefined&&!['earth','daniel','nandino','npc_yaroslav','npc_yaroslav_cursed'].includes(npc.id))wardrobe(ctx,npc.wardrobe,child);
     return canvasToPixelTexture(canvas);
   }
 
@@ -825,6 +822,7 @@ export function createNpcTexture(npc: NpcDef, gripping=false): THREE.CanvasTextu
     px(ctx, cx + 8, baseY - 21, 3, 1, '#a6682e');
   }
 
+  if(npc.wardrobe!==undefined)wardrobe(ctx,npc.wardrobe,false);
   return canvasToPixelTexture(canvas);
 }
 
@@ -1364,6 +1362,7 @@ export function createMobSprites(): MobSpriteSet {
       hit: makeHollowGoblinFrame('hit'),
     },
     ...createHotDogMobSprites(),
+    fault_maw:hollowFrames(0),chime_fiend:hollowFrames(1),bell_strigoi:hollowFrames(2),wave_ape:apeFrames(),
     rimebound_yaroslav: rimeboundFrames(),
     xenon_octopus: {
       idle: makeXenonOctopusFrame('idle'),

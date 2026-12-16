@@ -107,6 +107,26 @@ export function buildFrontierTerrain(paint: Paint): void {
     }
   };
 
+  const brineglassBridgeH = (x0: number, x1: number, zMid: number, baseH: number, archRise: number) => {
+    const span = Math.max(1, x1 - x0);
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - x0) / span;
+      const h = Math.round((baseH + archRise * Math.sin(t * Math.PI)) * 100) / 100;
+      const flare = x <= x0 + 3 || x >= x1 - 7 ? 3 : 2;
+      for (let dz = -flare; dz <= flare; dz++) {
+        const adz = Math.abs(dz);
+        const surf: SurfaceType =
+          adz === flare
+            ? (x % 3 === 0 ? 'cloud_step' : 'stone_ledge')
+            : adz === 0
+              ? (x % 2 === 0 ? 'star_inlay' : 'cobble_mosaic')
+              : adz === 1
+                ? ((x + dz) % 3 === 0 ? 'cobble_mosaic' : 'saltstone')
+                : 'cloud_stone';
+        paint(x, zMid + dz, surf, h);
+      }
+    }
+  };
   shelf(116, 46, 30, 26, 'saltstone', 7.65, 1.2);
   shelf(72, 32, 24, 20, 'saltstone', 7.85, 2.4);
   shelf(74, 72, 24, 18, 'saltstone', 7.85, 3.7);
@@ -114,9 +134,9 @@ export function buildFrontierTerrain(paint: Paint): void {
   shelf(126, 45, 12, 10, 'cobble_mosaic', 7.65, 0.5);
   shelf(72, 32, 8, 7, 'cloud_stone', 7.85, 1.1);
   shelf(74, 72, 8, 7, 'cloud_stone', 7.85, 1.9);
-  path(142, 43, 166, 48, 'wood_bridge', 7.65);
-  path(54, 30, 92, 35, 'wood_bridge', 7.85);
-  path(48, 66, 94, 71, 'wood_bridge', 7.85);
+  brineglassBridgeH(140, 173, 46, 7.65, 0.36);
+  brineglassBridgeH(54, 92, 32, 7.85, 0.22);
+  brineglassBridgeH(48, 94, 68, 7.85, 0.22);
   path(50, 33, 56, 68, 'saltstone', 7.85);
   shelf(34, 52, 16, 16, 'saltstone', 8.25, 5.2);
   for (const [x, z] of [[104, 36], [108, 56], [76, 26], [68, 70]]) {
@@ -148,8 +168,21 @@ export function furnishFrontiers(place: PlaceProp): void {
   const post = (kind: PropKind, x: number, z: number, height: number, width = 0.35, standable = false) =>
     place(kind, x, z, { height, halfWidth: width, halfDepth: width, solid: true, standable });
 
-  for (const [x, z] of [[140, 42], [140, 50], [92, 29], [92, 36], [52, 64], [52, 72]]) post('crystal_lamp', x, z, 2.0, 0.25);
-  place('coral_arch', 148, 45.5, { halfWidth: 0.45, halfDepth: 2.2, height: 3.4, rotationY: Math.PI / 2, solid: false, standable: false });
+  for (const [x, z] of [
+    [140, 42.5], [140, 49.5], [146, 43.8], [146, 48.2], [156, 43.8], [156, 48.2], [166, 42.8], [166, 49.2],
+    [172, 42.5], [172, 49.5], [92, 29.5], [92, 34.5], [52, 64.5], [52, 71.5],
+  ]) post('crystal_lamp', x, z, 2.0, 0.24);
+  for (const px of [149, 153, 160, 163]) {
+    post('pillar', px, 43.8, 1.95, 0.34, true);
+    post('pillar', px, 48.2, 1.95, 0.34, true);
+  }
+  for (const bx of [151, 161.5]) {
+    post('banner_pole', bx, 43.8, 3.1, 0.24);
+    post('banner_pole', bx, 48.2, 3.1, 0.24);
+  }
+  place('coral_arch', 143.5, 46, { halfWidth: 0.45, halfDepth: 2.2, height: 3.4, rotationY: Math.PI / 2, solid: false, standable: false });
+  place('coral_arch', 156.5, 46, { halfWidth: 0.45, halfDepth: 2.2, height: 3.4, rotationY: Math.PI / 2, solid: false, standable: false });
+  place('town_arch', 169.5, 46, { halfWidth: 0.45, halfDepth: 0.45, height: 3.2, rotationY: Math.PI / 2, solid: false, standable: false });
   place('coral_arch', 74, 32, { halfWidth: 2.2, halfDepth: 0.45, height: 3.4, solid: false, standable: false });
   place('healing_shrine', 131.0, 38.0, { halfWidth: 0.9, halfDepth: 0.9, height: 2.4, solid: true, standable: false });
   place('food_stand', 119.0, 49.0, { halfWidth: 1.35, halfDepth: 0.85, height: 2.1, solid: true, standable: true });

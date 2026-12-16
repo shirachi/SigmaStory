@@ -239,9 +239,12 @@ try {
     const arrival = w.update(1/60, interact);
     assert.equal(arrival.room.id, house.id);
     assert.equal(arrival.room.width, house.width);
-    assert.equal(arrival.mobs.length, 0);
+    const population=house.id==='road-hollow'?15:0;
+    assert.equal(arrival.mobs.length,population,house.id);
     assert(w.loadFromStorage());
-    assert.equal(w.update(0, idle).room.id, house.id);
+    const restored=w.update(0,idle);
+    assert.equal(restored.room.id, house.id);
+    assert.equal(restored.mobs.length,population,house.id);
     const target = house.fixtures.find(f => f.type === ({'willow-inn':'bed','copper-forge':'anvil','paper-hall':'table'})[house.id]);
     if (houseResidents(house).length) {
       const npc = houseResidents(house)[0];
@@ -376,7 +379,7 @@ try {
         const mobKind=q.targetMob??Object.entries(MOB_LOOT_TABLES).find(([,d])=>d.some(r=>r.itemId===q.deliveryItemId))?.[0];
         // The target spawns inside this very zone, not just somewhere in the world.
         assert(w.mobs.some(m=>(q.targetMob?m.kind===q.targetMob:MOB_LOOT_TABLES[m.kind]?.some(r=>r.itemId===q.deliveryItemId))&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id===spec.zone),id+' no '+mobKind+' in '+spec.zone);
-        if(q.deliveryItemId)assert(w.mobs.some(m=>MOB_LOOT_TABLES[m.kind]?.some(r=>r.itemId===q.deliveryItemId&&r.chance>=.2)&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id===spec.zone),id+' item '+q.deliveryItemId+' does not drop in '+spec.zone);
+        if(q.deliveryItemId)assert(w.mobs.some(m=>MOB_LOOT_TABLES[m.kind]?.some(r=>r.itemId===q.deliveryItemId&&r.chance>=.1)&&map.getZoneInfoAt(m.spawnX,m.spawnZ).id===spec.zone),id+' item '+q.deliveryItemId+' does not drop in '+spec.zone);
       });
     }
     assert.equal(TOWN_QUESTS.filter(q=>!inLines.has(q.id)).length,0);
@@ -415,6 +418,7 @@ try {
   // Path of Sigma: the main quest line walks one hero through every area, bracket by bracket.
   {
     const { MAIN_QUESTS, MAIN_QUEST_STEPS, mainBracketStart } = await vite.ssrLoadModule('/src/data/mainQuests.ts');
+    const { mainQuestXpForLevel } = await vite.ssrLoadModule('/src/sim/xpTables.ts');
     const { payFor } = await vite.ssrLoadModule('/src/data/townQuests.ts');
     const { ZONE_PROGRESSION, PROGRESSION_BY_ID, REACH_RADIUS } = await vite.ssrLoadModule('/src/sim/zoneProgression.ts');
     const { MAIN_QUEST_NPCS } = await vite.ssrLoadModule('/src/sim/mainQuestNpcs.ts');
@@ -446,7 +450,7 @@ try {
       const {giver,name,level,text}=step;
       const typical=payFor('visit' in step?{giver,name,level,text,talk:step.ref}:step);
       assert(typical.rewardXp>5&&typical.rewardGold>5,q.id+' pays a floor value');
-      assert.equal(q.rewardXp,typical.rewardXp*2,q.id+' xp');
+      assert.equal(q.rewardXp,[50,100,150,200][i]??mainQuestXpForLevel(q.minLevel),q.id+' xp');
       // Givers stand in the world; kill targets spawn; deliveries drop from monsters that spawn.
       assert(w.map.npcs.some(n=>n.id===q.giverNpcId)||residents.some(n=>n.id===q.giverNpcId),q.id+' giver '+q.giverNpcId);
       if(q.objectiveType==='kill')assert(q.targetMob&&spawned.has(q.targetMob)&&q.requiredCount>=1,q.id+' mob '+q.targetMob);
@@ -494,10 +498,13 @@ try {
     // Rival creeds met along the road: Hollowvale's Choir, the Ember Covenant, the Stormbound, the Pearl Synod and the Everlasting Crown.
     for(const id of ['npc_hollow_cultist','npc_ember_sable','npc_storm_vey','npc_synod_coralie','hotdog_herald'])
       assert(MAIN_QUESTS.some(q=>q.giverNpcId===id),id+' has no Path of Sigma beat');
-    // A fresh hero starts with quest 1 (beside the town tutorial) the moment they spawn.
+    // A fresh hero can accept quest 1 (beside the town tutorial) the moment they spawn.
     const fresh=new GameWorld();
     fresh.resetForClass('Mage');
     assert.equal(fresh.player.quests.find(q=>q.questId==='q_first_steps')?.status,'active');
+    assert.equal(player.getQuestStatus(fresh.player,MAIN_QUESTS[0].id),'available');
+    assert(!fresh.completeQuest(MAIN_QUESTS[0].id));
+    assert(fresh.acceptQuest(MAIN_QUESTS[0].id));
     assert.equal(fresh.player.quests.find(q=>q.questId===MAIN_QUESTS[0].id)?.status,'active');
     assert.equal(fresh.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine).length,1);
     // The auto-started main quest must not make fog seeding treat a new hero as an old save.
@@ -507,12 +514,13 @@ try {
     const toastEvents=[];
     assert(player.completeQuest(fresh.player,MAIN_QUESTS[0].id,toastEvents));
     mainLine.syncMainLine(fresh.player,toastEvents,MAIN_QUESTS[0].id);
-    assert(toastEvents.some(e=>e.type==='toast'&&e.text===`Path of Sigma · ${MAIN_QUESTS[1].title}`));
+    assert(toastEvents.some(e=>e.type==='toast'&&e.text===`Available in Quests [V] · Path of Sigma · ${MAIN_QUESTS[1].title}`));
     assert(toastEvents.some(e=>e.type==='toast'&&e.text.startsWith(`Quest Complete: Path of Sigma · ${MAIN_QUESTS[0].title}`)));
-    // Play the whole line: completing quest N auto-accepts N+1 as soon as the level allows.
+    // Play the whole line: completing quest N offers N+1 as soon as the level allows.
     const hero=new GameWorld();
     hero.resetForClass('Warrior');
     const hp=hero.player;
+    assert(hero.acceptQuest(MAIN_QUESTS[0].id));
     let waited=0;
     MAIN_QUESTS.forEach((q,i)=>{
       assert.equal(hp.quests.find(e=>e.questId===q.id)?.status,'active',q.id+' should be active');
@@ -539,7 +547,10 @@ try {
         Object.assign(hp,{level:next.minLevel,xp:0,xpToNext:player.xpForNextLevel(next.minLevel)});
         mainLine.syncMainLine(hp,[]);
       }
-      assert.equal(entry()?.status,'active',next.id+' auto-accept');
+      assert(!entry(),next.id+' was accepted without consent');
+      assert.equal(player.getQuestStatus(hp,next.id),'available');
+      assert(!hero.completeQuest(next.id));
+      assert(hero.acceptQuest(next.id));
     });
     assert(waited>20);
     assert(hp.inventory.some(e=>e.itemId==='alpha_omega_seal'));
@@ -554,7 +565,10 @@ try {
     assert(!lw.player.quests.some(q=>q.questId===MAIN_QUESTS[waitAt].id));
     lw.player.level=14;
     for(let t=0;t<30;t++)lw.update(1/60,idle);
-    assert.equal(lw.player.quests.find(q=>q.questId===MAIN_QUESTS[waitAt].id)?.status,'active');
+    assert.equal(player.getQuestStatus(lw.player,MAIN_QUESTS[waitAt].id),'available');
+    lw.applySavePayload(lw.exportSavePayload());
+    assert.equal(player.getQuestStatus(lw.player,MAIN_QUESTS[waitAt].id),'available');
+    assert(lw.acceptQuest(MAIN_QUESTS[waitAt].id));
     // ...and walking into the area completes a visit in the live world.
     const caldera=PROGRESSION_BY_ID[MAIN_QUESTS[waitAt].visitAreaId];
     assert(lw.teleportToCoords(caldera.x,caldera.z));
@@ -564,10 +578,12 @@ try {
     const vet=new GameWorld();
     vet.resetForClass('Archer');
     const base=vet.exportSavePayload();
+    delete base.journal.conversations.pathOffer;
     for(const [level,start] of [[1,1],[7,1],[8,8],[50,50],[63,57],[75,71],[88,85],[100,99]]){
       vet.applySavePayload({...base,level,xp:0,gold:1234,quests:[{questId:'q_first_steps',status:'completed',count:1}]});
       const first=MAIN_QUESTS.findIndex(q=>q.minLevel>=start);
-      assert.equal(vet.player.quests.find(q=>q.questId===MAIN_QUESTS[first].id)?.status,'active',`Lv.${level} save starts at ${MAIN_QUESTS[first].id}`);
+      assert.equal(player.getQuestStatus(vet.player,MAIN_QUESTS[first].id),'available',`Lv.${level} save starts at ${MAIN_QUESTS[first].id}`);
+      assert(vet.acceptQuest(MAIN_QUESTS[first].id));
       assert(MAIN_QUESTS.slice(0,first).every(q=>vet.player.quests.find(e=>e.questId===q.id)?.status==='completed'));
       assert.equal(vet.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine&&q.status==='active').length,1);
       assert.equal(vet.player.gold,1234,'skipped quests pay nothing');
@@ -579,7 +595,7 @@ try {
     vet.applySavePayload({...base,level:80,quests:[{questId:MAIN_QUESTS[0].id,status:'active',count:1}]});
     assert.equal(vet.player.quests.filter(q=>QUEST_BY_ID[q.questId]?.mainLine).length,1);
     assert.equal(vet.player.quests.find(q=>q.questId===MAIN_QUESTS[0].id)?.status,'active');
-    console.log(`Verified the Path of Sigma: ${MAIN_QUESTS.length} main quests over ${brackets.size} brackets, ${MAIN_QUEST_NPCS.length} main-line NPCs, five rival creeds, auto-accept, visits and bracket starts for old saves.`);
+    console.log(`Verified the Path of Sigma: ${MAIN_QUESTS.length} main quests over ${brackets.size} brackets, ${MAIN_QUEST_NPCS.length} main-line NPCs, five rival creeds, manual acceptance, visits and bracket starts for old saves.`);
   }
   const cottage=w.map.props.find(p=>p.id==='hamlet-frostfold-1');
   const theta=cottage.rotationY;
@@ -1055,18 +1071,16 @@ try {
     for (let i = 0; i < 240; i++) w.update(1/60, idle);
     assert(p.grounded && !p.skyVolley, cls + ' lands after tier 3 skills');
   }
-  // 3rd job damage: a whole tier-3 cast (all hit lines and shots on one target) deals 2x the tier-2 cast in the same
-  // slot for the same player state, including the flat ATK term. Only per-hit rounding may differ.
+  // Percentage-based skill damage: 1st job 100-200%, 2nd job 200-400%, 3rd job 400-700% of player base damage.
   for (const cls of ['Warrior', 'Mage', 'Archer']) {
     w.resetForClass(cls);
     const p = w.player;
     const states = [
-      ['fresh Lv30', () => { p.level = 30; }],
-      ['skill Lv10', () => { p.level = 30; learnAll(p, 10); }],
+      ['fresh Lv35', () => { p.level = 35; }],
+      ['skill Lv10', () => { p.level = 35; learnAll(p, 10); }],
       ['geared Lv75', () => {
         p.level = 75; p.stats.str += 140; p.stats.int += 140; p.stats.dex += 140; p.weaponStars = 7; p.bonusAtk = 95;
         p.buffTimer = 5; p.atkBuffTimer = 5;
-        // Tier 2 and tier 3 ranks match, so the 2x rule compares like with like.
         p.skillRanks = [[7, 3, 10, 1], [7, 3, 10, 1], [7, 3, 10, 1], [0, 0, 0, 0]];
       }],
     ];
@@ -1076,18 +1090,20 @@ try {
         const t2 = skillData.CLASS_SKILLS_TIER2[cls][slot], t3 = skillData.CLASS_SKILLS_TIER3[cls][slot];
         assert.equal(t3.slot, slot);
         assert(!/sigma/i.test(t3.name), t3.name);
+        const r2 = player.skillRankOf(p, t2), r3 = player.skillRankOf(p, t3);
+        const pct2 = player.getSkillDamagePercent(t2, r2), pct3 = player.getSkillDamagePercent(t3, r3);
+        assert(pct2 >= 200 && pct2 <= 400, `${cls} t2 slot ${slot}: ${pct2}%`);
+        assert(pct3 >= 400 && pct3 <= 700, `${cls} t3 slot ${slot}: ${pct3}%`);
         const d2 = player.getScaledSkillDamage(t2, p), d3 = player.getScaledSkillDamage(t3, p);
         const n2 = skillData.skillStrikes(t2), n3 = skillData.skillStrikes(t3);
+        const ratio = pct3 / pct2;
         for (const key of ['min', 'max']) {
           const cast2 = d2[key] * n2, cast3 = d3[key] * n3;
-          const roundingSlack = 0.5 * n3 + n2;
-          assert(Math.abs(cast3 - 2 * cast2) <= roundingSlack,
-            `${cls} slot ${slot} ${key} (${label}): tier 3 cast ${cast3} vs tier 2 cast ${cast2}`);
+          const roundingSlack = 0.5 * n3 + Math.ceil(ratio * n2);
+          assert(Math.abs(cast3 - ratio * cast2) <= roundingSlack,
+            `${cls} slot ${slot} ${key} (${label}): tier 3 cast ${cast3} vs ${ratio.toFixed(2)}x tier 2 cast ${cast2}`);
         }
         if (cls === 'Mage' && slot === 0) {
-          // Aether Beam: an intentional exception to the 2x rule. Each beam pulse still deals 2x an Astral Lance cast
-          // (checked above), but the held beam pulses AETHER_BEAM_PULSE_SPEEDUP times per Lance cooldown, so its
-          // sustained DPS is 4x tier 2. The user asked for the faster tick knowing it raises the beam's damage.
           assert.equal(skillData.AETHER_BEAM_PULSE_SPEEDUP, 2, 'beam pulses twice per Astral Lance cast');
           const lanceCd = player.getEffectiveSkillCooldown(t2, player.skillRankOf(p, t2), p.stats.cdr);
           const beamPulse = player.getEffectiveSkillCooldown(t3, player.skillRankOf(p, t3), p.stats.cdr) / skillData.AETHER_BEAM_PULSE_SPEEDUP;

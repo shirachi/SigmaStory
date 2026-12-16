@@ -32,6 +32,10 @@ beforeAll(() => {
     Math.random = realRandom;
   }
   fingerprint = fingerprintMap(map);
+  dumpPins('mapWorld',{...fingerprint,order:fingerprintOrder(map),queries:fingerprintQueries(map),
+    propKinds:countBy(map.props,p=>p.kind),surfaces:countBy(map.tiles,t=>t.surface),
+    npcZones:countBy(map.npcs,n=>getZoneInfoAt(n.x,n.z).id)});
+
 }, 60_000);
 
 /** Names of the entries that differ, so the failure message says which part of the map moved. */
@@ -107,7 +111,7 @@ describe('world map invariants', () => {
 
   it('keeps every rock, boulder and rock spire solid and climbable', () => {
     const rocks = map.props.filter((prop) => prop.kind === 'rock' || prop.kind === 'boulder_large' || prop.kind === 'rock_spire');
-    expect(rocks.length).toBe(415);
+    expect(rocks.length).toBe(413);
     expect(rocks.filter((prop) => !prop.standable || !prop.solid).map((prop) => prop.id)).toEqual([]);
   });
 
@@ -149,9 +153,9 @@ describe('world map invariants', () => {
     // (opened chests, the gate barrier lookup) is unaffected today because no chest or gate shares an id, but
     // a renderer or save that keys scenery by id would merge the pairs.
     const repeated = Object.entries(countBy(map.props, (prop) => prop.id)).filter(([, count]) => count > 1);
-    expect(repeated.length).toBe(77);
+    expect(repeated.length).toBe(78);
     expect(repeated.every(([id, count]) => id.startsWith('thicket-') && count === 2)).toBe(true);
-    expect(new Set(map.props.filter((prop) => prop.kind === 'treasure_chest').map((prop) => prop.id)).size).toBe(25);
+    expect(new Set(map.props.filter((prop) => prop.kind === 'treasure_chest').map((prop) => prop.id)).size).toBe(28);
   });
 
   it('has 65 sky-void tiles that are marked walkable', () => {
@@ -170,11 +174,11 @@ describe('world map invariants', () => {
     expect(holes.filter((t) => isPositionBlocked(map, t.tx + 0.5, t.tz + 0.5, t.height, 0.2)).length).toBe(0);
   });
 
-  it('surveys monster spawns against the map without the 22 landmark-place props', () => {
+  it('surveys monster spawns against the map without the 30 landmark-place props', () => {
     const survey = spawnSurvey(map);
     expect(survey).not.toBe(map);
     expect(survey.tiles).toBe(map.tiles);
-    expect(map.props.length - survey.props.length).toBe(22);
+    expect(map.props.length - survey.props.length).toBe(30);
     expect(spawnSurvey(map)).toBe(survey);
   });
 });
@@ -243,6 +247,6 @@ describe('footing on the built world', () => {
       }
     }
     expect(floating).toEqual([]);
-    expect(free).toBe(15534);
+    expect(free).toBe(15367);
   });
 });

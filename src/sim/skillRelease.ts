@@ -11,9 +11,9 @@ import {
 } from './types';
 import { getActiveClassSkills } from '../data/items';
 import { releaseArcherSkill } from './archerSkills';
+import { releaseFourth } from './fourthCombat';
 import { releaseMageSkill } from './mageSkills';
 import { releaseWarriorSkill } from './warriorSkills';
-
 export interface SkillCast {
   player: PlayerState;
   map: GameMap;
@@ -32,7 +32,6 @@ export interface SkillCast {
   dirX: number;
   dirZ: number;
 }
-
 const RELEASE: Record<PlayerClass, (cast: SkillCast) => void> = {
   Warrior: releaseWarriorSkill,
   Mage: releaseMageSkill,
@@ -48,6 +47,7 @@ export function releaseSkill(player: PlayerState, map: GameMap, mobs: MobState[]
   const hitLines = skill.hitLines ?? 1;
   const angle = player.lastAttackAngle;
   const dirX = Math.cos(angle), dirZ = Math.sin(angle);
+  if (skill.tier===4) return releaseFourth({player,map,mobs,drops,projectiles,summons,strike,events,skill,evolved,hitLines,min,max,angle,dirX,dirZ});
   if (!['wing_scissor','tidal_wave','summon_spirit','fire_pulse'].includes(skill.kind)) {
     events.push({type:'cast_art',id:skill.id,x:player.x,y:player.y+.38,z:player.z,angle,reach:skill.reach});
   }

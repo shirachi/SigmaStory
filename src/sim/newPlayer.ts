@@ -126,6 +126,7 @@ export function createInitialPlayer(
     equipped: { ...emptyGear(), weapon: starterWeapon, armor: starterRags, boots: starterWraps },
     quests: [{ questId: 'q_first_steps', status: 'active', count: 1 }],
   };
+  player.journal.conversations.pathOffer=1;
   syncMainLine(player, []);
   recalcPlayerDerivedStats(player);
   player.hp = player.maxHp;

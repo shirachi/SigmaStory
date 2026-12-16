@@ -1,3 +1,5 @@
+import {fitting} from '../render/fitting';
+import {BagTools} from './bagTools';
 import { renderCharacterPreviewDataUrl } from '../assets/classSprites';
 import { itemIconHtml } from '../assets/itemIcons';
 import { ITEM_BY_ID } from '../data/items';
@@ -6,21 +8,36 @@ import { DOUBLE_JUMP_LEVEL, getCdrPercent, isItemEquipped } from '../sim/player'
 import { EquipSlot, InventoryTab, PlayerState } from '../sim/types';
 import { HudHost } from './hudHost';
 import { positionInvTooltip, renderItemTooltipHtml } from './itemTooltip';
-
 export class InventoryPanel {
+  private portraitKey='';
+  private portrait='';
+  private readonly tools=new BagTools();
   private activeInvTab: 'all' | InventoryTab = 'all';
   private readonly invBody: HTMLElement;
+  private readonly warning = document.createElement('dialog');
   private readonly invTooltip: HTMLElement;
-
   constructor(container: HTMLElement, private readonly host: Pick<HudHost, 'callbacks' | 'setModal'>) {
     this.invBody = container.querySelector('[data-role="inv-body"]')!;
     this.invTooltip = container.querySelector('[data-role="inv-tooltip"]')!;
+    this.invBody.addEventListener('dragstart',()=>this.invTooltip.classList.add('hidden'));
+    this.invBody.addEventListener('wheel',ev=>{
+      if(!this.invTooltip.classList.contains('hidden') && this.invTooltip.scrollHeight>this.invTooltip.clientHeight){
+        ev.preventDefault();
+        this.invTooltip.scrollTop+=ev.deltaY;
+      }
+    },{passive:false});
+    this.warning.className='pixel-panel gear-warning';
+    this.warning.setAttribute('aria-label','Equipment requirements');
+    this.warning.innerHTML=`<div class="dialog-header"><span class="dialog-title">Equipment locked</span><button class="pixel-btn" aria-label="Close warning" type="button">✕</button></div><p>You do not meet this item's requirements to equip yet.</p>`;
+    this.warning.querySelector('button')!.onclick=()=>this.warning.close();
+    this.warning.addEventListener('keydown',ev=>ev.stopPropagation());
+    this.invBody.after(this.warning);
   }
-
   hideTooltip(): void {
+    this.tools.close();
+    if(this.warning.open)this.warning.close();
     this.invTooltip.classList.add('hidden');
   }
-
   render(player: Readonly<PlayerState>): void {
     this.invTooltip.classList.add('hidden');
     const tabs: Array<{ id: 'all' | InventoryTab; label: string }> = [
@@ -30,7 +47,6 @@ export class InventoryPanel {
       { id: 'material', label: '🦴 Drops' },
       { id: 'quest', label: '📜 Quest' },
     ];
-
     const counts: Record<'all' | InventoryTab, number> = {
       all: player.inventory.length,
       equipment: 0,
@@ -42,7 +58,6 @@ export class InventoryPanel {
       const def = ITEM_BY_ID[e.itemId];
       if (def) counts[def.category] += 1;
     }
-
     const tabBarHtml = `
       <div class="tab-bar inv-tabs">
         ${tabs
@@ -53,7 +68,6 @@ export class InventoryPanel {
           .join('')}
       </div>
     `;
-
     const renderEquipSlot = (slot: EquipSlot, label: string, placeholder: string): string => {
       const id = player.equipped[slot];
       const item = id ? ITEM_BY_ID[id] : null;
@@ -66,28 +80,25 @@ export class InventoryPanel {
             ${item ? `data-hover-item="${item.id}"` : ''}
             aria-label="${label}: ${item ? item.name : 'Empty'}"
           >
-            ${item ? `<span class="slot-icon">${itemIconHtml(item, 32)}</span>${stars}` : `<span class="slot-placeholder">${placeholder}</span>`}
+            ${item ? `<span class="slot-icon">${itemIconHtml(item, 44)}</span>${stars}` : `<span class="slot-placeholder">${placeholder}</span>`}
           </button>
           <span class="paperdoll-slot-label">${label}</span>
         </div>
       `;
     };
-
-    const fullBodyUrl = renderCharacterPreviewDataUrl(
-      player.className,
-      player.appearance,
-      player.equipped,
-      false,
-    );
-
-    const filtered = player.inventory
+    const key=JSON.stringify([player.className,player.appearance,player.equipped]);
+    if(key!==this.portraitKey){
+      this.portraitKey=key;
+      this.portrait=fitting(player.appearance,player.equipped)??renderCharacterPreviewDataUrl(player.className,player.appearance,player.equipped,false);
+    }
+    const fullBodyUrl=this.portrait;
+    const filtered = this.tools.filter(player,player.inventory
       .filter((e) => {
         const def = ITEM_BY_ID[e.itemId];
         if (!def) return false;
         return this.activeInvTab === 'all' ? true : def.category === this.activeInvTab;
       })
-      .sort((a, b) => Number(isItemEquipped(player, b.itemId)) - Number(isItemEquipped(player, a.itemId)));
-
+      );
     const minSlots = Math.max(24, Math.ceil(filtered.length / 6) * 6);
     const slotCells: string[] = [];
     for (let i = 0; i < minSlots; i++) {
@@ -99,8 +110,8 @@ export class InventoryPanel {
       const item = ITEM_BY_ID[entry.itemId]!;
       const equipped = isItemEquipped(player, item.id);
       const wrongClass = Boolean(item.classReq && item.classReq !== player.className);
-      const stars = equipped && item.slot === 'weapon' && player.weaponStars > 0
-        ? `<span class="slot-star">★${player.weaponStars}</span>`
+      const stars = entry.upgrades?.length
+        ? `<span class="slot-star">★${entry.upgrades.length}</span>`
         : '';
       slotCells.push(`
         <button type="button"
@@ -112,15 +123,13 @@ export class InventoryPanel {
         >
           ${equipped ? '<span class="slot-eq-star" aria-label="Equipped">★</span>' : ''}
           ${stars}
-          <span class="slot-icon">${itemIconHtml(item, 32)}</span>
+          <span class="slot-icon">${itemIconHtml(item, 44)}</span>
           ${entry.qty > 1 ? `<span class="slot-qty">${entry.qty}</span>` : ''}
         </button>
       `);
     }
-
     const totalSpeed = (5.4 + player.moveSpeedBonus).toFixed(2);
     const jumpLabel = player.level >= DOUBLE_JUMP_LEVEL ? 'Double Jump ✓' : `Single (Double at Lv.${DOUBLE_JUMP_LEVEL})`;
-
     this.invBody.innerHTML = `
       <!-- LEFT PANEL: HERO FULL-BODY PICTURE + EQUIPPED ARMOR + STATS -->
       <div class="pixel-panel inv-left-panel">
@@ -129,12 +138,10 @@ export class InventoryPanel {
           <span class="inv-rank-tag">${player.socialRank}</span>
           <button type="button" class="pixel-btn" data-btn="close-inv">Close [I]</button>
         </div>
-
         <div class="paperdoll-stage">
           <div class="paperdoll-side paperdoll-left-side">
             ${renderEquipSlot('weapon', 'Weapon', '⚔')}
           </div>
-
           <div class="paperdoll-center">
             <div class="paperdoll-hero-frame">
               <img class="paperdoll-hero-img" src="${fullBodyUrl}" alt="${player.className} wearing equipped armor" />
@@ -145,7 +152,6 @@ export class InventoryPanel {
               ${renderEquipSlot('boots', 'Boots', '🥾')}
             </div>
           </div>
-
           <div class="paperdoll-side paperdoll-right-side">
             ${renderEquipSlot('accessory', 'Accessory', '📿')}
           </div>
@@ -153,7 +159,6 @@ export class InventoryPanel {
         <div class="paperdoll-ring-row" role="group" aria-label="Rings (${RING_SLOTS.filter((r) => player.equipped[r]).length}/${RING_SLOTS.length} worn)">
           ${RING_SLOTS.map((r, i) => renderEquipSlot(r, `Ring ${i + 1}`, '💍')).join('')}
         </div>
-
         <div class="paperdoll-stats-box">
           <div class="paperdoll-stats-grid">
             <div class="pstat-row"><span>HP</span><strong>${player.hp} / ${player.maxHp}</strong></div>
@@ -178,41 +183,45 @@ export class InventoryPanel {
           </div>
         </div>
       </div>
-
       <!-- RIGHT PANEL: 1x1 SQUARE ICON-ONLY INVENTORY SLOTS -->
       <div class="pixel-panel inv-right-panel">
         <div class="dialog-header">
-          <span class="dialog-title">🎒 Inventory (★ = Equipped)</span>
+          <span class="dialog-title">🎒 Inventory</span>
           <button type="button" class="pixel-btn" data-btn="close-inv">Close [I]</button>
         </div>
-        ${tabBarHtml}
+        ${tabBarHtml}${this.tools.html()}
         <div class="inv-slot-grid">${slotCells.join('')}</div>
-        <div class="inv-grid-hint">Focus or hover over an item for details · Select to equip or use</div>
+        <div class="inv-grid-hint">${this.tools.footer()}</div>
       </div>
     `;
-
+    this.tools.bind(this.invBody,player,this.host,()=>this.render(player),()=>this.warning.showModal());
     for (const button of this.invBody.querySelectorAll('[data-btn="close-inv"]')) {
       button.addEventListener('click', () => {
         this.host.callbacks.onUiClick();
         this.host.setModal(null);
       });
     }
-
     this.invBody.querySelectorAll('[data-inv-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.host.callbacks.onUiClick();
+        this.tools.close();
         this.activeInvTab = btn.getAttribute('data-inv-tab') as 'all' | InventoryTab;
         this.render(player);
       });
     });
-
     this.invBody.querySelectorAll<HTMLButtonElement>('[data-bag-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const itemId = btn.getAttribute('data-bag-item');
         if (!itemId) return;
         const item = ITEM_BY_ID[itemId];
         if (!item) return;
+        if(this.tools.interact(itemId,this.host,()=>this.render(player)))return;
         if (item.category === 'equipment') {
+          if (player.level < (item.levelReq ?? 1)) {
+            this.hideTooltip();
+            this.warning.showModal();
+            return;
+          }
           this.host.callbacks.onEquipItem(item.id);
           this.render(player);
         } else if (item.category === 'consumable') {
@@ -221,7 +230,6 @@ export class InventoryPanel {
         }
       });
     });
-
     this.invBody.querySelectorAll<HTMLButtonElement>('[data-paperdoll-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const slot = btn.getAttribute('data-paperdoll-slot') as EquipSlot;
@@ -230,7 +238,6 @@ export class InventoryPanel {
         this.render(player);
       });
     });
-
     this.invBody.querySelectorAll<HTMLElement>('[data-hover-item]').forEach((el) => {
       const showTooltip = (clientX: number, clientY: number) => {
         const itemId = el.getAttribute('data-hover-item');
@@ -239,6 +246,8 @@ export class InventoryPanel {
         if (!item) return;
         const qtyAttr = el.getAttribute('data-hover-qty');
         const qty = qtyAttr ? Number(qtyAttr) : undefined;
+        if(this.warning.open||this.invBody.classList.contains('bag-drag'))return;
+        this.invTooltip.scrollTop=0;
         this.invTooltip.innerHTML = renderItemTooltipHtml(item, player, qty);
         this.invTooltip.classList.remove('hidden');
         positionInvTooltip(this.invTooltip, clientX, clientY);

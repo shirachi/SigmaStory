@@ -228,17 +228,11 @@
 
 .job-sp-line strong { color: var(--gold); }
 
-.job-tab-sp {
-  display: inline-block;
-  min-width: 14px;
-  margin-left: 3px;
-  padding: 0 3px;
-  background: var(--gold);
-  color: #1a1208;
+.job-tab-lv {
+  margin-left: 2px;
   font-size: 9px;
-  font-weight: 900;
-  line-height: 13px;
-  text-align: center;
+  font-weight: 700;
+  opacity: 0.85;
 }
 
 .skill-icon-img {

@@ -1,4 +1,7 @@
+import {residentRig} from './residentRig';
+import {modern,models,outlined} from './jade';
 import * as THREE from 'three';
+import {furnishGuests} from './guestScenes';
 import { createNpcTexture } from '../assets/mobSprites';
 import { BAR, EARTH } from '../sim/travellerHomes';
 import { houseResidents, type House } from '../sim/interiors';
@@ -9,7 +12,7 @@ const VERTICAL_SPRITE_SCALE = 1 / (CAMERA_HORIZ_DIST / Math.hypot(14.2, CAMERA_H
 
 export function createRoomScenery(h: House): THREE.Group {
   const group = new THREE.Group();
-  const tile = new THREE.BoxGeometry(1, 1, 1);
+  const tile = (models.get('Masonry') as THREE.Mesh|undefined)?.geometry??new THREE.BoxGeometry(1,1,1);
   const byColor = new Map<string, THREE.Matrix4[]>();
   const transform = new THREE.Object3D();
   const outlines:THREE.Matrix4[]=[];
@@ -29,13 +32,16 @@ export function createRoomScenery(h: House): THREE.Group {
       outlines.push(transform.matrix.clone());
     }
   };
+  if(h.id==='road-hollow')carveHollow(h,add);
+  else {
+  const onyx=h.id.startsWith('road-onyx');
   const ice = h.style === 'ice_shrine', tower = h.style === 'cobble_tower';
   const ink = '#46383e';
-  const timber = ice ? '#7fa3bd' : tower ? '#5a524b' : '#764a3b';
-  const red = ice ? '#3e6a8a' : tower ? '#7a3b2e' : h.id.includes('apothecary') ? '#2f855a' : h.id.includes('orrery') ? '#553c9a' : h.id.includes('brine') ? '#2c7a7b' : '#a84f41';
-  const plaster = ice ? '#dceef7' : tower ? '#8b8278' : h.id.includes('orrery') ? '#d8d2e8' : h.id.includes('brine') ? '#d9eeea' : '#e7cf9d';
+  const timber = onyx?'#302940':ice ? '#7fa3bd' : tower ? '#5a524b' : '#764a3b';
+  const red = onyx?'#9f393a':ice ? '#3e6a8a' : tower ? '#7a3b2e' : h.id.includes('apothecary') ? '#2f855a' : h.id.includes('orrery') ? '#553c9a' : h.id.includes('brine') ? '#2c7a7b' : '#a84f41';
+  const plaster = onyx?'#74677e':ice ? '#dceef7' : tower ? '#8b8278' : h.id.includes('orrery') ? '#d8d2e8' : h.id.includes('brine') ? '#d9eeea' : '#e7cf9d';
   const gold = ice ? '#9be7ff' : '#d5a75f';
-  const pane = ice ? '#bff0ff' : tower ? '#2b2522' : '#e7b56d';
+  const pane = onyx?'#261d32':ice ? '#bff0ff' : tower ? '#2b2522' : '#e7b56d';
   const floors =
     ice ? ['#b9d4e3', '#c8e0ec', '#a9c7d9'] : tower ? ['#6f675f', '#7b7369', '#655e57'] : h.floor === 'alien_turf' ? ['#494063','#594d72','#383452'] : h.floor === 'town_plaza'
       ? ['#918b76', '#a19a82', '#aba58c']
@@ -73,6 +79,12 @@ export function createRoomScenery(h: House): THREE.Group {
     const z = f.z;
     const w = f.w * 2;
     const d = f.d * 2;
+    const source=modern&&models.get('Room_'+f.type);
+    if(source){
+      const furniture=outlined(source.clone());
+      furniture.position.set(x,0,z);furniture.scale.set(w,1,d);
+      group.add(furniture);continue;
+    }
     if (f.type === 'table' || f.type === 'bed') {
       for (const a of [-1, 1]) {
         for (const b of [-1, 1]) add(x + a * w * 0.38, 0.26, z + b * d * 0.33, 0.11, 0.52, 0.11, timber);
@@ -128,6 +140,21 @@ export function createRoomScenery(h: House): THREE.Group {
       }
     }
   }
+  if(onyx){
+    const glow=['#ff9d4b','#ff524d','#6df9c6'][Number(h.id.slice(-1))];
+    add(5,1.63,2,1.27,1.77,.91,'#211d31');
+    for(const side of [-1,1]){
+      add(5+side*.3,1.83,2.47,.35,.1,.09,glow);
+      for(let j=0;j<3;j++)add(5+side*(.54+j*.11),2.27+j*.17,2,.24,.31,.42,gold);
+      for(const z of [1.27,5]){
+        const x=z===5?5+3*side:5+2.5*side;
+        add(x,1.2,z,1.02,1.76,.07,red);
+        add(x,.94,z+.04,.18,1.08,.04,gold);
+        add(x,1.32,z+.04,.54,.13,.04,gold);
+      }
+    }
+    add(5,1.55,2.48,.1,.72,.1,gold);
+  }
   if (ice) {
     for (let x = 1.6; x < h.width - 1.4; x += 1.3) add(x, 2.0 - (x * 7 % 3) * 0.12, 1.12, 0.12, 0.3 + (x * 5 % 3) * 0.12, 0.12, '#eef8fc');
     for (let z = 1.6; z < h.depth - 1.4; z += 1.3) add(1.12, 2.0 - (z * 7 % 3) * 0.12, z, 0.12, 0.3 + (z * 5 % 3) * 0.12, 0.12, '#eef8fc');
@@ -161,6 +188,7 @@ export function createRoomScenery(h: House): THREE.Group {
     add(BAR.x,BAR.height,BAR.z,2.48,.11,.13,'#738c88');
     add(BAR.x,.018,BAR.z+.25,2.9,.035,1.55,'#7fb4a1');
   }
+  }
   for (const [color, matrices] of byColor) {
     const mesh = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ color }), matrices.length);
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -179,10 +207,24 @@ export function createRoomScenery(h: House): THREE.Group {
     const geo = new THREE.PlaneGeometry(w, spriteH);
     geo.translate(0, spriteH / 2, 0);
     const npcMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
-    npcMesh.position.set(npc.x, 0, npc.z);
+    npcMesh.position.set(npc.x, npc.id==='dunn'?.53:0, npc.z);
     npcMesh.rotation.y = CAMERA_YAW;
     npcMesh.userData.npcId = npc.id;
-    group.add(npcMesh);
+    const model=modern?residentRig(npc):undefined;
+    if(model){
+      model.pose(npc.x);
+      const anchor=new THREE.Group();
+      anchor.position.copy(npcMesh.position);anchor.rotation.y=CAMERA_YAW;
+      anchor.scale.setScalar(w/1.49);anchor.userData.npcId=npc.id;
+      if(npc.id==='earth'||npc.id==='dave'){
+        npcMesh.material.visible=false;
+        npcMesh.userData.rig=model;
+        model.root.scale.setScalar(npc.id==='earth'?.88:w/1.49);
+        npcMesh.add(model.root);group.add(npcMesh);
+      }else{
+        anchor.add(model.root);group.add(anchor);
+      }
+    }else group.add(npcMesh);
 
     const shGeo = new THREE.CircleGeometry(0.36, 12);
     shGeo.rotateX(-Math.PI / 2);
@@ -202,6 +244,7 @@ export function createRoomScenery(h: House): THREE.Group {
       limbs.visible=false;group.add(limbs);group.userData.limbs=limbs;
     }
   }
+  furnishGuests(group,h.id);
   return group;
 }
 
@@ -227,6 +270,11 @@ export function animateEarth(room: THREE.Group, time: number) {
   mesh.rotation.y=CAMERA_YAW+Math.PI*2*clamp(time/.5);
   mesh.rotation.x=-Math.PI*2*flip;
   mesh.position.set(x,lift+1.65*Math.sin(flip*Math.PI),z);
+  const athlete=mesh.userData.rig;
+  if(athlete){
+    athlete.pose(time,walk>0&&walk<1?1:0);
+    athlete.parts.armL.visible=athlete.parts.armR.visible=!gripping;
+  }
   mesh.material.map=gripping ? room.userData.gripTexture : room.userData.restTexture;
   room.userData.athleteShadow.position.set(x,.02,z);
   const arms=room.userData.limbs as THREE.Group;
@@ -242,4 +290,29 @@ export function animateEarth(room: THREE.Group, time: number) {
       poseLimb(arms.children[i*2+1],earthElbow,earthHand);
     }
   }
+}
+
+function carveHollow(h:House,add:(x:number,y:number,z:number,w:number,height:number,d:number,color:string)=>void){
+  const rock=['#161427','#242037','#363047','#2f3049','#443957'];
+  const crag=(x:number,z:number,r:number,top:number)=>{
+    for(let i=0;i<5;i++){
+      const w=r*(2-i*.32);
+      add(x+.08*Math.sin(i+x),(i+.5)*top/5,z,w,top/5+.03,w,rock[(i+Math.floor(x+z))%5]);
+    }
+    for(let i=0;i<3;i++){
+      const a=x+r*(i-1)*.4,b=z+r*.76;
+      add(a,.31+i*.13,b,.2,.62+i*.26,.25,'#39658a');
+      add(a,.63+i*.26,b,.14,.19,.17,'#73f6ef');
+    }
+  };
+  for(let z=1;z<h.depth-1;z++)for(let x=1;x<h.width-1;x++){
+    const n=Math.sin(x*.38+z*.31)+Math.cos(x*.29-z*.52);
+    add(x+.5,-.095,z+.5,1,.18,1,rock[n<-.7?0:n<.9?1:2]);
+    if((x*19+z*13)%17===0)add(x+.3,.014,z+.6,.26,.04,.16,'#555271');
+    if(Math.abs(n)<.085)add(x+.5,.006,z+.5,.11,.02,.66,'#387380');
+  }
+  for(const f of h.fixtures)crag(f.x,f.z,f.w,2.7+.45*Math.sin(f.x));
+  for(let x=0;x<h.width;x+=2){crag(x,0,1,3+Math.cos(x));if(Math.abs(x-h.width/2)>2)crag(x,h.depth,1,1.5);}
+  for(let z=2;z<h.depth;z+=2){crag(0,z,1,3+Math.sin(z));crag(h.width,z,1,1.4);}
+  for(let i=0;i<5;i++)add(h.width/2,.04,h.depth-1.3-i*.45,2.8-.19*i,.09,.39,i%2?'#90684c':'#ffcd7b');
 }

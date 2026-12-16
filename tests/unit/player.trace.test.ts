@@ -87,7 +87,7 @@ describe('every skill, cast once from a standing start', () => {
       for (const tier of [1, 2, 3] as const) {
         for (const slot of [0, 1, 2, 3] as const) {
           seedRandom(1000 + tier * 10 + slot);
-          const s = stage(sim, arena(), className, 30, 3);
+          const s = stage(sim, arena(), className, 35, 3);
           expect(sim.player.setPlayerJobTier(s.hero, tier, [])).toBe(true);
           const skill = sim.items.getActiveClassSkills(className, tier)[slot];
           const mpBefore = s.hero.mp;
@@ -175,7 +175,7 @@ describe('continuous fight script', () => {
   for (const className of CLASS_NAMES) {
     it(`pins a 12-second ${className} fight`, async () => {
       const sim = await freshSim();
-      const s = stage(sim, arena(), className, 30, 1);
+      const s = stage(sim, arena(), className, 35, 1);
       s.hero.tierSp = [6, 6, 6, 0];
       sim.player.addItemToInventory(s.hero, 'hp_pot_m', 3);
       const lines: string[] = [];

@@ -1,0 +1,53 @@
+#studio-intro {
+  position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;
+  background:radial-gradient(ellipse at center,#193347 0%,#0c182b 45%,#050915 90%);
+  color:#fff1cb;font-family:monospace;transition:opacity 1.05s;
+}
+#studio-intro.leaving{opacity:0;pointer-events:none}
+.studio-mark{text-align:center;animation:studio-arrive .34s ease-out}
+.studio-name{font-size:clamp(24px,5vh,48px);letter-spacing:.12em;font-weight:1000;text-shadow:0 4px #6d3828}
+.studio-name span{color:#ffbe57}
+.studio-bubble{position:relative;padding:12px 20px;color:#24182a;font-weight:900;font-size:clamp(16px,3vh,26px);background:#fff1cc;border:3px solid #2c1920;box-shadow:0 0 0 3px #ffbb62,0 6px #8d4a37;opacity:0}
+.studio-bubble:after{content:"";position:absolute;left:30%;top:100%;border:13px solid transparent;border-top-color:#fff1cc}
+.speaking .studio-bubble{opacity:1;animation:studio-arrive .2s steps(4)}
+.studio-portrait{position:relative;width:min(40vh,68vw);margin:3vh auto;box-shadow:0 0 0 2px #f1c380,0 0 0 6px #251818,0 0 55px #b679463b}
+.studio-portrait img{display:block;width:100%}
+.studio-flash{opacity:0;position:absolute;top:39%;left:78%;transform:translate(-50%,-50%);color:#fffce1;text-shadow:0 0 12px #ffb449;font-size:clamp(42px,8vh,90px);line-height:1;width:1em;height:1em;margin:-.5em}
+.speaking .studio-flash{animation:studio-glint .7s 1.5s ease-out}
+#studio-intro button{position:absolute;bottom:5%;background:#12253a;color:#fff2d0;border:2px solid #547183;padding:9px 14px;font:bold 15px monospace;cursor:pointer}
+#studio-intro .intro-skip{right:4%}
+#studio-intro .sound-start{color:#ffc772;left:4%;border-color:#cb9450}
+@keyframes studio-glint{0%{opacity:0;transform:scale(.1)}22%{opacity:1;transform:scale(1.25)}100%{opacity:0;transform:rotate(90deg) scale(.1)}}
+@keyframes studio-arrive{from{opacity:0;transform:translateY(10px)}}
+
+#hud-layer :is(.quest-card,.quest-tracker,[data-role=quest-body]){
+  --hud-muted:#4a3221;--teal-ink:#003c40;--hud-ink:color-mix(in srgb,var(--ink) 70%,black);
+  color:var(--hud-ink);overflow-wrap:anywhere
+}
+#hud-layer .quest-card{font-size:18px;line-height:1.42}
+#hud-layer .quest-card .item-card-top{font-size:18px;white-space:normal;height:auto}
+#hud-layer .quest-card .item-card-top>*{min-width:0;white-space:normal}
+#hud-layer .quest-card :is(.quest-location,.quest-giver),#hud-layer .quest-region-count{font-size:16.5px}
+#hud-layer .quest-card .quest-status{color:#704111;font-size:16px}
+#hud-layer .quest-card p{font-size:18px;margin:5px 0}
+#hud-layer [data-modal=npc] .quest-card>div:nth-child(2){font-size:15px!important}
+#hud-layer [data-modal=npc] .quest-card>div:nth-child(3){font-size:13.5px!important}
+#hud-layer .quest-card [style*="font-size:10px"]{font-size:15px!important}
+#hud-layer .quest-card .pixel-btn,#hud-layer .quest-tabs .tab-btn,#hud-layer .q-tools :is(input,strong){font-size:18px;min-height:34px;white-space:normal}
+#hud-layer .quest-region summary{font-size:18px;line-height:1.35}
+#hud-layer .quest-tracker{font-size:clamp(15px,1.365vw,19.5px);width:min(38vw,470px);line-height:1.25}
+#hud-layer .quest-tracker-title{font-size:19.5px}
+#hud-layer .main-line-label{color:#b32922!important}
+#hud-layer .quest-region-cards,#hud-layer .quest-regions{grid-template-columns:minmax(0,1fr)}
+#hud-layer .quest-card .q-actions{flex-wrap:wrap}
+@media(max-height:650px),(max-width:720px){
+  #hud-layer [data-modal=quests] .quest-tabs{position:static}
+  #hud-layer .quest-tracker{max-height:25vh;overflow:auto;width:min(52vw,370px)}
+}
+
+.story-pages{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}.story-pages strong{font-size:15px}
+.mouse-cinema{position:fixed;inset:0;z-index:2000000;pointer-events:none;border-block:9vh solid #080914;animation:mouse-film 2.55s both}
+@keyframes mouse-film{0%,100%{opacity:0}14%,86%{opacity:1}65%{background:#ffe7aa00}72%{background:#ffedbca6}82%{background:#ffe7aa00}}
+
+#hud-layer:has(.boss-bar-wrap:not(.hidden)) .quest-tracker{visibility:hidden}
+#hud-layer .boss-bar-wrap .boss-bar-header,#hud-layer .boss-bar-wrap .boss-phase-label{color:#542c1f}

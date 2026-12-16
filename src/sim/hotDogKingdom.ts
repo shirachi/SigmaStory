@@ -156,20 +156,37 @@ export function buildHotDogKingdom(world: GameMap): void {
     d < 4 || Math.abs(dx) < 1.2 ? 'stone_ruin' : hash(Math.floor(dx), Math.floor(dz), 9) > 0.7 ? 'dirt' : undefined);
 
   const kingdomEast = (z: number) => { let x = 0; for (let i = 0; i < W; i++) if (mask[z * W + i]) x = i; return x; };
+  const spanWest = kingdomEast(CAUSEWAY_Z);
+  const spanEast = shore[CAUSEWAY_Z];
+  const archSpan = Math.max(1, spanEast - spanWest);
   for (let z = CAUSEWAY_Z - CAUSEWAY_HALF; z <= CAUSEWAY_Z + CAUSEWAY_HALF; z++) {
     const from = kingdomEast(z) - 6;
-    for (let x = from; x < shore[z] + 3; x++) {
+    const to = shore[z] + 4;
+    for (let x = from; x <= to; x++) {
       const tile = tileAt(x, z);
       if (!tile) continue;
-      if (x < from + 6 || tile.surface === 'sky_void') {
-        const edge = Math.abs(z - CAUSEWAY_Z) === CAUSEWAY_HALF;
-        Object.assign(tile, { walkable: true, height: 0, surface: edge ? 'cobble' : 'mustard_cobble' });
-        if (x < from + 6) mask[z * W + x] = 1;
+      const distZ = Math.abs(z - CAUSEWAY_Z);
+      const onSpan = x >= spanWest - 1 && x <= spanEast + 1;
+      if (x < from + 7 || onSpan || tile.surface === 'sky_void') {
+        const t = clamp01((x - (spanWest - 1)) / (archSpan + 2));
+        const archH = onSpan ? Math.round(0.44 * Math.sin(t * Math.PI) * 100) / 100 : 0;
+        const gateBand = x >= 180 && x <= 185 && z === CAUSEWAY_Z;
+        const surf: SurfaceType = gateBand
+          ? 'mustard_cobble'
+          : distZ === CAUSEWAY_HALF
+            ? (x % 3 === 0 ? 'stone_ledge' : 'cobble')
+            : distZ === CAUSEWAY_HALF - 1
+              ? (x % 3 === 0 ? 'cobble_mosaic' : 'cobble')
+              : distZ === 0
+                ? (x % 2 === 0 ? 'mustard_cobble' : 'cobble_mosaic')
+                : 'mustard_cobble';
+        Object.assign(tile, { walkable: true, height: archH, surface: surf });
+        if (x < from + 7) mask[z * W + x] = 1;
       }
     }
   }
-  flatten(kingdomEast(CAUSEWAY_Z) - 10, CAUSEWAY_Z, 6, 0);
-  world.props = world.props.filter(p => !(Math.abs(p.z - CAUSEWAY_Z) < CAUSEWAY_HALF + 2 && p.x > shore[CAUSEWAY_Z] - 2 && p.x < shore[CAUSEWAY_Z] + 6));
+  flatten(spanWest - 10, CAUSEWAY_Z, 6, 0);
+  world.props = world.props.filter(p => !(Math.abs(p.z - CAUSEWAY_Z) < CAUSEWAY_HALF + 2.5 && p.x > spanEast - 3 && p.x < spanEast + 8));
 
   const road = (points: ReadonlyArray<readonly [number, number]>, half = 1.4) => {
     for (let i = 0; i < points.length - 1; i++) {
@@ -263,9 +280,32 @@ export function buildHotDogKingdom(world: GameMap): void {
   world.settlements.push({ id: FRANKFURT_ZONE.id, x: cx, z: cz, radius: FRANKFURT.radius + 3, household: 'human' });
 
   place('signpost', gate - 4, CAUSEWAY_Z - 4.5, 0.3, 0.3, 1.6, { id: 'hotdog-gate-sign', solid: false, signTitle: 'Hot Dog Kingdom (Lv.85+)', signLines: ['West: Royal Frankfurt, capital of the Kingdom.', 'North: the Grillfields. South: Relish Meadows.', 'Beware the Ketchup Crags. Dragons nest there.'] });
+  place('town_arch', spanWest - 1.2, CAUSEWAY_Z + 0.5, 0.45, 0.45, 3.2, { id: 'hotdog-causeway-arch-west', solid: false, rotationY: Math.PI / 2 });
+  place('town_arch', spanEast + 2.2, CAUSEWAY_Z + 0.5, 0.45, 0.45, 3.2, { id: 'hotdog-causeway-arch-east', solid: false, rotationY: Math.PI / 2 });
+  const causewayMid = Math.round((spanWest + spanEast) * 0.5);
   for (const side of [-1, 1]) {
+    const rimZ = CAUSEWAY_Z + side * (CAUSEWAY_HALF - 0.15);
     place('banner_pole', gate - 2, CAUSEWAY_Z + side * (CAUSEWAY_HALF + 1.2), 0.25, 0.25, 3.1);
     place('brazier', gate - 6, CAUSEWAY_Z + side * (CAUSEWAY_HALF + 1.2), 0.35, 0.35, 1.2);
+    place('banner_pole', spanEast + 3.2, CAUSEWAY_Z + side * (CAUSEWAY_HALF + 0.8), 0.25, 0.25, 3.1);
+    place('brazier', spanEast + 0.8, rimZ, 0.35, 0.35, 1.2);
+    for (const px of [spanWest + 1.5, causewayMid - 4, causewayMid, causewayMid + 4]) {
+      if (px > 180.6 && px < 185.6) continue;
+      place('pillar', px, rimZ, 0.36, 0.36, 2.0, { standable: true });
+    }
+    for (const bx of [causewayMid - 2, causewayMid + 2]) {
+      if (bx > 180.6 && bx < 185.6) continue;
+      place('brazier', bx, rimZ, 0.32, 0.32, 1.15);
+    }
+    for (const lx of [spanWest - 0.2, spanWest + 4.5]) {
+      if (lx > 180.6 && lx < 185.6) continue;
+      place('lantern', lx, rimZ, 0.22, 0.22, 1.8);
+    }
+    place('banner_pole', causewayMid, rimZ, 0.25, 0.25, 3.2);
+    for (const fx of [spanWest + 3.0, causewayMid - 6, causewayMid - 2.0 + 0.01]) {
+      if (fx > 180.0 && fx < 186.0) continue;
+      if (clearOf(fx, rimZ, 0.55)) place('fence_h', fx, rimZ, 0.9, 0.16, 0.88, { standable: true });
+    }
   }
 
   for (let k = 0; k < 10; k++) {

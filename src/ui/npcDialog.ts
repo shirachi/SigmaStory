@@ -1,3 +1,5 @@
+import { bindPages } from './storyPages';
+import { QUEST_BY_ID } from '../data/quests';
 import { itemIconHtml } from '../assets/itemIcons';
 import { ITEM_BY_ID } from '../data/items';
 import { QUESTS_BY_NPC } from '../data/quests';
@@ -76,6 +78,10 @@ export class NpcDialog {
       }
     }
 
+    if(npc.id==='baloney'&&player.journal.conversations.baloney){
+      greetingText='Squeak! Earth still thinks I’m six boulders tall.';
+      bodyLines=['One long noodle now lasts me an entire beach walk. Please tell my cousin I’m thriving.'];
+    }
     if (npc.rotatingDialogue && npc.lines.length) {
       const visit = player.journal.conversations[npc.id] ?? 1;
       greetingText = npc.lines[Math.max(0,visit-1) % npc.lines.length];
@@ -83,7 +89,7 @@ export class NpcDialog {
     }
     const time=this.currentWorldTime;
     const ambient=time&&npc.dialogueZone ? weatherDialogue(npc.dialogueZone,time.outsideRain,time.minute) : undefined;
-    if(ambient && !npc.rotatingDialogue && !bodyLines.includes(ambient) && npc.role!=='dog' && npc.role!=='cat')bodyLines=[...bodyLines,ambient];
+    if(npc.wardrobe===undefined && ambient && !npc.rotatingDialogue && !bodyLines.includes(ambient) && npc.role!=='dog' && npc.role!=='cat')bodyLines=[...bodyLines,ambient];
 
     const dialogueHtml = `
       <div class="npc-dialogue-box">
@@ -150,7 +156,7 @@ export class NpcDialog {
               <div class="item-card-top"><span>${itemIconHtml(item, 16)} ${item.name} x${e.qty}${eqMark}</span><span style="color:var(--gold);">+${item.sellValue}G</span></div>
               <div class="item-card-desc">${item.description}</div>
               <div class="item-card-actions">
-                <button type="button" class="pixel-btn primary" data-sell="${item.id}">Sell 1 (+${item.sellValue}G)</button>
+                <button type="button" class="pixel-btn primary" data-sell="${item.id}" ${player.journal.locks?.includes(item.id)||player.journal.favorites?.includes(item.id)?'disabled title="Protected in inventory"':''}>Sell 1 (+${item.sellValue}G)</button>
               </div>
             </div>
           `;
@@ -183,6 +189,7 @@ export class NpcDialog {
       });
     });
 
+    bindPages(this.npcBody,QUEST_BY_ID);
     this.npcBody.querySelectorAll('[data-accept-quest]').forEach((b) => {
       b.addEventListener('click', () => {
         this.host.callbacks.onAcceptQuest(b.getAttribute('data-accept-quest')!);
@@ -192,7 +199,7 @@ export class NpcDialog {
     this.npcBody.querySelectorAll('[data-complete-quest]').forEach((b) => {
       b.addEventListener('click', () => {
         this.host.callbacks.onCompleteQuest(b.getAttribute('data-complete-quest')!);
-        this.renderNpcModal(player);
+        this.host.setModal(null);
       });
     });
     this.npcBody.querySelectorAll('[data-buy]').forEach((b) => {

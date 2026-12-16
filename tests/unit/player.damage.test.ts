@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  addItemToInventory, applyHazardDamage, damagePlayer, getScaledSkillDamage, grantPlayerXp, recalcPlayerDerivedStats,
-  respawnPlayer, respawnSecondsRemaining, rollPlayerDamage, triggerPlayerDeath, useConsumableItem,
+  addItemToInventory, applyHazardDamage, damagePlayer, getPlayerBaseDamage, getScaledSkillDamage, getSkillDamagePercent,
+  grantPlayerXp, recalcPlayerDerivedStats, respawnPlayer, respawnSecondsRemaining, rollPlayerDamage, triggerPlayerDeath,
+  useConsumableItem,
 } from '../../src/sim/player';
 import { inBrineglassTown } from '../../src/sim/frontierMap';
 import { levelBudget, totalSpForLevel, xpForNextLevel } from '../../src/sim/progression';
-import { CLASS_SKILLS_TIER2, ITEMS, TIER3_DAMAGE_MULT, getActiveClassSkills, skillStrikes } from '../../src/data/items';
+import { ITEMS, getActiveClassSkills, skillStrikes } from '../../src/data/items';
 import type { PlayerState, SimEvent } from '../../src/sim/types';
 import { fakeClock, fixedRandom, mulberry32, seedRandom } from './helpers/determinism';
 import type { FakeClock } from './helpers/determinism';
@@ -149,16 +150,24 @@ describe('skill damage ranges (getScaledSkillDamage)', () => {
     }
   });
 
-  it('makes a whole 3rd job cast deal twice the 2nd job cast in the same slot (within rounding)', () => {
-    expect(TIER3_DAMAGE_MULT).toBe(2);
+  it('scales each tier as a percentage of player base damage: 100-200% (1st), 200-400% (2nd), 400-700% (3rd)', () => {
+    const tierRanges: Record<1 | 2 | 3, [number, number]> = { 1: [100, 200], 2: [200, 400], 3: [400, 700] };
     for (const className of CLASSES) {
       const hero = makeHero(className, { level: 60, rank: 4 });
-      for (const skill of getActiveClassSkills(className, 3)) {
-        const base = CLASS_SKILLS_TIER2[className][skill.slot];
-        const strikes = skillStrikes(skill);
-        const third = getScaledSkillDamage(skill, hero);
-        const second = getScaledSkillDamage(base, hero);
-        expect(Math.abs(third.max * strikes - 2 * second.max * skillStrikes(base)), skill.id).toBeLessThanOrEqual(strikes / 2 + skillStrikes(base));
+      const base = getPlayerBaseDamage(hero);
+      for (const tier of [1, 2, 3] as const) {
+        const [low, high] = tierRanges[tier];
+        for (const skill of getActiveClassSkills(className, tier)) {
+          for (let rank = 1; rank <= 10; rank++) {
+            const pct = getSkillDamagePercent(skill, rank);
+            expect(pct >= low && pct <= high, `${skill.id} rank ${rank}: ${pct}%`).toBe(true);
+          }
+          const strikes = skillStrikes(skill);
+          const pct = getSkillDamagePercent(skill, 4);
+          const dmg = getScaledSkillDamage(skill, hero);
+          const expectedMax = base.max * (pct / 100);
+          expect(Math.abs(dmg.max * strikes - expectedMax), skill.id).toBeLessThanOrEqual(strikes + Math.ceil(pct / 100));
+        }
       }
     }
   });
@@ -173,9 +182,9 @@ describe('skill damage ranges (getScaledSkillDamage)', () => {
       }).join(' '));
     });
     expect(table).toEqual([
-      ['23-53 49-87 46-80 61-106', '30-64 49-83 61-106 76-132', '40-86 99-167 121-212 87-151'],
-      ['23-53 53-91 38-65 68-117', '34-72 72-125 49-83 83-144', '68-144 144-250 198-334 166-287'],
-      ['23-53 46-80 42-72 64-110', '34-72 61-106 57-98 79-136', '45-96 121-212 19-33 636-1089'],
+      ['39-58 53-78 47-69 22-32', '39-58 35-52 47-69 32-47', '53-77 67-98 91-133 33-49'],
+      ['39-58 53-78 47-69 22-32', '39-58 106-156 47-69 32-47', '79-116 201-295 181-266 58-85'],
+      ['39-58 53-78 47-69 22-32', '39-58 106-156 95-139 32-47', '53-77 201-295 30-44 233-342'],
     ]);
   });
 });
@@ -389,7 +398,7 @@ describe('gaining EXP', () => {
   it('stops at Lv.100 with 0 EXP, however much is granted', () => {
     const hero = makeHero('Mage');
     grantPlayerXp(hero, 1e12, []);
-    expect([hero.level, hero.xp, hero.xpToNext, hero.ap, hero.socialRank]).toEqual([100, 0, 0, 300, 'Ascended Legend']);
+    expect([hero.level, hero.xp, hero.xpToNext, hero.ap, hero.socialRank]).toEqual([100, 0, 0, 300, 'Sigma']);
     grantPlayerXp(hero, 1e12, []);
     expect([hero.level, hero.xp]).toEqual([100, 0]);
   });
@@ -399,7 +408,7 @@ describe('gaining EXP', () => {
     grantPlayerXp(hero, 0, []);
     grantPlayerXp(hero, -50, []);
     expect([hero.level, hero.xp]).toEqual([1, 0]);
-    grantPlayerXp(hero, 75 + 187 + 10, []);
+    grantPlayerXp(hero, xpForNextLevel(1) + xpForNextLevel(2) + 10, []);
     expect([hero.level, hero.xp]).toEqual([3, 10]);
   });
 

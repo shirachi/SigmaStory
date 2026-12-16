@@ -113,10 +113,10 @@ export class AdminConsole {
               <input class="pixel-input" type="number" min="0" value="${this.adminDraftGold}" data-admin-field="gold" />
             </label>
             <label class="admin-field">
-              <span>AP / SP 1st · 2nd · 3rd job</span>
+              <span>AP / SP 1st · 2nd · 3rd · 4th job</span>
               <div style="display:flex;gap:4px;">
-                <input class="pixel-input" type="number" min="0" value="${this.adminDraftAp}" data-admin-field="ap" style="width:25%;" title="AP" />
-                ${[0, 1, 2].map((t) => `<input class="pixel-input" type="number" min="0" value="${this.adminDraftTierSp[t]}" data-admin-field="sp" data-sp-tier="${t}" style="width:25%;" title="${['1st', '2nd', '3rd'][t]} Job SP" />`).join('')}
+                <input class="pixel-input" type="number" min="0" value="${this.adminDraftAp}" data-admin-field="ap" style="width:20%;min-width:0;" title="AP" />
+                ${[0, 1, 2, 3].map((t) => `<input class="pixel-input" type="number" min="0" value="${this.adminDraftTierSp[t]}" data-admin-field="sp" data-sp-tier="${t}" style="width:20%;min-width:0;" title="${['1st', '2nd', '3rd', '4th'][t]} Job SP" />`).join('')}
               </div>
             </label>
           </div>

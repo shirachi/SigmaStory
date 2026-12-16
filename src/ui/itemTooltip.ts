@@ -4,7 +4,6 @@ import { ITEM_BY_ID } from '../data/items';
 import { equipTargetSlot, RING_SLOTS } from '../sim/gearSlots';
 import { isItemEquipped, recalcPlayerDerivedStats } from '../sim/player';
 import { ItemDef, ItemStats, PlayerState } from '../sim/types';
-
 function statLabels(stats: ItemStats): string[] {
   const parts: string[] = [];
   if (stats.atk) parts.push(`+${stats.atk} ATK`);
@@ -15,7 +14,6 @@ function statLabels(stats: ItemStats): string[] {
   if (stats.moveSpeed) parts.push(`+${stats.moveSpeed} Spd`);
   return parts;
 }
-
 export function setDetails(item: ItemDef, player: Readonly<PlayerState>): string {
   const set = itemGearSet(item.id);
   if (!set) return '';
@@ -151,6 +149,7 @@ function buildEquipBeforeAfterHtml(item: ItemDef, player: Readonly<PlayerState>)
   if (changed.length === 0) {
     return `
       <div class="inv-tt-sec-title">${title}</div>
+    <div class="gear-pair"><span>${player.equipped[target]?ITEM_BY_ID[player.equipped[target]!]?.name:'Empty'}</span><span>${equipped?'Empty':item.name}</span></div>
       <div class="inv-tt-note">No stat change compared to current gear.</div>
       <div class="inv-tt-action-hint">${equipped ? 'Click to unequip' : `Click to equip (Lv.${item.levelReq})`}</div>
     `;
@@ -181,6 +180,7 @@ function buildEquipBeforeAfterHtml(item: ItemDef, player: Readonly<PlayerState>)
     : '';
   return `
     <div class="inv-tt-sec-title">${title}</div>
+    <div class="gear-pair"><span>${player.equipped[target]?ITEM_BY_ID[player.equipped[target]!]?.name:'Empty'}</span><span>${equipped?'Empty':item.name}</span></div>
     <div class="inv-tt-cmp-list">${rowsHtml}</div>
     ${levelWarn}
     <div class="inv-tt-action-hint">${equipped ? 'Click slot to unequip' : 'Click slot to equip'}</div>
@@ -189,7 +189,8 @@ function buildEquipBeforeAfterHtml(item: ItemDef, player: Readonly<PlayerState>)
 
 export function renderItemTooltipHtml(item: ItemDef, player: Readonly<PlayerState>, qty?: number): string {
   const equipped = isItemEquipped(player, item.id);
-  const stars = equipped && item.slot === 'weapon' && player.weaponStars > 0 ? ` ★+${player.weaponStars}` : '';
+  const upgrades=player.inventory.find(e=>e.itemId===item.id)?.upgrades??[];
+  const stars=upgrades.length?' ★+'+upgrades.length:'';
   const wrongClass = Boolean(item.classReq && item.classReq !== player.className);
   const badges: string[] = [];
   if (item.slot) badges.push(item.slot.toUpperCase());
@@ -234,7 +235,7 @@ export function renderItemTooltipHtml(item: ItemDef, player: Readonly<PlayerStat
 
   return `
     <div class="inv-tt-top">
-      <div class="inv-tt-icon rarity-${item.rarity}">${itemIconHtml(item, 40)}</div>
+      <div class="inv-tt-icon rarity-${item.rarity}">${itemIconHtml(item, 27)}</div>
       <div class="inv-tt-head">
         <div class="inv-tt-name rarity-text-${item.rarity}">${item.name}${stars}</div>
         <div class="inv-tt-badges">${badges.join(' · ')}</div>
@@ -245,6 +246,7 @@ export function renderItemTooltipHtml(item: ItemDef, player: Readonly<PlayerStat
       <div class="inv-tt-left">
         <div class="inv-tt-sec-title">Item Stats</div>
         ${statsUl}
+        ${upgrades.length?'<div class="inv-tt-note" style="color:var(--teal-ink)">Enhancement · +'+upgrades.reduce((a,b)=>a+b,0)+' ATK<br>Scrolls · +'+upgrades.join(' / +')+'</div>':''}
         ${setDetails(item, player)}
       </div>
       <div class="inv-tt-right">
